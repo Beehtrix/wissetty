@@ -1,10 +1,10 @@
-# Forge ZSH Plugin
+# Wissetty ZSH Plugin
 
-A powerful ZSH plugin that provides intelligent command transformation, file tagging, and conversation management for the Forge AI assistant.
+A powerful ZSH plugin that provides intelligent command transformation, file tagging, and conversation management for the Wissetty AI assistant.
 
 ## Features
 
-- **Smart Command Transformation**: Convert `:command` syntax into forge executions
+- **Smart Command Transformation**: Convert `:command` syntax into wissetty executions
 - **Agent Selection**: Tab completion for available agents using `:agent_name`
 - **File Tagging**: Interactive file selection with `@[filename]` syntax
 - **Syntax Highlighting**: Visual feedback for commands and tagged files
@@ -16,7 +16,7 @@ A powerful ZSH plugin that provides intelligent command transformation, file tag
 Before using this plugin, ensure you have the following tools installed:
 
 - **fd** - Fast file finder (alternative to find)
-- **forge** - The Forge CLI tool
+- **wissetty** - The Wissetty CLI tool
 
 ### Installation of Prerequisites
 
@@ -41,7 +41,7 @@ Begin any command with `:` followed by your prompt:
 : Get the current time
 ```
 
-This automatically starts a new conversation with the default Forge agent.
+This automatically starts a new conversation with the default `forge` agent.
 
 ### Using Specific Agents
 
@@ -208,13 +208,13 @@ The plugin provides visual feedback through syntax highlighting:
 Customize the plugin behavior by setting these variables before loading the plugin:
 
 ```bash
-# Custom forge binary location
-export FORGE_BIN="/path/to/custom/forge"
+# Custom wissetty binary location
+export FORGE_BIN="/path/to/custom/wissetty"
 ```
 
 ### Available Configuration Variables
 
-- `FORGE_BIN`: Path to the forge executable (default: `forge`)
+- `FORGE_BIN`: Path to the wissetty executable (default: `wissetty`)
 - `FORGE_EDITOR`: Editor command to use for `:edit` command (default: `$EDITOR` or `nano`)
 - `FORGE_MAX_COMMIT_DIFF`: Maximum diff size for commit message generation in bytes (default: `100000`)
 - `FORGE_SKIP_INTERACTIVE`: Skip interactive prompts (internal use)
@@ -227,7 +227,7 @@ export FORGE_BIN="/path/to/custom/forge"
 
 ### Environment Diagnostics
 
-Run comprehensive environment diagnostics to check your Forge setup:
+Run comprehensive environment diagnostics to check your Wissetty setup:
 
 ```bash
 :doctor
@@ -235,7 +235,7 @@ Run comprehensive environment diagnostics to check your Forge setup:
 
 This will check:
 - ZSH version and terminal information
-- Forge installation and version
+- Wissetty installation and version
 - Plugin and theme loading status
 - Completions availability
 - Dependencies (fd, bat)
@@ -255,14 +255,14 @@ The plugin creates a `.forge` directory in your current working directory (simil
 
 All transformed commands are properly saved to ZSH history, allowing you to:
 - Navigate command history with arrow keys
-- Search previous forge commands with `Ctrl+R`
+- Search previous wissetty commands with `Ctrl+R`
 - Reuse complex commands with file tags
 
 ### Keyboard Shortcuts
 
 - **Tab**: Interactive completion for files (`@`) and agents (`:`)
 - **Enter**: Transform and execute `:commands`
-- **Ctrl+C**: Interrupt running forge commands
+- **Ctrl+C**: Interrupt running wissetty commands
 
 ## Examples
 

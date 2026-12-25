@@ -124,14 +124,14 @@ fn display_zsh_encouragement() {
         format!(
             "{} {} {}",
             "·".dimmed(),
-            "Set up forge via our zsh plugin:".dimmed(),
-            "forge zsh setup".bold().green(),
+            "Set up wissetty via our zsh plugin:".dimmed(),
+            "wissetty zsh setup".bold().green(),
         ),
         format!(
             "{} {} {}",
             "·".dimmed(),
             "Learn more:".dimmed(),
-            "https://forgecode.dev/docs/zsh-support".cyan()
+            "https://github.com/aigent-ist/wissetty#zsh-plugin-the--prefix-system".cyan()
         ),
     ]);
     println!("{}", tip);

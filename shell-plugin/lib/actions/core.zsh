@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 
-# Core action handlers for basic forge operations
+# Core action handlers for basic wissetty operations
 
 # Action handler: Start a new conversation
 function _forge_action_new() {
@@ -18,7 +18,7 @@ function _forge_action_new() {
         local new_id=$($_FORGE_BIN conversation new)
         _forge_switch_conversation "$new_id"
         
-        # Execute the forge command with the input text
+        # Execute the wissetty command with the input text
         _forge_exec_interactive -p "$input_text" --cid "$_FORGE_CONVERSATION_ID"
     else
         # Only show banner if no input text (starting fresh conversation)

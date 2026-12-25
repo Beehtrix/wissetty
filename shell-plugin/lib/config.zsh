@@ -1,9 +1,9 @@
 #!/usr/bin/env zsh
 
-# Configuration variables for forge plugin
+# Configuration variables for wissetty plugin
 # Using typeset to keep variables local to plugin scope and prevent public exposure
 
-typeset -h _FORGE_BIN="${FORGE_BIN:-forge}"
+typeset -h _FORGE_BIN="${FORGE_BIN:-wissetty}"
 typeset -h _FORGE_CONVERSATION_PATTERN=":"
 typeset -h _FORGE_MAX_COMMIT_DIFF="${FORGE_MAX_COMMIT_DIFF:-100000}"
 
@@ -17,13 +17,13 @@ typeset -h _FORGE_ACTIVE_AGENT
 typeset -h _FORGE_PREVIOUS_CONVERSATION_ID
 
 # Session-scoped model and provider overrides (set via :model / :m).
-# When non-empty, these are passed as --model / --provider to every forge
+# When non-empty, these are passed as --model / --provider to every wissetty
 # invocation for the lifetime of the current shell session.
 typeset -h _FORGE_SESSION_MODEL
 typeset -h _FORGE_SESSION_PROVIDER
 
 # Session-scoped reasoning effort override (set via :reasoning-effort / :re).
-# When non-empty, exported as FORGE_REASONING__EFFORT for every forge invocation.
+# When non-empty, exported as FORGE_REASONING__EFFORT for every wissetty invocation.
 typeset -h _FORGE_SESSION_REASONING_EFFORT
 
 # Terminal context capture settings

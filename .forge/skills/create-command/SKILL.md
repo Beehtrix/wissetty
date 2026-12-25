@@ -407,7 +407,7 @@ Use this checklist to verify your command is complete and correct:
 - [ ] Special tags work correctly
 - [ ] Output is as expected
 - [ ] Edge cases are handled
-- [ ] **Command is recognized by forge**: Run `forge list command --custom` (or `forge list cmd`) and verify your command appears in the list
+- [ ] **Command is recognized by forge**: Run `wissetty list command --custom` (or `wissetty list cmd`) and verify your command appears in the list
 
 ## Common Mistakes to Avoid
 
@@ -651,13 +651,13 @@ After creating a command, test it by:
 
    ```bash
    # Option 1: List all commands (custom commands marked as type: custom)
-   forge list command
+   wissetty list command
 
    # Option 2: List only custom commands
-   forge list cmd
+   wissetty list cmd
 
    # Option 3: List only custom commands (newer versions)
-   forge list command --custom
+   wissetty list command --custom
    ```
 
    - Does your command appear in the list?
@@ -680,13 +680,13 @@ After creating a command:
 
    ```bash
    # Option 1: List all commands (custom commands marked as type: custom)
-   forge list command
+   wissetty list command
 
    # Option 2: List only custom commands
-   forge list cmd
+   wissetty list cmd
 
    # Option 3: List only custom commands (newer versions)
-   forge list command --custom
+   wissetty list command --custom
    ```
 
    Your new command should appear in the list with its name and description

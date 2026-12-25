@@ -34,8 +34,8 @@
               && baseNameOf path != "target"
               && baseNameOf path != "result";
           };
-          forge = pkgs.rustPlatform.buildRustPackage {
-            pname = "forge";
+          wissetty = pkgs.rustPlatform.buildRustPackage {
+            pname = "wissetty";
             version = "0.1.0-dev";
             inherit src;
 
@@ -48,13 +48,13 @@
               "-p"
               "forge_main"
               "--bin"
-              "forge"
+              "wissetty"
             ];
             cargoInstallFlags = [
               "-p"
               "forge_main"
               "--bin"
-              "forge"
+              "wissetty"
             ];
 
             nativeBuildInputs = [
@@ -87,25 +87,25 @@
               description = "Wissetty: AI enabled pair programmer for Claude, GPT, O Series, Grok, Deepseek, Gemini and 300+ models";
               homepage = "https://github.com/aigent-ist/wissetty";
               license = lib.licenses.asl20;
-              mainProgram = "forge";
+              mainProgram = "wissetty";
               platforms = lib.platforms.unix;
             };
           };
         in
         {
-          default = forge;
-          forge = forge;
+          default = wissetty;
+          wissetty = wissetty;
         }
       );
 
       apps = forAllSystems (system: {
         default = {
           type = "app";
-          program = "${self.packages.${system}.default}/bin/forge";
+          program = "${self.packages.${system}.default}/bin/wissetty";
         };
-        forge = {
+        wissetty = {
           type = "app";
-          program = "${self.packages.${system}.forge}/bin/forge";
+          program = "${self.packages.${system}.wissetty}/bin/wissetty";
         };
       });
 

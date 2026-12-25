@@ -1,6 +1,6 @@
 use std::fs;
 use std::io::{BufRead, BufReader};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use anyhow::{Context, Result};
@@ -36,7 +36,7 @@ pub fn generate_zsh_plugin() -> Result<String> {
     // Generate clap completions for the CLI
     let mut cmd = Cli::command();
     let mut completions = Vec::new();
-    generate(Zsh, &mut cmd, "forge", &mut completions);
+    generate(Zsh, &mut cmd, "wissetty", &mut completions);
 
     // Append completions to the output with clear separator
     let completions_str = String::from_utf8(completions)?;
@@ -49,7 +49,7 @@ pub fn generate_zsh_plugin() -> Result<String> {
     Ok(output)
 }
 
-/// Generates the ZSH theme for Forge
+/// Generates the ZSH theme for Wissetty
 pub fn generate_zsh_theme() -> Result<String> {
     let mut content =
         super::normalize_script(include_str!("../../../../shell-plugin/forge.theme.zsh"));
@@ -223,6 +223,28 @@ fn parse_markers(lines: &[String], start_marker: &str, end_marker: &str) -> Mark
     }
 }
 
+/// Builds the error for setup markers that are incomplete or out of order
+///
+/// # Arguments
+///
+/// * `path` - The file that contains the markers
+/// * `start` - Line index of the start marker, if found
+/// * `end` - Line index of the end marker, if found
+fn invalid_markers_error(path: &Path, start: Option<usize>, end: Option<usize>) -> anyhow::Error {
+    let path = path.display();
+    let location = match (start, end) {
+        (Some(s), Some(e)) => Some(format!("{path}:{}-{}", s + 1, e + 1)),
+        (Some(line), None) | (None, Some(line)) => Some(format!("{path}:{}", line + 1)),
+        (None, None) => None,
+    };
+
+    let error = anyhow::anyhow!("Invalid setup markers found in {path}");
+    match location {
+        Some(location) => error.context(format!("Markers found at {location}")),
+        None => error,
+    }
+}
+
 /// Result of ZSH setup operation
 #[derive(Debug)]
 pub struct ZshSetupResult {
@@ -234,6 +256,10 @@ pub struct ZshSetupResult {
 
 /// Sets up ZSH integration with optional nerd font and editor configuration
 ///
+/// A block written by the original ForgeCode setup is replaced: both plugins
+/// define the same `:` commands and load guards, so whichever block runs first
+/// would disable the other.
+///
 /// # Arguments
 ///
 /// * `disable_nerd_font` - If true, adds NERD_FONT=0 to .zshrc
@@ -244,14 +270,16 @@ pub struct ZshSetupResult {
 /// Returns error if:
 /// - The HOME environment variable is not set
 /// - The .zshrc file cannot be read or written
-/// - Invalid forge markers are found (incomplete or incorrectly ordered)
+/// - Invalid setup markers are found (incomplete or incorrectly ordered)
 /// - A backup of the existing .zshrc cannot be created
 pub fn setup_zsh_integration(
     disable_nerd_font: bool,
     forge_editor: Option<&str>,
 ) -> Result<ZshSetupResult> {
-    const START_MARKER: &str = "# >>> forge initialize >>>";
-    const END_MARKER: &str = "# <<< forge initialize <<<";
+    const START_MARKER: &str = "# >>> wissetty initialize >>>";
+    const END_MARKER: &str = "# <<< wissetty initialize <<<";
+    const LEGACY_START_MARKER: &str = "# >>> forge initialize >>>";
+    const LEGACY_END_MARKER: &str = "# <<< forge initialize <<<";
     const FORGE_INIT_CONFIG_RAW: &str = include_str!("../../../../shell-plugin/forge.setup.zsh");
     let forge_init_config = super::normalize_script(FORGE_INIT_CONFIG_RAW);
 
@@ -269,10 +297,31 @@ pub fn setup_zsh_integration(
 
     let mut lines: Vec<String> = content.lines().map(String::from).collect();
 
+    // Take over a block left by the original ForgeCode setup
+    let replaced_legacy = match parse_markers(&lines, LEGACY_START_MARKER, LEGACY_END_MARKER) {
+        MarkerState::Valid { start, end } => {
+            if matches!(
+                parse_markers(&lines, START_MARKER, END_MARKER),
+                MarkerState::NotFound
+            ) {
+                // Rename the markers so the block is updated in place below
+                lines[start] = START_MARKER.to_string();
+                lines[end] = END_MARKER.to_string();
+            } else {
+                lines.drain(start..=end);
+            }
+            true
+        }
+        MarkerState::Invalid { start, end } => {
+            return Err(invalid_markers_error(&zshrc_path, start, end));
+        }
+        MarkerState::NotFound => false,
+    };
+
     // Parse markers to determine their state
     let marker_state = parse_markers(&lines, START_MARKER, END_MARKER);
 
-    // Build the forge config block with markers
+    // Build the setup block with markers
     let mut forge_config: Vec<String> = vec![START_MARKER.to_string()];
     forge_config.extend(forge_init_config.lines().map(String::from));
 
@@ -296,7 +345,7 @@ pub fn setup_zsh_integration(
 
     forge_config.push(END_MARKER.to_string());
 
-    // Add or update forge configuration block based on marker state
+    // Add or update the setup block based on marker state
     let (new_content, config_action) = match marker_state {
         MarkerState::Valid { start, end } => {
             // Markers exist - replace content between them
@@ -304,19 +353,7 @@ pub fn setup_zsh_integration(
             (lines.join("\n") + "\n", "updated")
         }
         MarkerState::Invalid { start, end } => {
-            let location = match (start, end) {
-                (Some(s), Some(e)) => Some(format!("{}:{}-{}", zshrc_path.display(), s + 1, e + 1)),
-                (Some(s), None) => Some(format!("{}:{}", zshrc_path.display(), s + 1)),
-                (None, Some(e)) => Some(format!("{}:{}", zshrc_path.display(), e + 1)),
-                (None, None) => None,
-            };
-
-            let mut error =
-                anyhow::anyhow!("Invalid forge markers found in {}", zshrc_path.display());
-            if let Some(loc) = location {
-                error = error.context(format!("Markers found at {}", loc));
-            }
-            return Err(error);
+            return Err(invalid_markers_error(&zshrc_path, start, end));
         }
         MarkerState::NotFound => {
             // No markers - add them at the end
@@ -360,10 +397,13 @@ pub fn setup_zsh_integration(
     fs::write(&zshrc_path, &new_content)
         .context(format!("Failed to write to {}", zshrc_path.display()))?;
 
-    Ok(ZshSetupResult {
-        message: format!("forge plugins {}", config_action),
-        backup_path,
-    })
+    let message = if replaced_legacy {
+        "wissetty plugins added in place of the ForgeCode block".to_string()
+    } else {
+        format!("wissetty plugins {config_action}")
+    };
+
+    Ok(ZshSetupResult { message, backup_path })
 }
 
 #[cfg(test)]
@@ -507,8 +547,8 @@ mod tests {
         assert!(!content.contains("NERD_FONT=0"));
 
         // Should contain the markers
-        assert!(content.contains("# >>> forge initialize >>>"));
-        assert!(content.contains("# <<< forge initialize <<<"));
+        assert!(content.contains("# >>> wissetty initialize >>>"));
+        assert!(content.contains("# <<< wissetty initialize <<<"));
     }
 
     #[test]
@@ -556,8 +596,8 @@ mod tests {
         assert!(content.contains("# To re-enable: remove this line and install a Nerd Font from https://www.nerdfonts.com/"), "Should contain re-enable instructions");
 
         // Should contain the markers
-        assert!(content.contains("# >>> forge initialize >>>"));
-        assert!(content.contains("# <<< forge initialize <<<"));
+        assert!(content.contains("# >>> wissetty initialize >>>"));
+        assert!(content.contains("# <<< wissetty initialize <<<"));
 
         // Restore environment
         // SAFETY: We hold ENV_LOCK to prevent concurrent environment
@@ -619,8 +659,8 @@ mod tests {
         );
 
         // Should contain the markers
-        assert!(content.contains("# >>> forge initialize >>>"));
-        assert!(content.contains("# <<< forge initialize <<<"));
+        assert!(content.contains("# >>> wissetty initialize >>>"));
+        assert!(content.contains("# <<< wissetty initialize <<<"));
 
         // Restore environment
         // SAFETY: We hold ENV_LOCK to prevent concurrent environment
@@ -682,8 +722,8 @@ mod tests {
         );
 
         // Should contain the markers
-        assert!(content.contains("# >>> forge initialize >>>"));
-        assert!(content.contains("# <<< forge initialize <<<"));
+        assert!(content.contains("# >>> wissetty initialize >>>"));
+        assert!(content.contains("# <<< wissetty initialize <<<"));
 
         // Restore environment
         // SAFETY: We hold ENV_LOCK to prevent concurrent environment
@@ -780,17 +820,17 @@ mod tests {
         );
 
         // Should still have markers
-        assert!(content.contains("# >>> forge initialize >>>"));
-        assert!(content.contains("# <<< forge initialize <<<"));
+        assert!(content.contains("# >>> wissetty initialize >>>"));
+        assert!(content.contains("# <<< wissetty initialize <<<"));
 
         // Should only have one set of markers
         assert_eq!(
-            content.matches("# >>> forge initialize >>>").count(),
+            content.matches("# >>> wissetty initialize >>>").count(),
             1,
             "Should have exactly one start marker"
         );
         assert_eq!(
-            content.matches("# <<< forge initialize <<<").count(),
+            content.matches("# <<< wissetty initialize <<<").count(),
             1,
             "Should have exactly one end marker"
         );
@@ -810,5 +850,98 @@ mod tests {
                 std::env::remove_var("ZDOTDIR");
             }
         }
+    }
+
+    /// Runs the ZSH setup on a `.zshrc` with the given content and returns the
+    /// setup result, the file content afterwards and the backup content.
+    fn setup_fixture(zshrc: &str) -> Result<(ZshSetupResult, String, String)> {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let temp_dir = tempfile::tempdir()?;
+        let zshrc_path = temp_dir.path().join(".zshrc");
+        fs::write(&zshrc_path, zshrc)?;
+
+        let original_home = std::env::var("HOME").ok();
+        let original_zdotdir = std::env::var("ZDOTDIR").ok();
+        // SAFETY: We hold ENV_LOCK to prevent concurrent environment
+        // modifications
+        unsafe {
+            std::env::set_var("HOME", temp_dir.path());
+            std::env::remove_var("ZDOTDIR");
+        }
+
+        let result = setup_zsh_integration(false, None);
+
+        // SAFETY: We hold ENV_LOCK to prevent concurrent environment
+        // modifications
+        unsafe {
+            match original_home {
+                Some(home) => std::env::set_var("HOME", home),
+                None => std::env::remove_var("HOME"),
+            }
+            if let Some(zdotdir) = original_zdotdir {
+                std::env::set_var("ZDOTDIR", zdotdir);
+            }
+        }
+
+        let content = fs::read_to_string(&zshrc_path)?;
+        let result = result.with_context(|| format!("zshrc after failure:\n{content}"))?;
+        let backup = match &result.backup_path {
+            Some(path) => fs::read_to_string(path)?,
+            None => String::new(),
+        };
+        Ok((result, content, backup))
+    }
+
+    /// The block that setup writes when no options are chosen.
+    fn block_fixture() -> String {
+        format!(
+            "# >>> wissetty initialize >>>\n{}\n# <<< wissetty initialize <<<\n",
+            include_str!("../../../../shell-plugin/forge.setup.zsh")
+                .replace("\r\n", "\n")
+                .trim_end_matches('\n')
+        )
+    }
+
+    const LEGACY_BLOCK: &str =
+        "# >>> forge initialize >>>\neval \"$(forge zsh plugin)\"\n# <<< forge initialize <<<\n";
+
+    #[test]
+    fn test_setup_replaces_forgecode_block_in_place() {
+        use pretty_assertions::assert_eq;
+
+        let fixture = format!("export A=1\n{LEGACY_BLOCK}export B=2\n");
+        let (result, actual, backup) = setup_fixture(&fixture).unwrap();
+        let expected = format!("export A=1\n{}export B=2\n", block_fixture());
+
+        assert_eq!(actual, expected);
+        assert_eq!(backup, fixture);
+        assert_eq!(
+            result.message,
+            "wissetty plugins added in place of the ForgeCode block"
+        );
+    }
+
+    #[test]
+    fn test_setup_removes_forgecode_block_next_to_own_block() {
+        use pretty_assertions::assert_eq;
+
+        let fixture = format!(
+            "export A=1\n{LEGACY_BLOCK}export B=2\n{}export C=3\n",
+            block_fixture()
+        );
+        let (_, actual, backup) = setup_fixture(&fixture).unwrap();
+        let expected = format!("export A=1\nexport B=2\n{}export C=3\n", block_fixture());
+
+        assert_eq!(actual, expected);
+        assert_eq!(backup, fixture);
+    }
+
+    #[test]
+    fn test_setup_rejects_incomplete_forgecode_block_without_changes() {
+        let fixture = "export A=1\n# >>> forge initialize >>>\nexport B=2\n";
+        let actual = format!("{:#}", setup_fixture(fixture).unwrap_err());
+
+        assert!(actual.contains("Invalid setup markers found"));
+        assert!(actual.contains(&format!("zshrc after failure:\n{fixture}")));
     }
 }

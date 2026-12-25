@@ -57,7 +57,7 @@ impl ConfigReader {
     /// Resolution order:
     /// 1. `FORGE_CONFIG` environment variable, if set.
     /// 2. `~/forge` (legacy path), if that directory exists, so users who have
-    ///    not yet run `forge config migrate` continue to read from their
+    ///    not yet run `wissetty config migrate` continue to read from their
     ///    existing directory without disruption.
     /// 3. `~/.forge` as the default path.
     pub fn base_path() -> PathBuf {
