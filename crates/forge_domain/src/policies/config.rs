@@ -65,7 +65,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
-    use crate::{Permission, PermissionOperation, Policy, Rule, WriteRule};
+    use crate::{ExecuteRule, Permission, PermissionOperation, Policy, ReadRule, Rule, WriteRule};
 
     fn fixture_write_operation() -> PermissionOperation {
         PermissionOperation::Write {
@@ -95,6 +95,38 @@ mod tests {
         assert_eq!(actual[1], None); // Second rule doesn't match
     }
 
+    #[test]
+    fn test_reads_file_written_by_previous_yaml_library() {
+        // Exact output of serde_yml 0.0.13, including the trailing spaces and
+        // the missing final newline
+        let fixture = concat!(
+            "policies:\n",
+            "  - permission: allow\n",
+            "    rule: \n",
+            "      read: \"**/*\"\n",
+            "      dir: /work/**\n",
+            "  - permission: deny\n",
+            "    rule: \n",
+            "      command: \"**/*\"",
+        );
+
+        let actual: PolicyConfig = serde_norway::from_str(fixture).unwrap();
+
+        let expected = PolicyConfig::new()
+            .add_policy(Policy::Simple {
+                permission: Permission::Allow,
+                rule: Rule::Read(ReadRule {
+                    read: "**/*".to_string(),
+                    dir: Some("/work/**".to_string()),
+                }),
+            })
+            .add_policy(Policy::Simple {
+                permission: Permission::Deny,
+                rule: Rule::Execute(ExecuteRule { command: "**/*".to_string(), dir: None }),
+            });
+        assert_eq!(actual, expected);
+    }
+
     #[cfg(test)]
     mod yaml_policies_tests {
         use crate::policies::{Permission, Policy, PolicyConfig, Rule};
@@ -104,7 +136,7 @@ mod tests {
             let yaml_content = forge_test_kit::fixture!("/src/fixtures/policies_test.yml").await;
 
             let policies: PolicyConfig =
-                serde_yml::from_str(&yaml_content).expect("Failed to parse policies YAML");
+                serde_norway::from_str(&yaml_content).expect("Failed to parse policies YAML");
 
             assert_eq!(policies.policies.len(), 3);
 
@@ -122,9 +154,10 @@ mod tests {
             }
 
             // Test round-trip serialization
-            let serialized = serde_yml::to_string(&policies).expect("Failed to serialize policies");
+            let serialized =
+                serde_norway::to_string(&policies).expect("Failed to serialize policies");
             let deserialized: PolicyConfig =
-                serde_yml::from_str(&serialized).expect("Failed to deserialize policies");
+                serde_norway::from_str(&serialized).expect("Failed to deserialize policies");
             assert_eq!(policies, deserialized);
         }
     }
