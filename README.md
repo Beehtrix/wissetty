@@ -967,6 +967,28 @@ MCP configurations are read from two locations (project-local takes precedence):
 1. **Project-local:** `.mcp.json` in your project directory
 2. **Global:** `~/.wissetty/.mcp.json`
 
+#### Servers That Need a Sign-In
+
+Run `wissetty mcp login <name>` to sign in to a server that uses OAuth, and `wissetty mcp logout <name>` to remove the stored sign-in. Most servers need no further settings. If yours requires a client registered in advance, add an `oauth` object; every field is optional:
+
+```json
+{
+  "mcpServers": {
+    "server_name": {
+      "url": "https://example.com/mcp",
+      "oauth": {
+        "clientId": "my-client",
+        "clientSecret": "{{env.MY_CLIENT_SECRET}}",
+        "scopes": ["read"],
+        "redirectUri": "http://127.0.0.1:8765/callback"
+      }
+    }
+  }
+}
+```
+
+`clientId` and `clientSecret` can refer to environment variables, as above. The redirect URI must be an `http` address on localhost. `authUrl` and `tokenUrl` replace the endpoints that the server announces. Set `"oauth": false` to turn OAuth off for a server.
+
 ### Example Use Cases
 
 MCP can be used for various integrations:

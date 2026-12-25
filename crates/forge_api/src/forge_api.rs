@@ -350,9 +350,9 @@ impl<
         self.services.get_provider(model_config.provider).await
     }
 
-    async fn mcp_auth(&self, server_url: &str) -> Result<()> {
-        let env = self.services.get_environment().clone();
-        forge_infra::mcp_auth(server_url, &env).await
+    async fn mcp_auth(&self, server: &McpHttpServer) -> Result<()> {
+        let env = self.services.get_environment();
+        forge_infra::mcp_auth(server, &self.services.get_env_vars(), &env).await
     }
 
     async fn mcp_logout(&self, server_url: Option<&str>) -> Result<()> {

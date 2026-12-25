@@ -1,31 +1,41 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::future::Future;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, OnceLock, RwLock};
 
 use backon::{ExponentialBuilder, Retryable};
 use bstr::ByteSlice;
 use forge_app::McpClientInfra;
 use forge_domain::{
-    Environment, Image, McpHttpServer, McpServerConfig, ToolDefinition, ToolName, ToolOutput,
+    Environment, Image, McpHttpServer, McpOAuthConfig, McpOAuthSetting, McpServerConfig,
+    ToolDefinition, ToolName, ToolOutput,
 };
 use http::{HeaderName, HeaderValue};
 use rmcp::model::{CallToolRequestParams, ClientConfig, Implementation, InitializeRequestParams};
 use rmcp::service::RunningService;
+use rmcp::transport::auth::{
+    AuthorizationManager, AuthorizationMetadata, AuthorizationSession, CredentialStore,
+    OAuthClientConfig, StoredCredentials,
+};
 use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
-use rmcp::transport::{StreamableHttpClientTransport, TokioChildProcess};
+use rmcp::transport::{AuthorizationRequest, StreamableHttpClientTransport, TokioChildProcess};
 use rmcp::{RoleClient, ServiceExt};
 use schemars::Schema;
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 
+use crate::auth::McpTokenStorage;
 use crate::error::Error;
 
 const VERSION: &str = match option_env!("APP_VERSION") {
     Some(val) => val,
     None => env!("CARGO_PKG_VERSION"),
 };
+
+/// Redirect URI used when the server configuration does not set one.
+const DEFAULT_REDIRECT_URI: &str = "http://127.0.0.1:8765/callback";
 
 type RmcpClient = RunningService<RoleClient, InitializeRequestParams>;
 
@@ -129,8 +139,7 @@ impl ForgeMcpClient {
                 } else if let Some(oauth_config) = http.oauth_config() {
                     // OAuth explicitly configured - use it directly
                     // Do NOT allow interactive auth during normal connection
-                    self.create_oauth_connection(http, oauth_config, false)
-                        .await?
+                    self.create_oauth_connection(http, oauth_config).await?
                 } else {
                     // Auto-detect: try standard first, fall back to OAuth on
                     // auth errors
@@ -152,8 +161,7 @@ impl ForgeMcpClient {
                                 // (non-interactive)
                                 // If stored credentials exist, use them;
                                 // otherwise error
-                                let default_config = forge_domain::McpOAuthConfig::default();
-                                self.create_oauth_connection(http, &default_config, false)
+                                self.create_oauth_connection(http, &McpOAuthConfig::default())
                                     .await?
                             } else {
                                 return Err(e);
@@ -178,163 +186,32 @@ impl ForgeMcpClient {
         Ok(self.client_info().serve(transport).await?)
     }
 
-    /// Create an OAuth-enabled connection using rmcp's OAuth support.
+    /// Connects with the OAuth credentials stored by `mcp login`, refreshing
+    /// the access token when it has expired.
     ///
-    /// Uses rmcp's `AuthorizationManager` and `OAuthState` state machine which
-    /// properly handle:
-    /// 1. OAuth metadata discovery via RFC 8414
-    /// 2. Dynamic client registration via RFC 7591
-    /// 3. PKCE challenge/verifier generation and validation
-    /// 4. CSRF state parameter generation and validation
-    /// 5. Authorization code exchange for tokens
-    /// 6. Token refresh via refresh_token grant
-    /// 7. Token persistence via `CredentialStore` trait
-    ///
-    /// # Arguments
-    /// * `allow_interactive` - If true, will open browser for user
-    ///   authentication if no stored credentials exist. If false, returns an
-    ///   error instead.
+    /// # Errors
+    /// Returns an error that asks for `mcp login` if there is no usable token,
+    /// or the connection error itself.
     async fn create_oauth_connection(
         &self,
         http: &McpHttpServer,
-        oauth_config: &forge_domain::McpOAuthConfig,
-        allow_interactive: bool,
+        oauth: &McpOAuthConfig,
     ) -> anyhow::Result<Arc<RmcpClient>> {
-        use rmcp::transport::AuthorizationRequest;
-        use rmcp::transport::auth::{AuthorizationManager, OAuthState};
-
-        use crate::auth::McpTokenStorage;
-
-        let credential_store = McpTokenStorage::new(http.url.clone(), self.environment.clone());
-
-        // First, try to use cached credentials with auto-refresh
-        let mut auth_manager = AuthorizationManager::new(&http.url)
-            .await
-            .map_err(|e| anyhow::anyhow!("Failed to create OAuth manager: {}", e))?;
-
-        auth_manager.set_credential_store(credential_store);
-
-        // Try to load and use stored credentials (with automatic token refresh)
-        match auth_manager.initialize_from_store().await {
-            Ok(true) => {
-                // Stored credentials loaded. Try to get a valid access token
-                // (this auto-refreshes if expired and refresh_token is
-                // available)
-                match auth_manager.get_access_token().await {
-                    Ok(token) => {
-                        tracing::debug!("Using stored/refreshed OAuth token for: {}", http.url);
-                        return self.connect_with_token(http, &token).await;
-                    }
-                    Err(e) => {
-                        tracing::warn!(
-                            "Stored token invalid for {}: {}, re-authenticating",
-                            http.url,
-                            e
-                        );
-                    }
-                }
+        match stored_access_token(&http.url, oauth, &self.environment).await {
+            Ok(Some(token)) => {
+                tracing::debug!("Using stored/refreshed OAuth token for: {}", http.url);
+                return self.connect_with_token(http, &token).await;
             }
-            Ok(false) => {
-                tracing::info!("No stored credentials for: {}", http.url);
-            }
+            Ok(None) => tracing::info!("No stored credentials for: {}", http.url),
             Err(e) => {
-                tracing::warn!("Failed to load stored credentials for {}: {}", http.url, e);
+                tracing::warn!("Stored credentials unusable for {}: {}", http.url, e)
             }
         }
 
-        // No valid cached credentials
-        if !allow_interactive {
-            // Interactive auth not allowed - return error with instructions
-            return Err(anyhow::anyhow!(
-                "MCP server '{}' requires authentication. Run 'mcp login <name>' to authenticate.",
-                http.url
-            ));
-        }
-
-        // Interactive auth allowed - start full OAuth authorization flow
-        // Create a fresh OAuthState to run the browser-based flow
-        let mut oauth_state = OAuthState::new(&http.url, None)
-            .await
-            .map_err(|e| anyhow::anyhow!("Failed to initialize OAuth state: {}", e))?;
-
-        let redirect_uri = oauth_config
-            .redirect_uri
-            .clone()
-            .unwrap_or_else(|| "http://127.0.0.1:8765/callback".to_string());
-
-        // start_authorization discovers metadata, registers client, generates
-        // PKCE + CSRF state
-        oauth_state
-            .start_authorization(
-                AuthorizationRequest::new(&redirect_uri)
-                    .with_scopes(oauth_config.scopes.iter().map(|s| s.as_str()))
-                    .with_client_name("Wissetty"),
-            )
-            .await
-            .map_err(|e| anyhow::anyhow!("OAuth authorization flow failed: {}", e))?;
-
-        // Get the authorization URL (includes PKCE challenge and CSRF state)
-        let auth_url = oauth_state
-            .get_authorization_url()
-            .await
-            .map_err(|e| anyhow::anyhow!("Failed to get authorization URL: {}", e))?;
-
-        tracing::info!("Starting OAuth authentication for MCP server: {}", http.url);
-
-        // Parse redirect URI to get port for callback server
-        let redirect_url: url::Url = redirect_uri
-            .parse()
-            .map_err(|e| anyhow::anyhow!("Invalid redirect URI: {}", e))?;
-        let port = redirect_url.port().unwrap_or(8765);
-
-        // Start local callback server, open browser, wait for redirect
-        let callback = self.run_oauth_callback_server(port, &auth_url).await?;
-
-        // Exchange authorization code for tokens (validates CSRF state
-        // internally) rmcp's OAuthState handles PKCE verifier inclusion
-        // in the token request
-        oauth_state
-            .handle_callback_with_issuer(
-                &callback.code,
-                &callback.state,
-                callback.issuer.as_deref(),
-            )
-            .await
-            .map_err(|e| anyhow::anyhow!("Failed to exchange authorization code: {}", e))?;
-
-        // Get the access token from the completed OAuth flow
-        let access_token = oauth_state
-            .get_access_token()
-            .await
-            .map_err(|e| anyhow::anyhow!("Failed to get access token after OAuth: {}", e))?;
-
-        // Save credentials for future use via our persistent store
-        let credentials = oauth_state
-            .get_credentials()
-            .await
-            .map_err(|e| anyhow::anyhow!("Failed to get credentials: {}", e))?;
-
-        {
-            use rmcp::transport::auth::CredentialStore;
-            let save_store = McpTokenStorage::new(http.url.clone(), self.environment.clone());
-            let stored = rmcp::transport::auth::StoredCredentials::new(
-                credentials.0,
-                credentials.1,
-                vec![],
-                None,
-            );
-            save_store
-                .save(stored)
-                .await
-                .map_err(|e| anyhow::anyhow!("Failed to save credentials: {}", e))?;
-        }
-
-        tracing::info!(
-            "OAuth authentication successful for MCP server: {}",
+        Err(anyhow::anyhow!(
+            "MCP server '{}' requires authentication. Run 'mcp login <name>' to authenticate.",
             http.url
-        );
-
-        self.connect_with_token(http, &access_token).await
+        ))
     }
 
     /// Connect to an MCP server using a bearer token.
@@ -352,69 +229,6 @@ impl ForgeMcpClient {
             StreamableHttpClientTransportConfig::with_uri(http.url.clone()).auth_header(token);
         let transport = StreamableHttpClientTransport::from_config(config);
         Ok(Arc::new(self.client_info().serve(transport).await?))
-    }
-
-    /// Runs a local HTTP server to receive the OAuth callback, opens the
-    /// browser, and returns the authorization code and state.
-    async fn run_oauth_callback_server(
-        &self,
-        port: u16,
-        auth_url: &str,
-    ) -> anyhow::Result<OAuthCallback> {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        use tokio::net::TcpListener;
-
-        let listener = TcpListener::bind(format!("127.0.0.1:{}", port))
-            .await
-            .map_err(|e| {
-                anyhow::anyhow!(
-                    "Failed to start OAuth callback server on port {}: {}. \
-                 Is another process using this port?",
-                    port,
-                    e
-                )
-            })?;
-
-        tracing::info!("OAuth callback server listening on port {}", port);
-
-        // Open browser
-        if let Err(e) = open::that(auth_url) {
-            tracing::warn!(
-                "Failed to open browser: {}. Please open this URL manually:\n{}",
-                e,
-                auth_url
-            );
-            eprintln!(
-                "\nPlease open this URL in your browser to authenticate:\n{}\n",
-                auth_url
-            );
-        } else {
-            eprintln!("\nOpening browser for OAuth authentication...\n");
-        }
-
-        // Wait for callback with timeout
-        let timeout = tokio::time::Duration::from_secs(300); // 5 minutes
-        let (mut stream, _addr) = tokio::time::timeout(timeout, listener.accept())
-            .await
-            .map_err(|_| anyhow::anyhow!("OAuth callback timed out after 5 minutes"))?
-            .map_err(|e| anyhow::anyhow!("Failed to accept OAuth callback: {}", e))?;
-
-        // Read the HTTP request
-        let mut buf = vec![0u8; 4096];
-        let n = stream.read(&mut buf).await?;
-        let request = buf.get(..n).unwrap_or(&[]).to_str_lossy();
-        let callback = OAuthCallback::from_request(&request)?;
-
-        // Send styled success response with auto-close
-        let response_body = r#"<!doctype html><html><head><title>Wissetty - Authorization Successful</title><meta charset="utf-8"></head><body style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#111827;color:#f9fafb;"><div style="text-align:center;padding:2rem;"><h1 style="margin-bottom:0.75rem;">Authorization Successful</h1><p style="color:#d1d5db;">You can close this window and return to Wissetty.</p></div><script>setTimeout(()=>window.close(),2000)</script></body></html>"#;
-        let response = format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-            response_body.len(),
-            response_body
-        );
-        let _ = stream.write_all(response.as_bytes()).await;
-
-        Ok(callback)
     }
 
     async fn list(&self) -> anyhow::Result<Vec<ToolDefinition>> {
@@ -519,8 +333,8 @@ impl McpClientInfra for ForgeMcpClient {
     }
 }
 
-/// Resolves mustache templates in McpHttpServer headers using Handlebars
-/// and provided environment variables
+/// Resolves mustache templates in McpHttpServer headers and in the OAuth client
+/// id and secret using Handlebars and provided environment variables
 fn resolve_http_templates(
     mut http: McpHttpServer,
     env_vars: &BTreeMap<String, String>,
@@ -530,8 +344,17 @@ fn resolve_http_templates(
     // Create template data with env variables nested under "env"
     let template_data = serde_json::json!({"env": env_vars});
 
-    // Resolve templates in headers
-    for value in http.headers.values_mut() {
+    let oauth_values = match &mut http.oauth {
+        McpOAuthSetting::Configured(oauth) => vec![&mut oauth.client_id, &mut oauth.client_secret],
+        McpOAuthSetting::AutoDetect | McpOAuthSetting::Disabled => vec![],
+    };
+
+    // Resolve templates in headers and OAuth client credentials
+    for value in http
+        .headers
+        .values_mut()
+        .chain(oauth_values.into_iter().flatten())
+    {
         // Try to render the template, but keep original value if it fails
         if let Ok(resolved) = handlebars.render_template(value, &template_data) {
             *value = resolved;
@@ -595,51 +418,190 @@ impl OAuthCallback {
     }
 }
 
-/// Trigger OAuth authentication for a specific MCP server URL.
+/// Creates an authorization manager that uses the configured endpoints instead
+/// of the discovered ones.
 ///
-/// Runs the full OAuth flow: metadata discovery, dynamic registration,
-/// browser-based authorization, and token persistence.
+/// # Errors
+/// Returns an error if the server URL is invalid, or if the server metadata is
+/// needed and cannot be read.
+async fn authorization_manager(
+    server_url: &str,
+    oauth: &McpOAuthConfig,
+) -> anyhow::Result<AuthorizationManager> {
+    let mut manager = AuthorizationManager::new(server_url)
+        .await
+        .map_err(|e| anyhow::anyhow!("Failed to create OAuth manager: {}", e))?;
+
+    let mut metadata = match manager.resolve_metadata().await {
+        Ok(resolution) => resolution.metadata,
+        // With both endpoints configured, discovery only adds details
+        Err(e) if oauth.auth_url.is_some() && oauth.token_url.is_some() => {
+            tracing::warn!("OAuth metadata discovery failed for {}: {}", server_url, e);
+            AuthorizationMetadata::default()
+        }
+        Err(e) => return Err(anyhow::anyhow!("OAuth metadata discovery failed: {}", e)),
+    };
+    if let Some(auth_url) = &oauth.auth_url {
+        metadata.authorization_endpoint = auth_url.clone();
+    }
+    if let Some(token_url) = &oauth.token_url {
+        metadata.token_endpoint = token_url.clone();
+    }
+    manager.set_metadata(metadata);
+
+    Ok(manager)
+}
+
+/// Returns the stored access token for a server, refreshed if it has expired,
+/// or `None` if there are no stored credentials.
+///
+/// # Errors
+/// Returns an error if the credentials cannot be read or refreshed.
+async fn stored_access_token(
+    server_url: &str,
+    oauth: &McpOAuthConfig,
+    env: &Environment,
+) -> anyhow::Result<Option<String>> {
+    let storage = McpTokenStorage::new(server_url.to_string(), env.clone());
+    if storage.load_credentials().await?.is_none() {
+        return Ok(None);
+    }
+
+    let mut manager = authorization_manager(server_url, oauth).await?;
+    manager.set_credential_store(storage);
+    if !manager.initialize_from_store().await? {
+        return Ok(None);
+    }
+
+    // The store keeps only the id of the client, and a confidential client also
+    // needs its secret to refresh the token
+    if let Some(client_id) = &oauth.client_id {
+        let redirect_uri = oauth
+            .redirect_uri
+            .as_deref()
+            .unwrap_or(DEFAULT_REDIRECT_URI);
+        let mut client =
+            OAuthClientConfig::new(client_id, redirect_uri).with_scopes(oauth.scopes.clone());
+        if let Some(secret) = &oauth.client_secret {
+            client = client.with_client_secret(secret);
+        }
+        manager.configure_client(client)?;
+    }
+
+    Ok(Some(manager.get_access_token().await?))
+}
+
+/// Returns the local address on which to wait for the OAuth callback.
+///
+/// # Errors
+/// Returns an error if the redirect URI is not an `http` address of this
+/// machine, because the callback could not be received there.
+fn callback_addr(redirect_uri: &str) -> anyhow::Result<SocketAddr> {
+    let url: url::Url = redirect_uri
+        .parse()
+        .map_err(|e| anyhow::anyhow!("Invalid OAuth redirect URI '{}': {}", redirect_uri, e))?;
+    let ip = match url.host() {
+        Some(url::Host::Domain("localhost")) => Some(IpAddr::V4(Ipv4Addr::LOCALHOST)),
+        Some(url::Host::Ipv4(ip)) => Some(IpAddr::V4(ip)),
+        Some(url::Host::Ipv6(ip)) => Some(IpAddr::V6(ip)),
+        _ => None,
+    };
+
+    match (url.scheme(), ip, url.port_or_known_default()) {
+        ("http", Some(ip), Some(port)) if ip.is_loopback() => Ok(SocketAddr::new(ip, port)),
+        _ => Err(anyhow::anyhow!(
+            "OAuth redirect URI '{}' must be an http address on localhost",
+            redirect_uri
+        )),
+    }
+}
+
+/// Trigger OAuth authentication for a specific MCP server.
+///
+/// Runs the full OAuth flow: metadata discovery, dynamic registration unless
+/// the server configuration names a client, browser-based authorization, and
+/// token persistence.
 ///
 /// # Arguments
-/// * `server_url` - The URL of the MCP server to authenticate with
+/// * `http` - The MCP server to authenticate with, including its OAuth settings
+/// * `env_vars` - Variables available to templates in the server configuration
 /// * `env` - The environment for file system paths
-pub async fn mcp_auth(server_url: &str, env: &Environment) -> anyhow::Result<()> {
-    use rmcp::transport::AuthorizationRequest;
-    use rmcp::transport::auth::{CredentialStore, OAuthState};
+///
+/// # Errors
+/// Returns an error if the OAuth settings are unusable, or if any step of the
+/// flow fails.
+pub async fn mcp_auth(
+    http: &McpHttpServer,
+    env_vars: &BTreeMap<String, String>,
+    env: &Environment,
+) -> anyhow::Result<()> {
+    let http = resolve_http_templates(http.clone(), env_vars)?;
+    let oauth = http.oauth_config().cloned().unwrap_or_default();
 
-    use crate::auth::McpTokenStorage;
+    authorize(&http.url, &oauth, env, |auth_url| {
+        if let Err(e) = open::that(auth_url) {
+            tracing::warn!("Failed to open browser: {}", e);
+            eprintln!(
+                "\nPlease open this URL in your browser to authenticate:\n{}\n",
+                auth_url
+            );
+        } else {
+            eprintln!("\nOpening browser for OAuth authentication...\n");
+        }
+    })
+    .await
+}
 
-    // Start fresh OAuth flow via OAuthState
-    let mut oauth_state = OAuthState::new(server_url, None)
-        .await
-        .map_err(|e| anyhow::anyhow!("Failed to initialize OAuth state: {}", e))?;
-
-    let redirect_uri = "http://127.0.0.1:8765/callback";
-
-    oauth_state
-        .start_authorization(AuthorizationRequest::new(redirect_uri).with_client_name("Wissetty"))
-        .await
-        .map_err(|e| anyhow::anyhow!("OAuth authorization flow failed: {}", e))?;
-
-    let auth_url = oauth_state
-        .get_authorization_url()
-        .await
-        .map_err(|e| anyhow::anyhow!("Failed to get authorization URL: {}", e))?;
-
-    // Start callback server and open browser
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:8765")
-        .await
-        .map_err(|e| anyhow::anyhow!("Failed to start OAuth callback server: {}", e))?;
-
-    if let Err(e) = open::that(&auth_url) {
-        tracing::warn!("Failed to open browser: {}", e);
-        eprintln!(
-            "\nPlease open this URL in your browser to authenticate:\n{}\n",
-            auth_url
-        );
-    } else {
-        eprintln!("\nOpening browser for OAuth authentication...\n");
+/// Runs the OAuth flow and stores the resulting credentials.
+///
+/// # Arguments
+/// * `open_browser` - Called with the authorization URL once the callback
+///   server is listening
+async fn authorize(
+    server_url: &str,
+    oauth: &McpOAuthConfig,
+    env: &Environment,
+    open_browser: impl FnOnce(&str),
+) -> anyhow::Result<()> {
+    for (name, value) in [
+        ("clientId", &oauth.client_id),
+        ("clientSecret", &oauth.client_secret),
+    ] {
+        if value.as_ref().is_some_and(|value| value.contains("{{")) {
+            return Err(anyhow::anyhow!(
+                "OAuth setting '{}' could not be resolved. Is its environment variable set?",
+                name
+            ));
+        }
     }
+
+    // Listen first, so that a busy port is reported before a client is
+    // registered
+    let redirect_uri = oauth
+        .redirect_uri
+        .as_deref()
+        .unwrap_or(DEFAULT_REDIRECT_URI);
+    let addr = callback_addr(redirect_uri)?;
+    let listener = tokio::net::TcpListener::bind(addr)
+        .await
+        .map_err(|e| anyhow::anyhow!("Failed to start OAuth callback server on {}: {}", addr, e))?;
+
+    let mut request = AuthorizationRequest::new(redirect_uri)
+        .with_scopes(oauth.scopes.iter().map(|s| s.as_str()))
+        .with_client_name("Wissetty");
+    if let Some(client_id) = &oauth.client_id {
+        request = request.with_preregistered_client(client_id);
+    }
+    if let Some(client_secret) = &oauth.client_secret {
+        request = request.with_client_secret(client_secret);
+    }
+
+    let manager = authorization_manager(server_url, oauth).await?;
+    let session = AuthorizationSession::new(manager, request)
+        .await
+        .map_err(|(_, e)| anyhow::anyhow!("OAuth authorization flow failed: {}", e))?;
+
+    open_browser(session.get_authorization_url());
 
     let timeout = tokio::time::Duration::from_secs(300);
     let (mut stream, _) = tokio::time::timeout(timeout, listener.accept())
@@ -664,20 +626,19 @@ pub async fn mcp_auth(server_url: &str, env: &Environment) -> anyhow::Result<()>
     let _ = stream.write_all(resp.as_bytes()).await;
 
     // Exchange code for tokens
-    oauth_state
+    session
         .handle_callback_with_issuer(&callback.code, &callback.state, callback.issuer.as_deref())
         .await
         .map_err(|e| anyhow::anyhow!("Failed to exchange authorization code: {}", e))?;
 
     // Save credentials
-    let credentials = oauth_state
+    let credentials = session
         .get_credentials()
         .await
         .map_err(|e| anyhow::anyhow!("Failed to get credentials: {}", e))?;
 
     let save_store = McpTokenStorage::new(server_url.to_string(), env.clone());
-    let stored =
-        rmcp::transport::auth::StoredCredentials::new(credentials.0, credentials.1, vec![], None);
+    let stored = StoredCredentials::new(credentials.0, credentials.1, vec![], None);
     save_store
         .save(stored)
         .await
@@ -692,7 +653,6 @@ pub async fn mcp_auth(server_url: &str, env: &Environment) -> anyhow::Result<()>
 /// * `server_url` - The URL of the MCP server to remove credentials for
 /// * `env` - The environment for file system paths
 pub async fn mcp_logout(server_url: &str, env: &Environment) -> anyhow::Result<()> {
-    use crate::auth::McpTokenStorage;
     let storage = McpTokenStorage::new(server_url.to_string(), env.clone());
     storage.remove_credentials().await
 }
@@ -718,7 +678,6 @@ pub async fn mcp_logout_all(env: &Environment) -> anyhow::Result<()> {
 /// * `server_url` - The URL of the MCP server
 /// * `env` - The environment for file system paths
 pub async fn mcp_auth_status(server_url: &str, env: &Environment) -> String {
-    use crate::auth::McpTokenStorage;
     let storage = McpTokenStorage::new(server_url.to_string(), env.clone());
     match storage.load_credentials().await {
         Ok(Some(entry)) => {
@@ -747,9 +706,17 @@ pub async fn mcp_auth_status(server_url: &str, env: &Environment) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Mutex;
+
     use pretty_assertions::assert_eq;
+    use tempfile::TempDir;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
 
     use super::*;
+    use crate::auth::{
+        McpClientRegistration, McpCredentialEntry, McpCredentialStore, McpOAuthTokens,
+    };
 
     #[test]
     fn test_oauth_callback_with_issuer() {
@@ -828,6 +795,310 @@ mod tests {
             resolved.headers.get("Content-Type"),
             Some(&"application/json".to_string())
         );
+    }
+
+    #[test]
+    fn test_resolve_http_templates_in_oauth_client() {
+        let env_vars = BTreeMap::from([("SECRET".to_string(), "s3cret".to_string())]);
+        let fixture = McpHttpServer {
+            url: "https://api.example.com".to_string(),
+            headers: BTreeMap::new(),
+            timeout: None,
+            disable: false,
+            oauth: McpOAuthSetting::Configured(
+                McpOAuthConfig::default()
+                    .client_id("my-client")
+                    .client_secret("{{env.SECRET}}"),
+            ),
+        };
+
+        let actual = resolve_http_templates(fixture, &env_vars).unwrap().oauth;
+
+        let expected = McpOAuthSetting::Configured(
+            McpOAuthConfig::default()
+                .client_id("my-client")
+                .client_secret("s3cret"),
+        );
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_callback_addr() {
+        let fixture = [
+            DEFAULT_REDIRECT_URI,
+            "http://localhost:9000/cb",
+            "http://[::1]:9000/cb",
+            "https://localhost:9000/cb",
+            "http://example.com:9000/cb",
+            "http://192.168.0.1:9000/cb",
+        ];
+
+        let actual = fixture.map(|uri| callback_addr(uri).ok().map(|addr| addr.to_string()));
+
+        let expected = [
+            Some("127.0.0.1:8765".to_string()),
+            Some("127.0.0.1:9000".to_string()),
+            Some("[::1]:9000".to_string()),
+            None,
+            None,
+            None,
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    fn env_fixture(dir: &TempDir) -> Environment {
+        Environment {
+            os: "test".to_string(),
+            cwd: dir.path().to_path_buf(),
+            home: Some(dir.path().to_path_buf()),
+            shell: "bash".to_string(),
+            base_path: dir.path().to_path_buf(),
+        }
+    }
+
+    /// Returns a redirect URI with a port that is currently free.
+    async fn redirect_uri_fixture() -> anyhow::Result<String> {
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        Ok(format!("http://{}/cb", listener.local_addr()?))
+    }
+
+    /// Starts an OAuth server that accepts every client and records the
+    /// requests it gets. Its metadata names `/authorize` and `/token`, and
+    /// tokens are also issued at `/custom/token`.
+    async fn oauth_server_fixture() -> anyhow::Result<(String, Arc<Mutex<Vec<String>>>)> {
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let base = format!("http://{}", listener.local_addr()?);
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let (url, log) = (base.clone(), requests.clone());
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let mut request = String::new();
+                let mut buf = [0u8; 4096];
+                // Headers and body may arrive separately, so read until the
+                // announced length is there.
+                loop {
+                    let n = stream.read(&mut buf).await.unwrap_or(0);
+                    request.push_str(&buf.get(..n).unwrap_or(&[]).to_str_lossy());
+                    let complete = request.split_once("\r\n\r\n").is_some_and(|(head, body)| {
+                        let length = head
+                            .lines()
+                            .filter_map(|line| line.split_once(':'))
+                            .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+                            .and_then(|(_, value)| value.trim().parse::<usize>().ok())
+                            .unwrap_or(0);
+                        body.len() >= length
+                    });
+                    if n == 0 || complete {
+                        break;
+                    }
+                }
+                let path = request.split_whitespace().nth(1).unwrap_or("").to_string();
+                let (status, body) = match path.as_str() {
+                    "/.well-known/oauth-authorization-server" => (
+                        "200 OK",
+                        serde_json::json!({
+                            "issuer": url,
+                            "authorization_endpoint": format!("{url}/authorize"),
+                            "token_endpoint": format!("{url}/token"),
+                            "registration_endpoint": format!("{url}/register"),
+                            "response_types_supported": ["code"],
+                            "code_challenge_methods_supported": ["S256"],
+                        }),
+                    ),
+                    "/register" => (
+                        "201 Created",
+                        serde_json::json!({
+                            "client_id": "registered-client",
+                            "redirect_uris": [],
+                        }),
+                    ),
+                    "/token" | "/custom/token" => (
+                        "200 OK",
+                        serde_json::json!({
+                            "access_token": "new-access",
+                            "token_type": "Bearer",
+                            "expires_in": 3600,
+                        }),
+                    ),
+                    _ => ("404 Not Found", serde_json::json!({})),
+                };
+                log.lock().unwrap().push(request);
+                let body = body.to_string();
+                let response = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(response.as_bytes()).await;
+            }
+        });
+        Ok((base, requests))
+    }
+
+    /// Logs in with a browser that approves at once. Returns the path and the
+    /// chosen query parameters of the authorization URL it was given.
+    async fn login(
+        url: &str,
+        oauth: &McpOAuthConfig,
+        env: &Environment,
+    ) -> anyhow::Result<(String, Vec<Option<String>>)> {
+        let mut opened = None;
+        authorize(url, oauth, env, |auth_url| {
+            let auth_url: url::Url = auth_url.parse().unwrap();
+            let params: BTreeMap<String, String> = auth_url.query_pairs().into_owned().collect();
+            let mut callback: url::Url = params.get("redirect_uri").unwrap().parse().unwrap();
+            callback
+                .query_pairs_mut()
+                .append_pair("code", "the-code")
+                .append_pair("state", params.get("state").unwrap());
+            tokio::spawn(reqwest::get(callback));
+            opened = Some((
+                auth_url.path().to_string(),
+                ["client_id", "redirect_uri", "scope"]
+                    .map(|name| params.get(name).cloned())
+                    .to_vec(),
+            ));
+        })
+        .await?;
+        opened.ok_or_else(|| anyhow::anyhow!("The browser was not opened"))
+    }
+
+    /// Returns the path and the Authorization header of every POST request.
+    fn posts(requests: &Mutex<Vec<String>>) -> Vec<(String, Option<String>)> {
+        requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|request| {
+                let path = request.strip_prefix("POST ")?.split_whitespace().next()?;
+                let authorization = request
+                    .lines()
+                    .filter_map(|line| line.split_once(": "))
+                    .find(|(name, _)| name.eq_ignore_ascii_case("authorization"))
+                    .map(|(_, value)| value.to_string());
+                Some((path.to_string(), authorization))
+            })
+            .collect()
+    }
+
+    /// `my-client:my-secret` as HTTP Basic credentials.
+    const BASIC_CREDENTIALS: &str = "Basic bXktY2xpZW50Om15LXNlY3JldA==";
+
+    #[tokio::test]
+    async fn test_login_uses_oauth_settings() {
+        let dir = TempDir::new().unwrap();
+        let env = env_fixture(&dir);
+        let (url, requests) = oauth_server_fixture().await.unwrap();
+        let redirect_uri = redirect_uri_fixture().await.unwrap();
+        let fixture = McpOAuthConfig::default()
+            .client_id("my-client")
+            .client_secret("my-secret")
+            .scopes(vec!["read".to_string(), "write".to_string()])
+            .auth_url(format!("{url}/custom/authorize"))
+            .token_url(format!("{url}/custom/token"))
+            .redirect_uri(redirect_uri.clone());
+
+        let opened = login(&url, &fixture, &env).await.unwrap();
+
+        let token = stored_access_token(&url, &fixture, &env).await.unwrap();
+        let actual = (opened, posts(&requests), token);
+        let expected = (
+            (
+                "/custom/authorize".to_string(),
+                vec![
+                    Some("my-client".to_string()),
+                    Some(redirect_uri),
+                    Some("read write".to_string()),
+                ],
+            ),
+            vec![(
+                "/custom/token".to_string(),
+                Some(BASIC_CREDENTIALS.to_string()),
+            )],
+            Some("new-access".to_string()),
+        );
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_login_registers_client_without_client_id() {
+        let dir = TempDir::new().unwrap();
+        let env = env_fixture(&dir);
+        let (url, requests) = oauth_server_fixture().await.unwrap();
+        let redirect_uri = redirect_uri_fixture().await.unwrap();
+        let fixture = McpOAuthConfig::default().redirect_uri(redirect_uri.clone());
+
+        let opened = login(&url, &fixture, &env).await.unwrap();
+
+        let actual = (opened, posts(&requests));
+        let expected = (
+            (
+                "/authorize".to_string(),
+                vec![
+                    Some("registered-client".to_string()),
+                    Some(redirect_uri),
+                    None,
+                ],
+            ),
+            vec![
+                ("/register".to_string(), None),
+                ("/token".to_string(), None),
+            ],
+        );
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_login_rejects_unresolved_secret() {
+        let dir = TempDir::new().unwrap();
+        let env = env_fixture(&dir);
+        let fixture = McpOAuthConfig::default()
+            .client_id("my-client")
+            .client_secret("{{env.MISSING}}");
+
+        let actual = login("https://example.com/mcp", &fixture, &env)
+            .await
+            .unwrap_err()
+            .to_string();
+
+        let expected = "OAuth setting 'clientSecret' could not be resolved. \
+             Is its environment variable set?";
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_refresh_sends_client_secret() {
+        let dir = TempDir::new().unwrap();
+        let env = env_fixture(&dir);
+        let (url, requests) = oauth_server_fixture().await.unwrap();
+        let mut store = McpCredentialStore::default();
+        store.set(McpCredentialEntry {
+            server_url: url.clone(),
+            tokens: McpOAuthTokens {
+                access_token: "old-access".to_string(),
+                refresh_token: Some("old-refresh".to_string()),
+                expires_at: Some(1),
+                scope: None,
+            },
+            client_registration: Some(McpClientRegistration {
+                client_id: "my-client".to_string(),
+                client_secret: None,
+                client_id_issued_at: None,
+                client_secret_expires_at: None,
+            }),
+        });
+        store.save(&env).await.unwrap();
+        let fixture = McpOAuthConfig::default()
+            .client_id("my-client")
+            .client_secret("my-secret");
+
+        let token = stored_access_token(&url, &fixture, &env).await.unwrap();
+
+        let actual = (token, posts(&requests));
+        let expected = (
+            Some("new-access".to_string()),
+            vec![("/token".to_string(), Some(BASIC_CREDENTIALS.to_string()))],
+        );
+        assert_eq!(actual, expected);
     }
 
     #[test]
