@@ -18,13 +18,13 @@ pub struct Cli {
     ///
     /// When provided, executes a single command and exits instead of starting
     /// an interactive session. Content can also be piped: `cat prompt.txt |
-    /// forge`.
+    /// wissetty`.
     #[arg(long, short = 'p', allow_hyphen_values = true)]
     pub prompt: Option<String>,
 
     /// Piped input from stdin (populated internally)
     ///
-    /// This field is automatically populated when content is piped to forge
+    /// This field is automatically populated when content is piped to wissetty
     /// via stdin. It's kept separate from the prompt to allow proper handling
     /// as a droppable message.
     #[arg(skip)]
@@ -43,7 +43,7 @@ pub struct Cli {
 
     /// Working directory to use before starting the session.
     ///
-    /// When provided, changes to this directory before starting forge.
+    /// When provided, changes to this directory before starting Wissetty.
     #[arg(long, short = 'C')]
     pub directory: Option<PathBuf>,
 
@@ -149,7 +149,7 @@ pub enum TopLevelCommand {
     /// Run diagnostics on shell environment (alias for `zsh doctor`).
     Doctor,
 
-    /// Stream forge log output (defaults to the most recent log file).
+    /// Stream Wissetty log output (defaults to the most recent log file).
     Logs(LogsArgs),
 
     /// Interactive fuzzy item picker.
@@ -819,7 +819,7 @@ impl From<DataCommandGroup> for forge_domain::DataGenerationParameters {
 /// VS Code integration commands.
 #[derive(Subcommand, Debug, Clone)]
 pub enum VscodeCommand {
-    /// Install the Forge VS Code extension.
+    /// Install the ForgeCode VS Code extension.
     InstallExtension,
 }
 
@@ -847,7 +847,7 @@ pub struct LogsArgs {
     pub list: bool,
 
     /// Path to a specific log file to tail. Defaults to the most recent log
-    /// file in the forge logs directory.
+    /// file in the Wissetty logs directory.
     #[arg(long, short = 'f')]
     pub file: Option<PathBuf>,
 }

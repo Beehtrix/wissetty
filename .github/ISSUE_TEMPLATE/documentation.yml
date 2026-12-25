@@ -80,9 +80,9 @@ body:
       description: Provide examples or references that could help improve the documentation
       placeholder: |
         For example:
-        ```yaml
-        # wissetty.yaml example
-        model: claude-3.7-sonnet
+        ```toml
+        # ~/.wissetty/.wissetty.toml example
+        max_requests_per_turn = 50
         ```
 
   - type: checkboxes
