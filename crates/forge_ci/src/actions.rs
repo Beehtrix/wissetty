@@ -21,6 +21,10 @@ const RELEASE_DRAFTER: &str = "219950ee989b0cc9e6515de35a006bb6686309b7";
 /// `taiki-e/setup-cross-toolchain-action` v1
 const SETUP_CROSS_TOOLCHAIN: &str = "be8cad6b026df20e8391bf21ae06f34a569cf34a";
 
+/// Keeps cargo's own warnings, such as unused manifest entries, from failing
+/// the build. Warnings in the code are still denied through `RUSTFLAGS`.
+const BUILD_WARNINGS: (&str, &str) = ("build-warnings", "warn");
+
 /// Checks out the repository without leaving the token in the git config.
 pub fn checkout() -> Step<Use> {
     Step::new("Checkout Code")
@@ -37,6 +41,7 @@ pub fn stable_toolchain() -> Step<Use> {
             SETUP_RUST_TOOLCHAIN,
         )
         .add_with(("toolchain", "stable"))
+        .add_with(BUILD_WARNINGS)
 }
 
 /// Installs the nightly Rust toolchain with clippy and rustfmt.
@@ -49,6 +54,7 @@ pub fn nightly_lint_toolchain() -> Step<Use> {
         )
         .add_with(("toolchain", "nightly"))
         .add_with(("components", "clippy, rustfmt"))
+        .add_with(BUILD_WARNINGS)
 }
 
 /// Marks and closes inactive issues and pull requests.

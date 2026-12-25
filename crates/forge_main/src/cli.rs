@@ -1,5 +1,6 @@
 //! NOTE: Always use singular names for commands and subcommands.
-//! For example: `wissetty provider login` instead of `wissetty providers login`.
+//! For example: `wissetty provider login` instead of `wissetty providers
+//! login`.
 //!
 //! NOTE: With every change to this CLI structure, verify that the ZSH plugin
 //! remains compatible. The plugin at `shell-plugin/forge.plugin.zsh` implements

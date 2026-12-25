@@ -31,6 +31,7 @@ jobs:
       uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410
       with:
         toolchain: stable
+        build-warnings: warn
     - name: Install cargo-llvm-cov
       run: cargo install cargo-llvm-cov --locked
     - name: Generate coverage
@@ -49,6 +50,7 @@ jobs:
       uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410
       with:
         toolchain: stable
+        build-warnings: warn
     - name: Run performance benchmark
       run: ./scripts/benchmark.sh --threshold 60 zsh rprompt
   draft_release_pr:
