@@ -197,7 +197,7 @@ pub struct ForgeConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commit: Option<ModelConfig>,
     /// Whether `wissetty commit` should override `GIT_COMMITTER_NAME` and
-    /// `GIT_COMMITTER_EMAIL` with the Forge identity. Defaults to `true` via
+    /// `GIT_COMMITTER_EMAIL` with the Wissetty identity. Defaults to `true` via
     /// the embedded `.forge.toml` defaults.
     #[serde(default)]
     pub use_forge_committer: bool,

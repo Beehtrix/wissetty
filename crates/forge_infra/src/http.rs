@@ -190,9 +190,9 @@ impl<F: forge_app::FileWriterInfra + 'static> ForgeHttpInfra<F> {
         let mut headers = headers.unwrap_or_default();
         // Only set User-Agent if the provider hasn't already set one
         if !headers.contains_key("User-Agent") {
-            headers.insert("User-Agent", HeaderValue::from_static("Forge"));
+            headers.insert("User-Agent", HeaderValue::from_static("Wissetty"));
         }
-        headers.insert("X-Title", HeaderValue::from_static("forge"));
+        headers.insert("X-Title", HeaderValue::from_static("wissetty"));
         headers.insert(
             "x-app-version",
             HeaderValue::from_str(format!("v{VERSION}").as_str())
@@ -200,7 +200,7 @@ impl<F: forge_app::FileWriterInfra + 'static> ForgeHttpInfra<F> {
         );
         headers.insert(
             "HTTP-Referer",
-            HeaderValue::from_static("https://forgecode.dev"),
+            HeaderValue::from_static("https://github.com/aigent-ist/wissetty"),
         );
         headers.insert(
             reqwest::header::CONNECTION,
@@ -511,6 +511,40 @@ mod tests {
     }
 
     #[test]
+    fn test_headers_identify_the_app() {
+        let fixture =
+            ForgeHttpInfra::new(create_test_config(None), Arc::new(MockFileWriter::new()));
+
+        let actual = fixture.headers(None);
+
+        let mut expected = HeaderMap::new();
+        expected.insert("user-agent", HeaderValue::from_static("Wissetty"));
+        expected.insert("x-title", HeaderValue::from_static("wissetty"));
+        expected.insert(
+            "x-app-version",
+            HeaderValue::from_str(&format!("v{VERSION}")).unwrap(),
+        );
+        expected.insert(
+            "http-referer",
+            HeaderValue::from_static("https://github.com/aigent-ist/wissetty"),
+        );
+        expected.insert("connection", HeaderValue::from_static("keep-alive"));
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_headers_keep_the_user_agent_of_the_provider() {
+        let mut fixture = HeaderMap::new();
+        fixture.insert("user-agent", HeaderValue::from_static("KimiCLI/1.0.0"));
+
+        let actual = ForgeHttpInfra::new(create_test_config(None), Arc::new(MockFileWriter::new()))
+            .headers(Some(fixture));
+
+        let expected = HeaderValue::from_static("KimiCLI/1.0.0");
+        assert_eq!(actual.get("user-agent"), Some(&expected));
+    }
+
+    #[test]
     fn test_sanitize_headers_redacts_sensitive_values() {
         use reqwest::header::HeaderValue;
 
@@ -522,7 +556,7 @@ mod tests {
         headers.insert("x-api-key", HeaderValue::from_static("another-secret"));
         headers.insert("x-goog-api-key", HeaderValue::from_static("google-secret"));
         headers.insert("api-key", HeaderValue::from_static("generic-secret"));
-        headers.insert("x-title", HeaderValue::from_static("forge"));
+        headers.insert("x-title", HeaderValue::from_static("wissetty"));
         headers.insert("content-type", HeaderValue::from_static("application/json"));
 
         let sanitized = sanitize_headers(&headers);
@@ -545,7 +579,7 @@ mod tests {
         );
         assert_eq!(
             sanitized.get("x-title"),
-            Some(&HeaderValue::from_static("forge"))
+            Some(&HeaderValue::from_static("wissetty"))
         );
         assert_eq!(
             sanitized.get("content-type"),
