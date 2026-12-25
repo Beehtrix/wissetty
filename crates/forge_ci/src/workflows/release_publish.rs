@@ -9,7 +9,7 @@ const RELEASE_TAG: &str = "${{ inputs.tag }}";
 /// them, attaches them to the draft and then publishes it
 pub fn release_publish() {
     let tag = WorkflowDispatchInput::default()
-        .description("Tag of the draft release, for example v3.0.0")
+        .description("Tag of the draft release, for example v1.0.0")
         .required(true)
         .input_type("string");
 

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Tag of the draft release, for example v3.0.0
+        description: Tag of the draft release, for example v1.0.0
         required: true
         type: string
 permissions:
@@ -21,7 +21,7 @@ jobs:
         set -euo pipefail
         fail() { echo "::error::$1"; exit 1; }
         [ "$GITHUB_REF" = refs/heads/main ] || fail "releases are built from main"
-        [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "the tag must look like v3.0.0"
+        [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "the tag must look like v1.0.0"
         draft=$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft) || fail "there is no draft $RELEASE_TAG"
         [ "$draft" = true ] || fail "$RELEASE_TAG is already published"
         tags=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$RELEASE_TAG" --jq "map(select(.ref == \"refs/tags/$RELEASE_TAG\")) | length")

@@ -27,7 +27,7 @@ Review snapshot changes with `cargo insta review` before you commit them.
 
 ## Releases
 
-Release Drafter keeps a draft of the next release, starting at v3.0.0. To release it:
+Release Drafter keeps a draft of the next release, starting at v1.0.0. To release it:
 
 1. Review the version and the notes of the draft. Do not publish it by hand, because it has no binaries yet.
 2. Run the Release workflow on `main` with the tag of the draft.
