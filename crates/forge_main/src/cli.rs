@@ -138,7 +138,8 @@ pub enum TopLevelCommand {
     #[command(subcommand)]
     Vscode(VscodeCommand),
 
-    /// Show how to update forge (automatic updates are disabled in this build).
+    /// Show how to update Wissetty (automatic updates are disabled in this
+    /// build).
     Update(UpdateArgs),
 
     /// Setup zsh integration by updating .zshrc with plugin and theme (alias
@@ -1023,7 +1024,7 @@ mod tests {
     #[test]
     fn test_agent_id_with_prompt() {
         let fixture = Cli::parse_from(["wissetty", "--agent", "forge", "-p", "test prompt"]);
-        assert_eq!(fixture.agent, Some(AgentId::new("forge")));
+        assert_eq!(fixture.agent, Some(AgentId::WISSETTY));
         assert_eq!(fixture.prompt, Some("test prompt".to_string()));
     }
 

@@ -65,6 +65,7 @@ Wissetty reads the settings of ForgeCode, so nothing has to be changed right awa
 - **Global directory:** `~/.wissetty` is used when it exists. Otherwise Wissetty works directly in `~/.forge` (or `~/forge`), which it then shares with ForgeCode. To give it a directory of its own, run `wissetty config migrate`. This copies your settings, credentials, conversations, agents, skills and commands to `~/.wissetty` and leaves the old directory unchanged. Logs and caches are not copied.
 - **Project directories:** `.forge/agents`, `.forge/skills` and `.forge/commands` are still loaded. When the same name exists in both places, `.wissetty/` wins.
 - **Custom agents:** the built-in templates are now named `wissetty-*.md`. Agents that include them by their former `forge-*.md` names keep working.
+- **Default agent:** it is now named `wissetty`. `:forge`, `--agent forge`, saved conversations and custom agents with `id: "forge"` keep working and refer to the same agent.
 - **Environment variables:** `FORGE_*` names still work. A `WISSETTY_*` variable with the same ending takes precedence. The exception is `FORGE_BIN`, which is only used when it points to a `wissetty` binary.
 
 ## What's new
@@ -261,7 +262,7 @@ When you install the ZSH plugin (`wissetty setup`), you get a `:` prefix command
 
 ```zsh
 : <prompt>         # Send a prompt to the active agent
-:sage <prompt>     # Send a prompt to a specific agent by name (sage, muse, forge, or any custom agent)
+:sage <prompt>     # Send a prompt to a specific agent by name (sage, muse, wissetty, or any custom agent)
 :agent <name>      # Switch the active agent; opens interactive picker if no name given
 ```
 
@@ -271,7 +272,7 @@ Wissetty ships with three built-in agents, each with a different role:
 
 | Agent | Alias | Purpose | Modifies files? |
 |---|---|---|---|
-| `forge` | (default) | Implementation: builds features, fixes bugs, and runs tests | Yes |
+| `wissetty` | (default) | Implementation: builds features, fixes bugs, and runs tests | Yes |
 | `sage` | `:ask` | Research: maps architecture, traces data flow, and reads code | No |
 | `muse` | `:plan` | Planning: analyzes structure and writes implementation plans to `plans/` | No |
 

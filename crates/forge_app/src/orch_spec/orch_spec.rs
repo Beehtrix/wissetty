@@ -199,12 +199,12 @@ async fn test_tool_call_start_end_responses_for_non_agent_tools() {
 
 #[tokio::test]
 async fn test_no_tool_call_start_end_responses_for_agent_tools() {
-    // Call an agent tool (using "forge" which is configured as an agent in the
-    // default workflow)
-    let agent_tool_call = ToolCallFull::new("forge")
+    // Call an agent tool (using "wissetty" which is configured as an agent in
+    // the default workflow)
+    let agent_tool_call = ToolCallFull::new("wissetty")
         .arguments(ToolCallArguments::from(json!({"tasks": ["analyze code"]})));
     let agent_tool_result =
-        ToolResult::new("forge").output(Ok(ToolOutput::text("analysis complete")));
+        ToolResult::new("wissetty").output(Ok(ToolOutput::text("analysis complete")));
 
     let mut ctx = TestContext::default()
         .mock_tool_call_responses(vec![(agent_tool_call.clone(), agent_tool_result.clone())])

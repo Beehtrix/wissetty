@@ -137,8 +137,11 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> AgentEx
         }
     }
 
+    /// Checks whether a tool name refers to an agent, also when it is the
+    /// former name of the default agent.
     pub async fn contains_tool(&self, tool_name: &ToolName) -> anyhow::Result<bool> {
         let agent_tools = self.agent_definitions().await?;
-        Ok(agent_tools.iter().any(|tool| tool.name == *tool_name))
+        let tool_name = ToolName::new(AgentId::new(tool_name));
+        Ok(agent_tools.iter().any(|tool| tool.name == tool_name))
     }
 }

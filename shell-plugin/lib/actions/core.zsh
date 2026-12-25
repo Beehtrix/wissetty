@@ -8,7 +8,7 @@ function _forge_action_new() {
     
     # Clear conversation and save as previous (like cd -)
     _forge_clear_conversation
-    _WISSETTY_ACTIVE_AGENT="forge"
+    _WISSETTY_ACTIVE_AGENT="wissetty"
     
     echo
     

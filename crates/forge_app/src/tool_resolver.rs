@@ -16,6 +16,8 @@ fn deprecated_tool_aliases() -> HashMap<&'static str, ToolName> {
         ("Read", ToolName::new("read")),
         ("Write", ToolName::new("write")),
         ("Task", ToolName::new("task")),
+        // Default agent, before it was renamed
+        ("forge", ToolName::new("wissetty")),
     ])
 }
 
@@ -466,5 +468,26 @@ mod tests {
         // Both lowercase and capitalized should be allowed
         assert!(ToolResolver::is_allowed(&fixture, &ToolName::new("task")));
         assert!(ToolResolver::is_allowed(&fixture, &ToolName::new("Task")));
+    }
+
+    #[test]
+    fn test_legacy_default_agent_tool_name() {
+        let setup = ToolResolver::new(vec![ToolDefinition::new("wissetty")]);
+        let fixture = Agent::new(
+            AgentId::new("test-agent"),
+            ProviderId::ANTHROPIC,
+            ModelId::new("claude-3-5-sonnet-20241022"),
+        )
+        .tools(vec![ToolName::new("forge")]);
+
+        let actual = setup.resolve(&fixture);
+
+        let expected = vec![&setup.all_tool_definitions[0]];
+        assert_eq!(actual, expected);
+        assert!(ToolResolver::is_allowed(&fixture, &ToolName::new("forge")));
+        assert!(ToolResolver::is_allowed(
+            &fixture,
+            &ToolName::new("wissetty")
+        ));
     }
 }

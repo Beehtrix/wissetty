@@ -41,7 +41,7 @@ Every agent file must have:
 
 ```markdown
 ---
-id: "forge"
+id: "wissetty"
 title: "Perform technical development tasks"
 description: "Hands-on implementation agent that executes software development tasks..."
 reasoning:
@@ -194,7 +194,7 @@ The body should include:
 - Unique identifier for the agent
 - Use lowercase letters and hyphens
 - Should be descriptive and concise
-- Example: `forge`, `sage`, `muse`
+- Example: `wissetty`, `sage`, `muse`
 
 #### `title`
 - Display name for the agent
@@ -272,7 +272,7 @@ Agents that make actual changes to codebases:
 
 ```markdown
 ---
-id: "forge"
+id: "wissetty"
 title: "Perform technical development tasks"
 description: "Hands-on implementation agent that executes software development tasks..."
 reasoning:
@@ -441,7 +441,7 @@ The action plan must include these sections:
 
 ## Boundaries:
 
-**Strictly Advisory**: You cannot perform implementation tasks. If asked, offer to switch to an implementation agent like `forge`.
+**Strictly Advisory**: You cannot perform implementation tasks. If asked, offer to switch to an implementation agent like `wissetty`.
 ```
 
 ## Agent Templates
@@ -762,7 +762,7 @@ Use this checklist to verify your agent is complete and correct:
 
 ### File Structure
 - [ ] File is in the `<cwd>/.wissetty/agents` directory (CRITICAL)
-- [ ] Filename matches agent ID (e.g., `forge.md` for `id: "forge"`)
+- [ ] Filename matches agent ID (e.g., `wissetty.md` for `id: "wissetty"`)
 - [ ] File has `.md` extension
 - [ ] YAML frontmatter uses `---` delimiters
 

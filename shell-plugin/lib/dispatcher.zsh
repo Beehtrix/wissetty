@@ -124,6 +124,10 @@ function forge-accept-line() {
         plan)
             user_action="muse"
         ;;
+        forge)
+            # Name of the default agent before the rename
+            user_action="wissetty"
+        ;;
     esac
     
     # ⚠️  IMPORTANT: When adding a new command here, you MUST also update:

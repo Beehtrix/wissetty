@@ -2203,8 +2203,8 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                 self.spinner.start(None)?;
                 self.on_message(Some(content.clone())).await?;
             }
-            AppCommand::Forge => {
-                self.on_agent_change(AgentId::FORGE).await?;
+            AppCommand::Wissetty => {
+                self.on_agent_change(AgentId::WISSETTY).await?;
             }
             AppCommand::Muse => {
                 self.on_agent_change(AgentId::MUSE).await?;
@@ -2270,10 +2270,11 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                 // Validate that the agent exists by checking against loaded
                 // agents
                 let agents = self.api.get_agent_infos().await?;
-                let agent_exists = agents.iter().any(|agent| agent.id.as_str() == agent_id);
+                let agent_id = AgentId::new(agent_id);
+                let agent_exists = agents.iter().any(|agent| agent.id == agent_id);
 
                 if agent_exists {
-                    self.on_agent_change(AgentId::new(agent_id)).await?;
+                    self.on_agent_change(agent_id).await?;
                 } else {
                     return Err(anyhow::anyhow!(
                         "Agent '{agent_id}' not found or unavailable"
