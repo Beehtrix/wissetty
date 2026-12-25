@@ -29,9 +29,21 @@ jobs:
         config-name: release-drafter.yml
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    - id: first
+      name: Choose First Version
+      run: |-
+        set -euo pipefail
+        published=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq 'map(select((.draft or .prerelease) | not)) | length')
+        if [ "$published" = 0 ]; then
+          echo "version=3.0.0" >> "$GITHUB_OUTPUT"
+        fi
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        GH_REPO: ${{ github.repository }}
     - name: Release Drafter
       uses: release-drafter/release-drafter@219950ee989b0cc9e6515de35a006bb6686309b7
       with:
         config-name: release-drafter.yml
+        version: ${{ steps.first.outputs.version }}
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

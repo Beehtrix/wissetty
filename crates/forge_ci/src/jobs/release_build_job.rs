@@ -10,6 +10,21 @@ cp "$BINARY_PATH" "$BINARY_NAME"
 shasum -a 256 "$BINARY_NAME" > "$BINARY_NAME.sha256"
 gh release upload "$RELEASE_TAG" "$BINARY_NAME" "$BINARY_NAME.sha256" --clobber"#;
 
+/// Starts the binary and checks that it reports the version it was built for
+const LAUNCH_SCRIPT: &str = r#"set -euo pipefail
+launcher=
+if [ "$LAUNCH" = qemu ]; then
+  sudo apt-get update
+  sudo apt-get install -y qemu-user libc6-arm64-cross libgcc-s1-arm64-cross
+  launcher="qemu-aarch64 -L /usr/aarch64-linux-gnu"
+fi
+actual=$($launcher "$BINARY_PATH" --version)
+echo "$actual"
+if [ "$actual" != "wissetty ${VERSION#v}" ]; then
+  echo "::error::expected version ${VERSION#v}"
+  exit 1
+fi"#;
+
 #[derive(Clone, Default, Setters)]
 #[setters(strip_option, into)]
 pub struct ReleaseBuilderJob {
@@ -79,6 +94,16 @@ impl From<ReleaseBuilderJob> for Job {
                     .add_env(("APP_VERSION", value.version.to_string())),
             );
 
+        let mut launch = Step::new("Launch Binary")
+            .run(LAUNCH_SCRIPT)
+            .if_condition(Expression::new("${{ matrix.launch != 'skip' }}"))
+            .add_env(("LAUNCH", "${{ matrix.launch }}"))
+            .add_env(("VERSION", value.version))
+            .add_env(("BINARY_PATH", "${{ matrix.binary_path }}"));
+        // The Windows runners default to PowerShell
+        launch.value.shell = Some("bash".to_string());
+        job = job.add_step(launch);
+
         if let Some(release_tag) = value.release_tag {
             let mut upload = Step::new("Upload to Release")
                 .run(UPLOAD_SCRIPT)
@@ -87,11 +112,52 @@ impl From<ReleaseBuilderJob> for Job {
                 .add_env(("RELEASE_TAG", release_tag))
                 .add_env(("BINARY_PATH", "${{ matrix.binary_path }}"))
                 .add_env(("BINARY_NAME", "${{ matrix.binary_name }}"));
-            // The Windows runners default to PowerShell
             upload.value.shell = Some("bash".to_string());
             job = job.add_step(upload);
         }
 
         job
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::Command;
+
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    /// Runs the launch script for v3.0.0 against a binary with this body
+    fn launch(binary: &str) -> bool {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("wissetty");
+        fs::write(&path, format!("#!/bin/sh\n{binary}\n")).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        Command::new("bash")
+            .args(["-c", LAUNCH_SCRIPT])
+            .env("LAUNCH", "direct")
+            .env("VERSION", "v3.0.0")
+            .env("BINARY_PATH", &path)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    }
+
+    #[test]
+    fn test_launch_accepts_only_a_working_binary_with_the_release_version() {
+        let fixture = [
+            "echo wissetty 3.0.0",
+            "echo wissetty 0.1.0-dev",
+            "echo wissetty 3.0.0; exit 1",
+        ];
+
+        let actual = fixture.map(launch);
+
+        let expected = [true, false, false];
+        assert_eq!(actual, expected);
     }
 }
