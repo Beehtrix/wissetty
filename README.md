@@ -1,20 +1,21 @@
-<h1 align="center">⚒️ Forge: AI-Enhanced Terminal Development Environment</h1>
+<h1 align="center">Wissetty: AI-Enhanced Terminal Development Environment</h1>
 <p align="center">A comprehensive coding agent that integrates AI capabilities with your development environment</p>
 
 <p align="center"><code>cargo install --locked --path crates/forge_main</code></p>
 
-[![CI Status](https://img.shields.io/github/actions/workflow/status/tailcallhq/forgecode/ci.yml?style=for-the-badge)](https://github.com/tailcallhq/forgecode/actions)
-[![GitHub Release](https://img.shields.io/github/v/release/tailcallhq/forgecode?style=for-the-badge)](https://github.com/tailcallhq/forgecode/releases)
-[![Discord](https://img.shields.io/discord/1044859667798568962?style=for-the-badge&cacheSeconds=120&logo=discord)](https://discord.gg/kRZBPpkgwq)
-[![CLA assistant](https://cla-assistant.io/readme/badge/tailcallhq/forgecode?style=for-the-badge)](https://cla-assistant.io/tailcallhq/forgecode)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=for-the-badge)](LICENSE)
 
-![Code-Forge Demo](https://assets.antinomy.ai/images/forge_demo_2x.gif)
+> **Wissetty is an independent continuation of [ForgeCode](https://github.com/tailcallhq/forgecode)**, based on the work of its original authors. See [About this fork](#about-this-fork).
+>
+> The rename is in progress: the command, settings and environment variables are still called `forge`.
 
 ---
 
 <details>
 <summary><strong>Table&nbsp;of&nbsp;Contents</strong></summary>
 
+- [About this fork](#about-this-fork)
+- [What's new](#whats-new)
 - [Quickstart](#quickstart)
 - [Usage Examples](#usage-examples)
 - [Why Forge?](#why-forge)
@@ -44,12 +45,29 @@
   - [Example Use Cases](#example-use-cases)
   - [Usage in Multi-Agent Workflows](#usage-in-multi-agent-workflows)
 - [Documentation](#documentation)
+- [Installation](#installation)
 - [Community](#community)
-- [Support Us](#support-us)
+- [License](#license)
 
 </details>
 
 ---
+
+## About this fork
+
+Wissetty continues ForgeCode as a separate project. The code comes from ForgeCode by the tailcallhq contributors, whose commits are kept in the git history. ForgeCode is mentioned only to describe that origin; the original authors do not endorse or support Wissetty.
+
+## What's new
+
+Compared with ForgeCode at commit `a22b49288`:
+
+- **No telemetry.** Only local logs remain, kept for 7 days.
+- **No Forge Services.** Provider API keys, workspace indexes and source code are no longer sent there. gRPC and semantic search are removed.
+- **No automatic updates or extension installs.**
+- **Local syntax checks** with Tree-sitter.
+- **Exact patch matching** done locally. A patch that does not match exactly is rejected.
+- **More reliable model lists.** One failing provider no longer blocks the others, and the list shows what a provider serves now.
+- **New models:** GLM-5.4, GLM-5.3 and GLM-5.3 Flash for z.ai.
 
 ## Quickstart
 
@@ -1068,7 +1086,7 @@ MCP tools can be used as part of multi-agent workflows, allowing specialized age
 
 ## Documentation
 
-For comprehensive documentation on all features and capabilities, please visit the [documentation site](https://github.com/tailcallhq/forgecode/tree/main/docs).
+For comprehensive documentation on all features and capabilities, see the [docs directory](docs).
 
 ---
 
@@ -1087,17 +1105,10 @@ nix run .
 
 ## Community
 
-Join our vibrant Discord community to connect with other Forge users and contributors, get help with your projects, share ideas, and provide feedback!
-
-[![Discord](https://img.shields.io/discord/1044859667798568962?style=for-the-badge&cacheSeconds=120&logo=discord)](https://discord.gg/kRZBPpkgwq)
+Report bugs and suggest features in [GitHub issues](https://github.com/aigent-ist/wissetty/issues). See [CONTRIBUTING.md](CONTRIBUTING.md) before you send a change and [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ---
 
-## Support Us
+## License
 
-Your support drives Forge's continued evolution! By starring our GitHub repository, you:
-
-- Help others discover this powerful tool 🔍
-- Motivate our development team 💪
-- Enable us to prioritize new features 🛠️
-- Strengthen our open-source community 🌱
+Licensed under the [Apache License 2.0](LICENSE). Original work Copyright 2025 Tailcall. See [NOTICE](NOTICE) for attribution.
