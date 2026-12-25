@@ -1,19 +1,19 @@
 use gh_workflow::*;
 
+use crate::actions;
+
 /// Create a job to sync GitHub labels
 pub fn label_sync_job() -> Job {
     Job::new("label-sync")
         .permissions(
-            Permissions::default()
-                .issues(Level::Write)
+            Permissions::default().contents(Level::Read).issues(Level::Write)
         )
         .add_step(
-            Step::new("Checkout Code").uses("actions", "checkout", "v6")
-                .name("Checkout")
+            actions::checkout()
         )
         .add_step(
             Step::new("Sync Labels").run(
-                "npx github-label-sync \\\n  --access-token ${{ secrets.GITHUB_TOKEN }} \\\n  --labels \".github/labels.json\" \\\n  ${{ github.repository }}"
+                "npx --yes github-label-sync@3.0.0 \\\n  --access-token ${{ secrets.GITHUB_TOKEN }} \\\n  --labels \".github/labels.json\" \\\n  ${{ github.repository }}"
             )
                 .name("Sync labels")
         )

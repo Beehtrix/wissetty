@@ -18,12 +18,12 @@
 name: Close Stale Issues and PR
 env:
   DAYS_BEFORE_ISSUE_STALE: '30'
-  DAYS_BEFORE_ISSUE_CLOSE: '7'
-  DAYS_BEFORE_PR_STALE: '5'
-  DAYS_BEFORE_PR_CLOSE: '10'
+  DAYS_BEFORE_ISSUE_CLOSE: '14'
+  DAYS_BEFORE_PR_STALE: '30'
+  DAYS_BEFORE_PR_CLOSE: '14'
 'on':
   schedule:
-  - cron: '0 * * * *'
+  - cron: '0 3 * * *'
 permissions:
   issues: write
   pull-requests: write
@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - name: Mark Stale Issues
-      uses: actions/stale@v11
+      uses: actions/stale@1e223db275d687790206a7acac4d1a11bd6fe629
       with:
         stale-issue-label: 'state: inactive'
         stale-pr-label: 'state: inactive'

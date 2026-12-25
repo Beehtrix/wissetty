@@ -31,6 +31,6 @@ fn test_autofix_workflow() {
 }
 
 #[test]
-fn test_bounty_workflow() {
-    workflow::generate_bounty_workflow();
+fn test_audit_workflow() {
+    workflow::generate_audit_workflow();
 }
