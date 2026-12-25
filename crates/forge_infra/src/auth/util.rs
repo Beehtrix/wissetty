@@ -44,7 +44,7 @@ pub(crate) fn into_domain<T: oauth2::TokenResponse>(token: T) -> OAuthTokenRespo
 pub(crate) fn build_http_client(
     custom_headers: Option<&HashMap<String, String>>,
 ) -> anyhow::Result<reqwest::Client> {
-    let mut builder = reqwest::Client::builder()
+    let mut builder = forge_app::http_client_builder()
         // Disable redirects to prevent SSRF vulnerabilities
         .redirect(reqwest::redirect::Policy::none());
 

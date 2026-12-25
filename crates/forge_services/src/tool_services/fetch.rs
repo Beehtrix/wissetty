@@ -1,5 +1,7 @@
 use anyhow::{Context, anyhow};
-use forge_app::{HttpResponse, NetFetchService, ResponseContext, is_binary_content_type};
+use forge_app::{
+    HttpResponse, NetFetchService, ResponseContext, http_client_builder, is_binary_content_type,
+};
 use reqwest::{Client, Url};
 
 /// Retrieves content from URLs as markdown or raw text. Enables access to
@@ -23,7 +25,11 @@ impl Default for ForgeFetch {
 
 impl ForgeFetch {
     pub fn new() -> Self {
-        Self { client: Client::new() }
+        Self {
+            client: http_client_builder()
+                .build()
+                .expect("HTTP client with built-in certificates should build"),
+        }
     }
 }
 
