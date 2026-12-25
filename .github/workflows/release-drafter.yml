@@ -24,13 +24,13 @@ jobs:
     steps:
     - name: Auto Labeler
       if: github.event_name == 'pull_request_target'
-      uses: release-drafter/release-drafter/autolabeler@d1a19e60e81a7e650d00a7de9277f87e439117ea
+      uses: release-drafter/release-drafter/autolabeler@219950ee989b0cc9e6515de35a006bb6686309b7
       with:
         config-name: release-drafter.yml
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     - name: Release Drafter
-      uses: release-drafter/release-drafter@d1a19e60e81a7e650d00a7de9277f87e439117ea
+      uses: release-drafter/release-drafter@219950ee989b0cc9e6515de35a006bb6686309b7
       with:
         config-name: release-drafter.yml
       env:
