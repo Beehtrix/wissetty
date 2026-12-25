@@ -5,7 +5,7 @@ use derive_more::Display;
 use derive_setters::Setters;
 use serde::{Deserialize, Serialize};
 
-use crate::{Effort, ModelConfig};
+use crate::{Effort, ModelConfig, prefer_existing};
 
 /// All discrete mutations that can be applied to the application configuration.
 ///
@@ -71,9 +71,9 @@ impl Environment {
     ///   `ForgeConfig::custom_history_path`. When present it overrides the
     ///   default location inside `base_path`.
     pub fn history_path(&self, custom_path: Option<&PathBuf>) -> PathBuf {
-        custom_path
-            .cloned()
-            .unwrap_or(self.base_path.join(".forge_history"))
+        custom_path.cloned().unwrap_or_else(|| {
+            prefer_existing(&self.base_path, ".wissetty_history", ".forge_history")
+        })
     }
     pub fn snapshot_path(&self) -> PathBuf {
         self.base_path.join("snapshots")
@@ -90,7 +90,15 @@ impl Environment {
     pub fn agent_path(&self) -> PathBuf {
         self.base_path.join("agents")
     }
+
+    /// Returns the project-local agents directory path (.wissetty/agents)
     pub fn agent_cwd_path(&self) -> PathBuf {
+        self.cwd.join(".wissetty/agents")
+    }
+
+    /// Returns the project-local agents directory path used before the rename
+    /// (.forge/agents), which is still read
+    pub fn legacy_agent_cwd_path(&self) -> PathBuf {
         self.cwd.join(".forge/agents")
     }
 
@@ -110,8 +118,10 @@ impl Environment {
         self.base_path.join(".config.json")
     }
 
+    /// Returns the path to the database, which keeps its old name in a
+    /// directory created before the rename
     pub fn database_path(&self) -> PathBuf {
-        self.base_path.join(".forge.db")
+        prefer_existing(&self.base_path, ".wissetty.db", ".forge.db")
     }
 
     /// Returns the path to the cache directory
@@ -119,7 +129,7 @@ impl Environment {
         self.base_path.join("cache")
     }
 
-    /// Returns the global skills directory path (~/forge/skills)
+    /// Returns the global skills directory path (base_path/skills)
     pub fn global_skills_path(&self) -> PathBuf {
         self.base_path.join("skills")
     }
@@ -131,8 +141,14 @@ impl Environment {
         self.home.as_ref().map(|home| home.join(".agents/skills"))
     }
 
-    /// Returns the project-local skills directory path (.forge/skills)
+    /// Returns the project-local skills directory path (.wissetty/skills)
     pub fn local_skills_path(&self) -> PathBuf {
+        self.cwd.join(".wissetty/skills")
+    }
+
+    /// Returns the project-local skills directory path used before the rename
+    /// (.forge/skills), which is still read
+    pub fn legacy_local_skills_path(&self) -> PathBuf {
         self.cwd.join(".forge/skills")
     }
 
@@ -141,8 +157,14 @@ impl Environment {
         self.base_path.join("commands")
     }
 
-    /// Returns the project-local commands directory path (.forge/commands)
+    /// Returns the project-local commands directory path (.wissetty/commands)
     pub fn command_path_local(&self) -> PathBuf {
+        self.cwd.join(".wissetty/commands")
+    }
+
+    /// Returns the project-local commands directory path used before the
+    /// rename (.forge/commands), which is still read
+    pub fn legacy_command_path_local(&self) -> PathBuf {
         self.cwd.join(".forge/commands")
     }
 
@@ -207,7 +229,7 @@ mod tests {
         let fixture = fixture.cwd(PathBuf::from("/current/working/dir"));
 
         let actual = fixture.agent_cwd_path();
-        let expected = PathBuf::from("/current/working/dir/.forge/agents");
+        let expected = PathBuf::from("/current/working/dir/.wissetty/agents");
 
         assert_eq!(actual, expected);
     }
@@ -222,7 +244,7 @@ mod tests {
         let agent_path = fixture.agent_path();
         let agent_cwd_path = fixture.agent_cwd_path();
         let expected_agent_path = PathBuf::from("/completely/different/base/agents");
-        let expected_agent_cwd_path = PathBuf::from("/different/current/dir/.forge/agents");
+        let expected_agent_cwd_path = PathBuf::from("/different/current/dir/.wissetty/agents");
 
         // Verify that agent_path uses base_path
         assert_eq!(agent_path, expected_agent_path);
@@ -237,10 +259,10 @@ mod tests {
     #[test]
     fn test_global_skills_path() {
         let fixture: Environment = Faker.fake();
-        let fixture = fixture.base_path(PathBuf::from("/home/user/.forge"));
+        let fixture = fixture.base_path(PathBuf::from("/home/user/.wissetty"));
 
         let actual = fixture.global_skills_path();
-        let expected = PathBuf::from("/home/user/.forge/skills");
+        let expected = PathBuf::from("/home/user/.wissetty/skills");
 
         assert_eq!(actual, expected);
     }
@@ -274,7 +296,7 @@ mod tests {
         let fixture = fixture.cwd(PathBuf::from("/projects/my-app"));
 
         let actual = fixture.local_skills_path();
-        let expected = PathBuf::from("/projects/my-app/.forge/skills");
+        let expected = PathBuf::from("/projects/my-app/.wissetty/skills");
 
         assert_eq!(actual, expected);
     }
@@ -284,13 +306,13 @@ mod tests {
         let fixture: Environment = Faker.fake();
         let fixture = fixture
             .cwd(PathBuf::from("/projects/my-app"))
-            .base_path(PathBuf::from("/home/user/.forge"));
+            .base_path(PathBuf::from("/home/user/.wissetty"));
 
         let global_path = fixture.global_skills_path();
         let local_path = fixture.local_skills_path();
 
-        let expected_global = PathBuf::from("/home/user/.forge/skills");
-        let expected_local = PathBuf::from("/projects/my-app/.forge/skills");
+        let expected_global = PathBuf::from("/home/user/.wissetty/skills");
+        let expected_local = PathBuf::from("/projects/my-app/.wissetty/skills");
 
         // Verify global path uses base_path
         assert_eq!(global_path, expected_global);
@@ -305,10 +327,10 @@ mod tests {
     #[test]
     fn test_command_path() {
         let fixture: Environment = Faker.fake();
-        let fixture = fixture.base_path(PathBuf::from("/home/user/.forge"));
+        let fixture = fixture.base_path(PathBuf::from("/home/user/.wissetty"));
 
         let actual = fixture.command_path();
-        let expected = PathBuf::from("/home/user/.forge/commands");
+        let expected = PathBuf::from("/home/user/.wissetty/commands");
 
         assert_eq!(actual, expected);
     }
@@ -319,7 +341,7 @@ mod tests {
         let fixture = fixture.cwd(PathBuf::from("/projects/my-app"));
 
         let actual = fixture.command_path_local();
-        let expected = PathBuf::from("/projects/my-app/.forge/commands");
+        let expected = PathBuf::from("/projects/my-app/.wissetty/commands");
 
         assert_eq!(actual, expected);
     }
@@ -329,13 +351,13 @@ mod tests {
         let fixture: Environment = Faker.fake();
         let fixture = fixture
             .cwd(PathBuf::from("/projects/my-app"))
-            .base_path(PathBuf::from("/home/user/.forge"));
+            .base_path(PathBuf::from("/home/user/.wissetty"));
 
         let global_path = fixture.command_path();
         let local_path = fixture.command_path_local();
 
-        let expected_global = PathBuf::from("/home/user/.forge/commands");
-        let expected_local = PathBuf::from("/projects/my-app/.forge/commands");
+        let expected_global = PathBuf::from("/home/user/.wissetty/commands");
+        let expected_local = PathBuf::from("/projects/my-app/.wissetty/commands");
 
         assert_eq!(global_path, expected_global);
         assert_eq!(local_path, expected_local);
@@ -345,10 +367,10 @@ mod tests {
     #[test]
     fn test_global_agents_md_path() {
         let fixture: Environment = Faker.fake();
-        let fixture = fixture.base_path(PathBuf::from("/home/user/.forge"));
+        let fixture = fixture.base_path(PathBuf::from("/home/user/.wissetty"));
 
         let actual = fixture.global_agentsmd_path();
-        let expected = PathBuf::from("/home/user/.forge/AGENTS.md");
+        let expected = PathBuf::from("/home/user/.wissetty/AGENTS.md");
 
         assert_eq!(actual, expected);
     }
@@ -378,10 +400,61 @@ mod tests {
     #[test]
     fn test_provider_config_path() {
         let fixture: Environment = Faker.fake();
-        let fixture = fixture.base_path(PathBuf::from("/home/user/.forge"));
+        let fixture = fixture.base_path(PathBuf::from("/home/user/.wissetty"));
 
         let actual = fixture.provider_config_path();
-        let expected = PathBuf::from("/home/user/.forge/provider.json");
+        let expected = PathBuf::from("/home/user/.wissetty/provider.json");
+
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_legacy_project_paths() {
+        let fixture: Environment = Faker.fake();
+        let fixture = fixture.cwd(PathBuf::from("/projects/my-app"));
+
+        let actual = [
+            fixture.legacy_agent_cwd_path(),
+            fixture.legacy_local_skills_path(),
+            fixture.legacy_command_path_local(),
+        ];
+        let expected = [
+            PathBuf::from("/projects/my-app/.forge/agents"),
+            PathBuf::from("/projects/my-app/.forge/skills"),
+            PathBuf::from("/projects/my-app/.forge/commands"),
+        ];
+
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_base_files_use_current_names_in_new_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let fixture: Environment = Faker.fake();
+        let fixture = fixture.base_path(dir.path().to_path_buf());
+
+        let actual = [fixture.database_path(), fixture.history_path(None)];
+        let expected = [
+            dir.path().join(".wissetty.db"),
+            dir.path().join(".wissetty_history"),
+        ];
+
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_base_files_keep_old_names_in_old_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(".forge.db"), "").unwrap();
+        std::fs::write(dir.path().join(".forge_history"), "").unwrap();
+        let fixture: Environment = Faker.fake();
+        let fixture = fixture.base_path(dir.path().to_path_buf());
+
+        let actual = [fixture.database_path(), fixture.history_path(None)];
+        let expected = [
+            dir.path().join(".forge.db"),
+            dir.path().join(".forge_history"),
+        ];
 
         assert_eq!(actual, expected);
     }

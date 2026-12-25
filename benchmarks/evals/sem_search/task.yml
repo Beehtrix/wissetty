@@ -3,7 +3,7 @@ run:
   - git clone --depth=1 --branch main https://github.com/tailcallhq/forgecode .
   - forge workspace init --yes
   - forge workspace sync
-  - FORGE_DEBUG_REQUESTS='{{dir}}/context.jsonl' FORGE_SESSION__PROVIDER_ID=open_router FORGE_SESSION__MODEL_ID={{model}} forge -p '{{task}}'
+  - WISSETTY_DEBUG_REQUESTS='{{dir}}/context.jsonl' WISSETTY_SESSION__PROVIDER_ID=open_router WISSETTY_SESSION__MODEL_ID={{model}} forge -p '{{task}}'
 parallelism: 8
 timeout: 60
 early_exit: true

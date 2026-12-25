@@ -110,5 +110,5 @@ body:
     attributes:
       label: Configuration
       description: |
-        Please share relevant parts of your `forge.yaml` configuration (remove sensitive data like API keys).
+        Please share relevant parts of your `wissetty.yaml` configuration (remove sensitive data like API keys).
       render: yaml

@@ -10,11 +10,11 @@ if [[ ! " ${plugins[@]} " =~ " zsh-syntax-highlighting " ]]; then
 fi
 
 # Load wissetty shell plugin (commands, completions, keybindings) if not already loaded
-if [[ -z "$_FORGE_PLUGIN_LOADED" ]]; then
+if [[ -z "$_WISSETTY_PLUGIN_LOADED" ]]; then
     eval "$(wissetty zsh plugin)"
 fi
 
 # Load wissetty shell theme (prompt with AI context) if not already loaded
-if [[ -z "$_FORGE_THEME_LOADED" ]]; then
+if [[ -z "$_WISSETTY_THEME_LOADED" ]]; then
     eval "$(wissetty zsh theme)"
 fi

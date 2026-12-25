@@ -7,7 +7,7 @@
 
 > **Wissetty is an independent continuation of [ForgeCode](https://github.com/tailcallhq/forgecode)**, based on the work of its original authors. See [About this fork](#about-this-fork).
 >
-> The command is `wissetty`. Settings files (`~/.forge`, `.forge/`) and environment variables (`FORGE_*`) keep their old names for now.
+> The command is `wissetty`. Existing ForgeCode settings keep working, see [Moving from ForgeCode](#moving-from-forgecode).
 
 ---
 
@@ -15,6 +15,7 @@
 <summary><strong>Table&nbsp;of&nbsp;Contents</strong></summary>
 
 - [About this fork](#about-this-fork)
+- [Moving from ForgeCode](#moving-from-forgecode)
 - [What's new](#whats-new)
 - [Quickstart](#quickstart)
 - [Usage Examples](#usage-examples)
@@ -39,7 +40,7 @@
   - [Provider Configuration](#provider-configuration)
     - [Managing Provider Credentials](#managing-provider-credentials)
     - [Deprecated: Environment Variables](#deprecated-environment-variables)
-  - [forge.yaml Configuration Options](#forgeyaml-configuration-options)
+  - [wissetty.yaml Configuration Options](#wissettyyaml-configuration-options)
   - [Environment Variables](#environment-variables)
   - [MCP Configuration](#mcp-configuration)
   - [Example Use Cases](#example-use-cases)
@@ -56,6 +57,14 @@
 ## About this fork
 
 Wissetty continues ForgeCode as a separate project. The code comes from ForgeCode by the tailcallhq contributors, whose commits are kept in the git history. ForgeCode is mentioned only to describe that origin; the original authors do not endorse or support Wissetty.
+
+## Moving from ForgeCode
+
+Wissetty reads the settings of ForgeCode, so nothing has to be changed right away:
+
+- **Global directory:** `~/.wissetty` is used when it exists. Otherwise Wissetty works directly in `~/.forge` (or `~/forge`), which it then shares with ForgeCode. To give it a directory of its own, run `wissetty config migrate`. This copies your settings, credentials, conversations, agents, skills and commands to `~/.wissetty` and leaves the old directory unchanged. Logs and caches are not copied.
+- **Project directories:** `.forge/agents`, `.forge/skills` and `.forge/commands` are still loaded. When the same name exists in both places, `.wissetty/` wins.
+- **Environment variables:** `FORGE_*` names still work. A `WISSETTY_*` variable with the same ending takes precedence. The exception is `FORGE_BIN`, which is only used when it points to a `wissetty` binary.
 
 ## What's new
 
@@ -324,7 +333,7 @@ Wissetty saves every conversation. You can switch between them like switching di
 
 ### Session & Configuration
 
-Some commands change settings for the current session only. Others persist to your config file (`~/forge/.forge.toml`). The distinction matters:
+Some commands change settings for the current session only. Others persist to your config file (`~/.wissetty/.wissetty.toml`). The distinction matters:
 
 ```zsh
 # Session-only (reset when you close the terminal; not saved to config)
@@ -362,19 +371,19 @@ Use `:skill` to list available skills. The AI invokes them automatically when re
 
 | Location | Path | Scope |
 |---|---|---|
-| Project-local | `.forge/skills/<name>/SKILL.md` | This project only |
-| Global | `~/forge/skills/<name>/SKILL.md` | All projects |
+| Project-local | `.wissetty/skills/<name>/SKILL.md` | This project only |
+| Global | `~/.wissetty/skills/<name>/SKILL.md` | All projects |
 | Built-in | Embedded in binary | Always available |
 
 Project-local skills override global ones, which override built-in ones. To scaffold a new skill, ask: `: create a new skill`.
 
 ### Customizing Agent Behavior
 
-**`AGENTS.md`:** Create this file in your project root (or `~/forge/AGENTS.md` globally) to give all agents persistent instructions such as coding conventions, commit message style, and things to avoid. Wissetty reads it automatically at the start of every conversation.
+**`AGENTS.md`:** Create this file in your project root (or `~/.wissetty/AGENTS.md` globally) to give all agents persistent instructions such as coding conventions, commit message style, and things to avoid. Wissetty reads it automatically at the start of every conversation.
 
-**Custom agents:** Place a `.md` file with YAML front-matter in `.forge/agents/` (project) or `~/forge/agents/` (global) to define additional agents with their own models, tools, and system prompts. Project-local agents override global ones. The built-in agent files in `crates/forge_repo/src/agents/` are good examples of the format.
+**Custom agents:** Place a `.md` file with YAML front-matter in `.wissetty/agents/` (project) or `~/.wissetty/agents/` (global) to define additional agents with their own models, tools, and system prompts. Project-local agents override global ones. The built-in agent files in `crates/forge_repo/src/agents/` are good examples of the format.
 
-**Custom commands:** Place YAML files in `.forge/commands/` (project) or `~/forge/commands/` (global) to define shortcut commands available via `:commandname`. Commands can also be defined inline in `forge.yaml` under the `commands:` key.
+**Custom commands:** Place YAML files in `.wissetty/commands/` (project) or `~/.wissetty/commands/` (global) to define shortcut commands available via `:commandname`. Commands can also be defined inline in `wissetty.yaml` under the `commands:` key.
 
 ### Quick Reference: All `:` Commands
 
@@ -598,7 +607,7 @@ META_API_KEY=<your_meta_model_api_key>
 ```
 
 ```yaml
-# forge.yaml
+# wissetty.yaml
 model: muse-spark-1.1
 ```
 
@@ -613,7 +622,7 @@ IO_INTELLIGENCE_API_KEY=<your_io_intelligence_api_key>
 ```
 
 ```yaml
-# forge.yaml
+# wissetty.yaml
 model: meta-llama/Llama-3.3-70B-Instruct
 ```
 
@@ -628,7 +637,7 @@ OPENAI_API_KEY=<your_openai_api_key>
 ```
 
 ```yaml
-# forge.yaml
+# wissetty.yaml
 model: o3-mini-high
 ```
 
@@ -643,7 +652,7 @@ ANTHROPIC_API_KEY=<your_anthropic_api_key>
 ```
 
 ```yaml
-# forge.yaml
+# wissetty.yaml
 model: claude-3.7-sonnet
 ```
 
@@ -684,7 +693,7 @@ VERTEX_AI_AUTH_TOKEN=<your_auth_token>
 ```
 
 ```yaml
-# forge.yaml
+# wissetty.yaml
 model: google/gemini-2.5-pro
 ```
 
@@ -706,7 +715,7 @@ OPENAI_URL=<your_provider_url>
 ```
 
 ```yaml
-# forge.yaml
+# wissetty.yaml
 model: <provider-specific-model>
 ```
 
@@ -722,7 +731,7 @@ OPENAI_URL=https://api.groq.com/openai/v1
 ```
 
 ```yaml
-# forge.yaml
+# wissetty.yaml
 model: deepseek-r1-distill-llama-70b
 ```
 
@@ -756,7 +765,7 @@ OPENAI_URL=<your_bedrock_gateway_base_url>
 ```
 
 ```yaml
-# forge.yaml
+# wissetty.yaml
 model: anthropic.claude-3-opus
 ```
 
@@ -771,7 +780,7 @@ FORGE_API_KEY=<your_forge_api_key>
 ```
 
 ```yaml
-# forge.yaml
+# wissetty.yaml
 model: claude-3.7-sonnet
 ```
 
@@ -781,7 +790,7 @@ model: claude-3.7-sonnet
 
 ---
 
-### forge.yaml Configuration Options
+### wissetty.yaml Configuration Options
 
 ### Environment Variables
 
@@ -794,11 +803,11 @@ Control how Wissetty handles retry logic for failed requests:
 
 ```bash
 # .env
-FORGE_RETRY_INITIAL_BACKOFF_MS=1000    # Initial backoff time in milliseconds (default: 1000)
-FORGE_RETRY_BACKOFF_FACTOR=2           # Multiplier for backoff time (default: 2)
-FORGE_RETRY_MAX_ATTEMPTS=3             # Maximum retry attempts (default: 3)
-FORGE_SUPPRESS_RETRY_ERRORS=false      # Suppress retry error messages (default: false)
-FORGE_RETRY_STATUS_CODES=429,500,502   # HTTP status codes to retry (default: 429,500,502,503,504)
+WISSETTY_RETRY__INITIAL_BACKOFF_MS=200    # Initial backoff time in milliseconds (default: 200)
+WISSETTY_RETRY__BACKOFF_FACTOR=2          # Multiplier for backoff time (default: 2)
+WISSETTY_RETRY__MAX_ATTEMPTS=8            # Maximum retry attempts (default: 8)
+WISSETTY_RETRY__SUPPRESS_ERRORS=false     # Suppress retry error messages (default: false)
+WISSETTY_RETRY__STATUS_CODES=429,500,502  # HTTP status codes to retry (default: 429,500,502,503,504,408,522,524,520,529)
 ```
 
 </details>
@@ -810,24 +819,24 @@ Fine-tune HTTP client behavior for API requests:
 
 ```bash
 # .env
-FORGE_HTTP_CONNECT_TIMEOUT=30              # Connection timeout in seconds (default: 30)
-FORGE_HTTP_READ_TIMEOUT=900                # Read timeout in seconds (default: 900)
-FORGE_HTTP_POOL_IDLE_TIMEOUT=90            # Pool idle timeout in seconds (default: 90)
-FORGE_HTTP_POOL_MAX_IDLE_PER_HOST=5        # Max idle connections per host (default: 5)
-FORGE_HTTP_MAX_REDIRECTS=10                # Maximum redirects to follow (default: 10)
-FORGE_HTTP_USE_HICKORY=false               # Use Hickory DNS resolver (default: false)
-FORGE_HTTP_TLS_BACKEND=default             # TLS backend: "default" or "rustls" (default: "default")
-FORGE_HTTP_MIN_TLS_VERSION=1.2             # Minimum TLS version: "1.0", "1.1", "1.2", "1.3"
-FORGE_HTTP_MAX_TLS_VERSION=1.3             # Maximum TLS version: "1.0", "1.1", "1.2", "1.3"
-FORGE_HTTP_ADAPTIVE_WINDOW=true            # Enable HTTP/2 adaptive window (default: true)
-FORGE_HTTP_KEEP_ALIVE_INTERVAL=60          # Keep-alive interval in seconds (default: 60, use "none"/"disabled" to disable)
-FORGE_HTTP_KEEP_ALIVE_TIMEOUT=10           # Keep-alive timeout in seconds (default: 10)
-FORGE_HTTP_KEEP_ALIVE_WHILE_IDLE=true      # Keep-alive while idle (default: true)
-FORGE_HTTP_ACCEPT_INVALID_CERTS=false      # Accept invalid certificates (default: false) - USE WITH CAUTION
-FORGE_HTTP_ROOT_CERT_PATHS=/path/to/cert1.pem,/path/to/cert2.crt  # Paths to root certificate files (PEM, CRT, CER format), multiple paths separated by commas
+WISSETTY_HTTP__CONNECT_TIMEOUT_SECS=30                                # Connection timeout in seconds (default: 30)
+WISSETTY_HTTP__READ_TIMEOUT_SECS=900                                  # Read timeout in seconds (default: 900)
+WISSETTY_HTTP__POOL_IDLE_TIMEOUT_SECS=90                              # Pool idle timeout in seconds (default: 90)
+WISSETTY_HTTP__POOL_MAX_IDLE_PER_HOST=5                               # Max idle connections per host (default: 5)
+WISSETTY_HTTP__MAX_REDIRECTS=10                                       # Maximum redirects to follow (default: 10)
+WISSETTY_HTTP__HICKORY=false                                          # Use Hickory DNS resolver (default: false)
+WISSETTY_HTTP__TLS_BACKEND=default                                    # TLS backend: "default" or "rustls" (default: "default")
+WISSETTY_HTTP__MIN_TLS_VERSION=1.2                                    # Minimum TLS version: "1.0", "1.1", "1.2", "1.3"
+WISSETTY_HTTP__MAX_TLS_VERSION=1.3                                    # Maximum TLS version: "1.0", "1.1", "1.2", "1.3"
+WISSETTY_HTTP__ADAPTIVE_WINDOW=true                                   # Enable HTTP/2 adaptive window (default: true)
+WISSETTY_HTTP__KEEP_ALIVE_INTERVAL_SECS=60                            # Keep-alive interval in seconds (default: 60)
+WISSETTY_HTTP__KEEP_ALIVE_TIMEOUT_SECS=10                             # Keep-alive timeout in seconds (default: 10)
+WISSETTY_HTTP__KEEP_ALIVE_WHILE_IDLE=true                             # Keep-alive while idle (default: true)
+WISSETTY_HTTP__ACCEPT_INVALID_CERTS=false                             # Accept invalid certificates (default: false) - USE WITH CAUTION
+WISSETTY_HTTP__ROOT_CERT_PATHS=/path/to/cert1.pem,/path/to/cert2.crt  # Paths to root certificate files (PEM, CRT, CER format), multiple paths separated by commas
 ```
 
-> **⚠️ Security Warning**: Setting `FORGE_HTTP_ACCEPT_INVALID_CERTS=true` disables SSL/TLS certificate verification, which can expose you to man-in-the-middle attacks. Only use this in development environments or when you fully trust the network and endpoints.
+> **⚠️ Security Warning**: Setting `WISSETTY_HTTP__ACCEPT_INVALID_CERTS=true` disables SSL/TLS certificate verification, which can expose you to man-in-the-middle attacks. Only use this in development environments or when you fully trust the network and endpoints.
 
 </details>
 
@@ -838,10 +847,10 @@ Configuring the tool calls settings:
 
 ```bash
 # .env
-FORGE_TOOL_TIMEOUT=300         # Maximum execution time in seconds for a tool before it is terminated to prevent hanging the session. (default: 300)
-FORGE_MAX_IMAGE_SIZE=10485760  # Maximum image file size in bytes for read_image operations (default: 10485760 - 10 MB)
-FORGE_DUMP_AUTO_OPEN=false     # Automatically open dump files in browser (default: false)
-FORGE_DEBUG_REQUESTS=/path/to/debug/requests.json  # Write debug HTTP request files to specified path (supports absolute and relative paths)
+WISSETTY_TOOL_TIMEOUT_SECS=300                        # Maximum execution time in seconds for a tool before it is terminated to prevent hanging the session. (default: 300)
+WISSETTY_MAX_IMAGE_SIZE_BYTES=262144                  # Maximum image file size in bytes for read_image operations (default: 262144 - 256 KB)
+WISSETTY_AUTO_OPEN_DUMP=false                         # Automatically open dump files in browser (default: false)
+WISSETTY_DEBUG_REQUESTS=/path/to/debug/requests.json  # Write debug HTTP request files to specified path (supports absolute and relative paths)
 ```
 
 </details>
@@ -853,10 +862,10 @@ Configure the ZSH plugin behavior:
 
 ```bash
 # .env
-FORGE_BIN=wissetty                    # Command to use for wissetty operations (default: "wissetty")
+WISSETTY_BIN=wissetty  # Command to use for wissetty operations (default: "wissetty")
 ```
 
-The `FORGE_BIN` environment variable allows you to customize the command used by the ZSH plugin when transforming `:` prefixed commands. If not set, it defaults to `"wissetty"`.
+The `WISSETTY_BIN` environment variable allows you to customize the command used by the ZSH plugin when transforming `:` prefixed commands. If not set, it defaults to `"wissetty"`.
 
 </details>
 
@@ -867,13 +876,13 @@ Configure display options for the Wissetty UI and ZSH theme:
 
 ```bash
 # .env
-FORGE_CURRENCY_SYMBOL="$"         # Currency symbol for cost display in ZSH theme (default: "$")
-FORGE_CURRENCY_CONVERSION_RATE=1.0  # Conversion rate for currency display (default: 1.0)
-NERD_FONT=1                       # Enable Nerd Font icons in ZSH theme (default: auto-detected, set to "1" or "true" to enable, "0" or "false" to disable)
-USE_NERD_FONT=1                   # Alternative variable for enabling Nerd Font icons (same behavior as NERD_FONT)
+WISSETTY_CURRENCY_SYMBOL="$"           # Currency symbol for cost display in ZSH theme (default: "$")
+WISSETTY_CURRENCY_CONVERSION_RATE=1.0  # Conversion rate for currency display (default: 1.0)
+NERD_FONT=1                            # Enable Nerd Font icons in ZSH theme (default: auto-detected, set to "1" or "true" to enable, "0" or "false" to disable)
+USE_NERD_FONT=1                        # Alternative variable for enabling Nerd Font icons (same behavior as NERD_FONT)
 ```
 
-The `FORGE_CURRENCY_SYMBOL` and `FORGE_CURRENCY_CONVERSION_RATE` variables control how costs are displayed in the ZSH theme right prompt. Use these to customize the currency display for your region or preferred currency.
+The `WISSETTY_CURRENCY_SYMBOL` and `WISSETTY_CURRENCY_CONVERSION_RATE` variables control how costs are displayed in the ZSH theme right prompt. Use these to customize the currency display for your region or preferred currency.
 
 </details>
 
@@ -884,15 +893,15 @@ System-level environment variables (usually set automatically):
 
 ```bash
 # .env
-FORGE_CONFIG=/custom/config/dir        # Base directory for all Wissetty config files (default: ~/.forge)
-FORGE_MAX_SEARCH_RESULT_BYTES=10240   # Maximum bytes for search results (default: 10240 - 10 KB)
-FORGE_HISTORY_FILE=/path/to/history    # Custom path for Wissetty history file (default: uses system default location)
-FORGE_BANNER="Your custom banner text" # Custom banner text to display on startup (default: Wissetty ASCII art)
-FORGE_MAX_CONVERSATIONS=100            # Maximum number of conversations to show in list (default: 100)
-FORGE_MAX_LINE_LENGTH=2000             # Maximum characters per line for file read operations (default: 2000)
-FORGE_STDOUT_MAX_LINE_LENGTH=2000      # Maximum characters per line for shell output (default: 2000)
-SHELL=/bin/zsh                         # Shell to use for command execution (Unix/Linux/macOS)
-COMSPEC=cmd.exe                        # Command processor to use (Windows)
+WISSETTY_CONFIG=/custom/config/dir             # Base directory for all Wissetty config files (default: ~/.wissetty)
+WISSETTY_MAX_SEARCH_RESULT_BYTES=10240         # Maximum bytes for search results (default: 10240 - 10 KB)
+WISSETTY_CUSTOM_HISTORY_PATH=/path/to/history  # Custom path for Wissetty history file (default: uses system default location)
+WISSETTY_BANNER="Your custom banner text"      # Custom banner text to display on startup (default: Wissetty ASCII art)
+WISSETTY_MAX_CONVERSATIONS=100                 # Maximum number of conversations to show in list (default: 100)
+WISSETTY_MAX_LINE_CHARS=2000                   # Maximum characters per line for file read operations (default: 2000)
+WISSETTY_MAX_STDOUT_LINE_CHARS=500             # Maximum characters per line for shell output (default: 500)
+SHELL=/bin/zsh                                 # Shell to use for command execution (Unix/Linux/macOS)
+COMSPEC=cmd.exe                                # Command processor to use (Windows)
 ```
 
 </details>
@@ -904,10 +913,10 @@ Configure logging verbosity and output:
 
 ```bash
 # .env
-FORGE_LOG=forge=info                  # Log filter level (default: forge=info)
+WISSETTY_LOG=forge=info  # Log filter level (default: forge=info)
 ```
 
-The `FORGE_LOG` variable controls the logging level for Wissetty's internal operations using the standard tracing filter syntax. Common values:
+The `WISSETTY_LOG` variable controls the logging level for Wissetty's internal operations using the standard tracing filter syntax. Common values:
 - `forge=error` - Only errors
 - `forge=warn` - Warnings and errors
 - `forge=info` - Informational messages (default)
@@ -918,7 +927,7 @@ Logs are written only to local daily files (the last 7 are kept). This build con
 
 </details>
 
-The `forge.yaml` file supports several advanced configuration options that let you customize Wissetty's behavior.
+The `wissetty.yaml` file supports several advanced configuration options that let you customize Wissetty's behavior.
 
 <details>
 <summary><strong>Custom Rules</strong></summary>
@@ -926,7 +935,7 @@ The `forge.yaml` file supports several advanced configuration options that let y
 Add your own guidelines that all agents should follow when generating responses.
 
 ```yaml
-# forge.yaml
+# wissetty.yaml
 custom_rules: |
   1. Always add comprehensive error handling to any code you write.
   2. Include unit tests for all new functions.
@@ -941,7 +950,7 @@ custom_rules: |
 Define custom commands as shortcuts for repetitive prompts:
 
 ```yaml
-# forge.yaml
+# wissetty.yaml
 commands:
   - name: "refactor"
     description: "Refactor selected code"
@@ -956,7 +965,7 @@ commands:
 Specify the default AI model to use for all agents in the workflow.
 
 ```yaml
-# forge.yaml
+# wissetty.yaml
 model: "claude-3.7-sonnet"
 ```
 
@@ -968,7 +977,7 @@ model: "claude-3.7-sonnet"
 Control how deeply Wissetty traverses your project directory structure when gathering context.
 
 ```yaml
-# forge.yaml
+# wissetty.yaml
 max_walker_depth: 3 # Limit directory traversal to 3 levels deep
 ```
 
@@ -980,7 +989,7 @@ max_walker_depth: 3 # Limit directory traversal to 3 levels deep
 Adjust the creativity and randomness in AI responses. Lower values (0.0-0.3) produce more focused, deterministic outputs, while higher values (0.7-2.0) generate more diverse and creative results.
 
 ```yaml
-# forge.yaml
+# wissetty.yaml
 temperature: 0.7 # Balanced creativity and focus
 ```
 
@@ -991,7 +1000,7 @@ temperature: 0.7 # Balanced creativity and focus
 Control how many times a tool can fail before Wissetty forces completion to prevent infinite retry loops. This helps avoid situations where an agent gets stuck repeatedly trying the same failing operation.
 
 ```yaml
-# forge.yaml
+# wissetty.yaml
 max_tool_failure_per_turn: 3 # Allow up to 3 failures per tool before forcing completion
 ```
 
@@ -1005,7 +1014,7 @@ Set to a higher value if you want more retry attempts, or lower if you want fast
 Limit the maximum number of requests an agent can make in a single conversation turn. This prevents runaway conversations and helps control API usage and costs.
 
 ```yaml
-# forge.yaml
+# wissetty.yaml
 max_requests_per_turn: 50 # Allow up to 50 requests per turn
 ```
 
@@ -1065,7 +1074,7 @@ Or manually create a `.mcp.json` file with the following structure:
 MCP configurations are read from two locations (project-local takes precedence):
 
 1. **Project-local:** `.mcp.json` in your project directory
-2. **Global:** `~/forge/.mcp.json`
+2. **Global:** `~/.wissetty/.mcp.json`
 
 ### Example Use Cases
 

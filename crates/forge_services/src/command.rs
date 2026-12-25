@@ -62,11 +62,12 @@ impl<F: FileReaderInfra + FileWriterInfra + FileInfoInfra + EnvironmentInfra + D
         let custom_commands = self.init_command_dir(&dir).await?;
         commands.extend(custom_commands);
 
-        // Load custom commands from CWD
-        let dir = self.infra.get_environment().command_path_local();
-        let cwd_commands = self.init_command_dir(&dir).await?;
-
-        commands.extend(cwd_commands);
+        // Load custom commands from CWD, the directory from before the rename
+        // first so that the current one takes precedence
+        let env = self.infra.get_environment();
+        for dir in [env.legacy_command_path_local(), env.command_path_local()] {
+            commands.extend(self.init_command_dir(&dir).await?);
+        }
 
         // Handle command name conflicts by keeping the last occurrence
         // This gives precedence order: CWD > Global Custom > Built-in

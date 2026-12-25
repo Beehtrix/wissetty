@@ -7,19 +7,24 @@ use tracing_appender::rolling::{RollingFileAppender, Rotation};
 use tracing_subscriber::prelude::*;
 use tracing_subscriber::{self, Layer, filter};
 
-/// Log level used when `FORGE_LOG` is not set.
+/// Variables that set the log level; the second is the name from before the
+/// rename.
+const LOG_FILTER_VARS: [&str; 2] = ["WISSETTY_LOG", "FORGE_LOG"];
+
+/// Log level used when none of [`LOG_FILTER_VARS`] is set.
 const DEFAULT_LOG_FILTER: &str = "forge=info";
 
 /// Prefix of the log files; the rotation date is appended to it.
-const LOG_FILE_PREFIX: &str = "forge.log";
+const LOG_FILE_PREFIX: &str = "wissetty.log";
 
 /// Number of daily log files kept on disk.
 const MAX_LOG_FILES: usize = 7;
 
 /// Initializes logging into daily files inside `log_path`.
 ///
-/// Logs are never sent anywhere. The level can be changed with the `FORGE_LOG`
-/// environment variable, and only the most recent files are retained.
+/// Logs are never sent anywhere. The level can be changed with the
+/// `WISSETTY_LOG` environment variable, and only the most recent files are
+/// retained.
 ///
 /// # Arguments
 /// * `log_path` - Directory in which the log files are created
@@ -47,8 +52,10 @@ pub fn init_tracing(log_path: impl AsRef<Path>) -> anyhow::Result<Guard> {
 
     tracing_subscriber::registry()
         .with(
-            tracing_subscriber::EnvFilter::try_from_env("FORGE_LOG")
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(DEFAULT_LOG_FILTER)),
+            LOG_FILTER_VARS
+                .iter()
+                .find_map(|name| tracing_subscriber::EnvFilter::try_from_env(name).ok())
+                .unwrap_or_else(|| tracing_subscriber::EnvFilter::new(DEFAULT_LOG_FILTER)),
         )
         .with(fmt_layer)
         .init();
@@ -106,7 +113,7 @@ mod tests {
     fn test_file_appender_keeps_limited_number_of_files() {
         let fixture = tempfile::tempdir().unwrap();
         for day in 10..30 {
-            let path = fixture.path().join(format!("forge.log.2020-01-{day}"));
+            let path = fixture.path().join(format!("wissetty.log.2020-01-{day}"));
             std::fs::write(path, "old").unwrap();
         }
 

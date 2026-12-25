@@ -575,7 +575,8 @@ impl<
         configs.merge(ProviderConfigs(
             self.get_custom_provider_configs().await.unwrap_or_default(),
         ));
-        // Merge inline configs from ForgeConfig (forge.toml `providers` field)
+        // Merge inline configs from ForgeConfig (.wissetty.toml `providers`
+        // field)
         configs.merge(ProviderConfigs(self.get_config_provider_configs()));
 
         configs.0

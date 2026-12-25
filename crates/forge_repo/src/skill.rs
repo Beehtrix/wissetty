@@ -12,10 +12,10 @@ use serde::Deserialize;
 
 /// Repository implementation for loading skills from multiple sources:
 /// 1. Built-in skills (embedded in the application)
-/// 2. Global custom skills (from ~/forge/skills/ directory)
+/// 2. Global custom skills (from the skills/ directory in the base path)
 /// 3. Agents skills (from ~/.agents/skills/ directory)
-/// 4. Project-local skills (from .forge/skills/ directory in current working
-///    directory)
+/// 4. Project-local skills (from .wissetty/skills/ and, with lower precedence,
+///    .forge/skills/ in current working directory)
 ///
 /// ## Skill Precedence
 /// When skills have duplicate names across different sources, the precedence
@@ -27,10 +27,11 @@ use serde::Deserialize;
 ///
 /// ## Directory Resolution
 /// - **Built-in skills**: Embedded in application binary
-/// - **Global skills**: `~/forge/skills/<skill-name>/SKILL.md`
+/// - **Global skills**: `~/.wissetty/skills/<skill-name>/SKILL.md`
 /// - **Agents skills**: `~/.agents/skills/<skill-name>/SKILL.md`
-/// - **CWD skills**: `./.forge/skills/<skill-name>/SKILL.md` (relative to
-///   current working directory)
+/// - **CWD skills**: `./.wissetty/skills/<skill-name>/SKILL.md` and
+///   `./.forge/skills/<skill-name>/SKILL.md` (relative to current working
+///   directory)
 ///
 /// Missing directories are handled gracefully and don't prevent loading from
 /// other sources.
@@ -94,10 +95,11 @@ impl<I: FileInfoInfra + EnvironmentInfra + FileReaderInfra + WalkerInfra> SkillR
             skills.extend(agents_skills);
         }
 
-        // Load project-local skills
-        let cwd_dir = env.local_skills_path();
-        let cwd_skills = self.load_skills_from_dir(&cwd_dir).await?;
-        skills.extend(cwd_skills);
+        // Load project-local skills, the directory from before the rename
+        // first so that the current one takes precedence
+        for dir in [env.legacy_local_skills_path(), env.local_skills_path()] {
+            skills.extend(self.load_skills_from_dir(&dir).await?);
+        }
 
         // Resolve conflicts by keeping the last occurrence (CWD > Agents >
         // Global > Built-in)
@@ -241,7 +243,20 @@ impl<I: FileInfoInfra + EnvironmentInfra + FileReaderInfra + WalkerInfra> ForgeS
             .agents_skills_path()
             .map(|p| p.display().to_string())
             .unwrap_or_default();
-        let local = env.local_skills_path().display().to_string();
+        // Skills refer to their own files through this path, so it has to match
+        // the directory they were loaded from
+        let legacy_local = env.legacy_local_skills_path();
+        let is_legacy = skill
+            .path
+            .as_ref()
+            .is_some_and(|path| path.starts_with(&legacy_local));
+        let local = if is_legacy {
+            legacy_local
+        } else {
+            env.local_skills_path()
+        }
+        .display()
+        .to_string();
 
         let rendered = skill
             .command
@@ -538,5 +553,40 @@ mod tests {
                 .iter()
                 .any(|p| p.file_name().unwrap() == "SKILL.md")
         }));
+    }
+
+    #[tokio::test]
+    async fn test_load_skills_reads_both_project_directories() {
+        let cwd = tempfile::tempdir().unwrap();
+        for (dir, name) in [
+            (".forge/skills", "b4-old"),
+            (".forge/skills", "b4-both"),
+            (".wissetty/skills", "b4-both"),
+        ] {
+            let path = cwd.path().join(dir).join(name);
+            std::fs::create_dir_all(&path).unwrap();
+            let content = format!(
+                "---\nname: {name}\ndescription: {dir}\n---\n{{{{local_skills_path}}}}/{name}"
+            );
+            std::fs::write(path.join("SKILL.md"), content).unwrap();
+        }
+        let infra = Arc::new(ForgeInfra::new(
+            cwd.path().to_path_buf(),
+            ForgeConfig::read().unwrap_or_default(),
+        ));
+
+        let actual: Vec<String> = ForgeSkillRepository::new(infra)
+            .load_skills()
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|skill| skill.name.starts_with("b4-"))
+            .map(|skill| skill.command)
+            .collect();
+
+        let expected = [".wissetty/skills/b4-both", ".forge/skills/b4-old"]
+            .map(|path| cwd.path().join(path).display().to_string())
+            .to_vec();
+        assert_eq!(actual, expected);
     }
 }

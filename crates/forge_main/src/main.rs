@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 use clap::Parser;
 use forge_api::ForgeAPI;
-use forge_config::ForgeConfig;
+use forge_config::{ConfigReader, ForgeConfig};
 use forge_domain::TitleFormat;
 use forge_main::{Cli, Sandbox, TitleDisplayExt, TopLevelCommand, UI};
 
@@ -110,8 +110,20 @@ async fn run() -> Result<()> {
 
     // Read and validate configuration at startup so any errors are surfaced
     // immediately rather than silently falling back to defaults at runtime.
-    let config =
-        ForgeConfig::read().context("Failed to read Forge configuration from .forge.toml")?;
+    let config = ForgeConfig::read().context("Failed to read the Wissetty configuration")?;
+
+    // Only in interactive mode: the shell plugin starts a new process for
+    // every prompt, and `wissetty zsh doctor` reports the names there
+    if cli.is_interactive() && std::io::stderr().is_terminal() {
+        let names = ConfigReader::deprecated_env_vars();
+        if !names.is_empty() {
+            let message = format!(
+                "Rename these environment variables from FORGE_* to WISSETTY_*: {}",
+                names.join(", ")
+            );
+            eprintln!("{}", TitleFormat::warning(message).display());
+        }
+    }
 
     // Handle worktree creation if specified
     let cwd: PathBuf = match (&cli.sandbox, &cli.directory) {

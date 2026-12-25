@@ -81,7 +81,7 @@ body:
       placeholder: |
         For example:
         ```yaml
-        # forge.yaml example
+        # wissetty.yaml example
         model: claude-3.7-sonnet
         ```
 

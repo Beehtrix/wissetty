@@ -209,21 +209,23 @@ Customize the plugin behavior by setting these variables before loading the plug
 
 ```bash
 # Custom wissetty binary location
-export FORGE_BIN="/path/to/custom/wissetty"
+export WISSETTY_BIN="/path/to/custom/wissetty"
 ```
 
 ### Available Configuration Variables
 
-- `FORGE_BIN`: Path to the wissetty executable (default: `wissetty`)
-- `FORGE_EDITOR`: Editor command to use for `:edit` command (default: `$EDITOR` or `nano`)
-- `FORGE_MAX_COMMIT_DIFF`: Maximum diff size for commit message generation in bytes (default: `100000`)
-- `FORGE_SKIP_INTERACTIVE`: Skip interactive prompts (internal use)
-- `FORGE_CURRENCY_SYMBOL`: Currency symbol for cost display in ZSH theme (default: `"$"`)
-- `FORGE_CURRENCY_CONVERSION_RATE`: Conversion rate for currency display (default: `1.0`)
+- `WISSETTY_BIN`: Path to the wissetty executable (default: `wissetty`)
+- `WISSETTY_EDITOR`: Editor command to use for `:edit` command (default: `$EDITOR` or `nano`)
+- `WISSETTY_MAX_COMMIT_DIFF`: Maximum diff size for commit message generation in bytes (default: `100000`)
+- `WISSETTY_SKIP_INTERACTIVE`: Skip interactive prompts (internal use)
+- `WISSETTY_CURRENCY_SYMBOL`: Currency symbol for cost display in ZSH theme (default: `"$"`)
+- `WISSETTY_CURRENCY_CONVERSION_RATE`: Conversion rate for currency display (default: `1.0`)
 - `NERD_FONT`: Enable Nerd Font icons in ZSH theme (default: auto-detected, set to `"1"` or `"true"` to enable, `"0"` or `"false"` to disable)
 - `USE_NERD_FONT`: Alternative variable for enabling Nerd Font icons (same behavior as `NERD_FONT`)
 - Internal pattern matching for conversation syntax (`:`)
 - New session command keyword: `:new` or `:n`
+
+The old `FORGE_*` names still work. `FORGE_BIN` is only used when it points to a `wissetty` binary.
 
 ### Environment Diagnostics
 
@@ -243,11 +245,11 @@ This will check:
 - Editor configuration and PATH setup
 - Nerd Font support for icons
 
-### .forge Directory
+### .wissetty Directory
 
-The plugin creates a `.forge` directory in your current working directory (similar to `.git`) for temporary files:
+The plugin creates a `.wissetty` directory in your current working directory (similar to `.git`) for temporary files:
 
-- `FORGE_EDITMSG.md`: Temporary file used when opening an external editor with `:edit`
+- `WISSETTY_EDITMSG.md`: Temporary file used when opening an external editor with `:edit`
 
 ## Advanced Features
 

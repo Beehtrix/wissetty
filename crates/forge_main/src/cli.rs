@@ -548,7 +548,7 @@ pub enum ConfigCommand {
     /// Print the path to the global config file.
     Path,
 
-    /// Migrate the legacy ~/forge directory to ~/.forge.
+    /// Copy the configuration and data of ForgeCode to ~/.wissetty.
     Migrate,
 }
 

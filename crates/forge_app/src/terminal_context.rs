@@ -1,20 +1,20 @@
 use std::sync::Arc;
 
-use forge_domain::{TerminalCommand, TerminalContext};
+use forge_domain::{TerminalCommand, TerminalContext, env_var_with};
 
 use crate::EnvironmentInfra;
 
 /// Environment variable exported by the zsh plugin containing
 /// `\x1F`-separated (ASCII Unit Separator) command strings.
-pub const ENV_TERM_COMMANDS: &str = "_FORGE_TERM_COMMANDS";
+pub const ENV_TERM_COMMANDS: &str = "_WISSETTY_TERM_COMMANDS";
 
 /// Environment variable exported by the zsh plugin containing
 /// `\x1F`-separated exit codes corresponding to [`ENV_TERM_COMMANDS`].
-pub const ENV_TERM_EXIT_CODES: &str = "_FORGE_TERM_EXIT_CODES";
+pub const ENV_TERM_EXIT_CODES: &str = "_WISSETTY_TERM_EXIT_CODES";
 
 /// Environment variable exported by the zsh plugin containing
 /// `\x1F`-separated Unix timestamps corresponding to [`ENV_TERM_COMMANDS`].
-pub const ENV_TERM_TIMESTAMPS: &str = "_FORGE_TERM_TIMESTAMPS";
+pub const ENV_TERM_TIMESTAMPS: &str = "_WISSETTY_TERM_TIMESTAMPS";
 
 /// The separator used to join and split environment variable lists.
 ///
@@ -43,6 +43,12 @@ impl<S> TerminalContextService<S> {
 }
 
 impl<S: EnvironmentInfra<Config = forge_config::ForgeConfig>> TerminalContextService<S> {
+    /// Reads a variable, also under the name used by a shell plugin loaded
+    /// before the rename.
+    fn read_env(&self, name: &str) -> Option<String> {
+        env_var_with(name, |name| self.0.get_env_var(name))
+    }
+
     /// Reads the terminal context from environment variables.
     ///
     /// Commands are sorted by timestamp (oldest first, most recent last).
@@ -50,15 +56,15 @@ impl<S: EnvironmentInfra<Config = forge_config::ForgeConfig>> TerminalContextSer
     /// Returns `None` if none of the required variables are set or if no
     /// commands were recorded.
     pub fn get_terminal_context(&self) -> Option<TerminalContext> {
-        let commands_raw = self.0.get_env_var(ENV_TERM_COMMANDS)?;
+        let commands_raw = self.read_env(ENV_TERM_COMMANDS)?;
 
         let commands: Vec<String> = split_env_list(&commands_raw);
         if commands.is_empty() {
             return None;
         }
 
-        let exit_codes_raw = self.0.get_env_var(ENV_TERM_EXIT_CODES).unwrap_or_default();
-        let timestamps_raw = self.0.get_env_var(ENV_TERM_TIMESTAMPS).unwrap_or_default();
+        let exit_codes_raw = self.read_env(ENV_TERM_EXIT_CODES).unwrap_or_default();
+        let timestamps_raw = self.read_env(ENV_TERM_TIMESTAMPS).unwrap_or_default();
 
         let exit_codes: Vec<i32> = split_env_list(&exit_codes_raw)
             .iter()

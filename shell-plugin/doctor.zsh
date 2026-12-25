@@ -147,7 +147,7 @@ fi
 print_section "Plugin"
 
 # Check if wissetty plugin is loaded by checking environment variable
-if [[ -n "$_FORGE_PLUGIN_LOADED" ]]; then
+if [[ -n "$_WISSETTY_PLUGIN_LOADED" ]]; then
     print_result pass "Wissetty plugin loaded"
 else
     print_result fail "Wissetty plugin not loaded"
@@ -160,13 +160,13 @@ fi
 # Check plugin loading order in .zshrc
 local zshrc_file="${ZDOTDIR:-$HOME}/.zshrc"
 
-# The original ForgeCode plugin uses the same commands and load guards, so it
-# keeps this plugin from loading
+# The original ForgeCode plugin defines the same commands, so whichever plugin
+# is loaded last takes them over
 if grep -Eq '^[^#]*eval.*[( /"]forge zsh (plugin|theme)' "$zshrc_file" 2>/dev/null; then
     print_result warn "ForgeCode plugin is still loaded in ${zshrc_file}" "Run: wissetty zsh setup, or remove the 'forge zsh' lines you added yourself"
 fi
 
-if [[ -f "$zshrc_file" ]] && [[ -n "$_FORGE_PLUGIN_LOADED" ]]; then
+if [[ -f "$zshrc_file" ]] && [[ -n "$_WISSETTY_PLUGIN_LOADED" ]]; then
     # Extract line numbers for plugin declarations and wissetty plugin eval
     local plugins_line=$(grep -n "^[[:space:]]*plugins=(" "$zshrc_file" 2>/dev/null | head -n1 | cut -d: -f1)
     local forge_plugin_line=$(grep -n "eval.*wissetty.*zsh plugin" "$zshrc_file" 2>/dev/null | head -n1 | cut -d: -f1)
@@ -198,7 +198,7 @@ fi
 print_section "WISSETTY RIGHT PROMPT"
 
 # Check if wissetty theme is loaded by checking environment variable
-if [[ -n "$_FORGE_THEME_LOADED" ]]; then
+if [[ -n "$_WISSETTY_THEME_LOADED" ]]; then
     print_result pass "Wissetty theme loaded"
 elif (( $+functions[p10k] )); then
     print_result info "Powerlevel10k detected (not using Wissetty theme)"
@@ -323,18 +323,28 @@ fi
 # 7. Check system configuration
 print_section "System"
 
-# Check editor configuration (FORGE_EDITOR takes precedence over EDITOR)
-if [[ -n "$FORGE_EDITOR" ]]; then
-    print_result pass "FORGE_EDITOR: ${FORGE_EDITOR}"
+# Check editor configuration (WISSETTY_EDITOR takes precedence over EDITOR)
+local wissetty_editor="${WISSETTY_EDITOR:-$FORGE_EDITOR}"
+if [[ -n "$wissetty_editor" ]]; then
+    print_result pass "WISSETTY_EDITOR: ${wissetty_editor}"
     if [[ -n "$EDITOR" ]]; then
         print_result info "EDITOR also set: ${EDITOR} (ignored)"
     fi
 elif [[ -n "$EDITOR" ]]; then
     print_result pass "EDITOR: ${EDITOR}"
-    print_result info "TIP: Set FORGE_EDITOR for wissetty-specific editor"
+    print_result info "TIP: Set WISSETTY_EDITOR for wissetty-specific editor"
 else
-    print_result warn "No editor configured" "export EDITOR=vim or export FORGE_EDITOR=vim"
+    print_result warn "No editor configured" "export EDITOR=vim or export WISSETTY_EDITOR=vim"
 fi
+
+# Variables that still have their name from before the rename
+local legacy_name
+for legacy_name in FORGE_{CONFIG,EDITOR,BANNER,LOG,MAX_COMMIT_DIFF,TERM,TERM_MAX_COMMANDS,TERM_OSC133}; do
+    local current_name="WISSETTY_${legacy_name#FORGE_}"
+    if [[ -n "${(P)legacy_name}" && -z "${(P)current_name}" ]]; then
+        print_result warn "${legacy_name} is the old name" "Rename it to ${current_name}"
+    fi
+done
 
 # Check PATH for common issues
 if [[ "$PATH" == *"/usr/local/bin"* ]] || [[ "$PATH" == *"/usr/bin"* ]]; then

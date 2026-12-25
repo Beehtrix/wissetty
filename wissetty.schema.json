@@ -347,7 +347,7 @@
       ]
     },
     "use_forge_committer": {
-      "description": "Whether `wissetty commit` should override `GIT_COMMITTER_NAME` and\n`GIT_COMMITTER_EMAIL` with the Wissetty identity. Defaults to `true` via\nthe embedded `.forge.toml` defaults.",
+      "description": "Whether `wissetty commit` should override `GIT_COMMITTER_NAME` and\n`GIT_COMMITTER_EMAIL` with the Wissetty identity. Defaults to `true` via\nthe embedded `.wissetty.toml` defaults.",
       "type": "boolean",
       "default": false
     },
@@ -720,7 +720,7 @@
       ]
     },
     "ProviderEntry": {
-      "description": "A single provider entry defined inline in `forge.toml`.\n\nInline providers are merged with the built-in provider list; entries with\nthe same `id` override the corresponding built-in entry field-by-field,\nwhile entries with a new `id` are appended to the list.",
+      "description": "A single provider entry defined inline in `.wissetty.toml`.\n\nInline providers are merged with the built-in provider list; entries with\nthe same `id` override the corresponding built-in entry field-by-field,\nwhile entries with a new `id` are appended to the list.",
       "type": "object",
       "properties": {
         "api_key_var": {
