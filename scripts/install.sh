@@ -3,7 +3,7 @@
 #
 # Usage: install.sh [--version <tag>] [--dir <directory>]
 #
-#   --version  Release to install, for example v3.0.0 (default: the latest one)
+#   --version  Release to install, for example v1.0.0 (default: the latest one)
 #   --dir      Directory for the binary (default: ~/.local/bin)
 #
 # Only the binary is written. Shell startup files are never changed.
