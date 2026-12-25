@@ -25,6 +25,15 @@ Review snapshot changes with `cargo insta review` before you commit them.
 - Keep one topic per pull request and add tests for behaviour changes.
 - The files in `.github/workflows` that start with a generated-file warning come from `crates/forge_ci`. Change the generator, not the YAML.
 
+## Releases
+
+Release Drafter keeps a draft of the next release, starting at v3.0.0. To release it:
+
+1. Review the version and the notes of the draft. Do not publish it by hand, because it has no binaries yet.
+2. Run the Release workflow on `main` with the tag of the draft.
+
+The workflow builds every binary, starts those that its runners can start, and uploads them with their SHA-256 sums. It publishes the draft only if every step succeeds.
+
 ## Project rules
 
 - No telemetry.

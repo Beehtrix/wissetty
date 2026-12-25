@@ -1,22 +1,39 @@
 use gh_workflow::generate::Generate;
 use gh_workflow::*;
 
-use crate::jobs::ReleaseBuilderJob;
+use crate::jobs::{ReleaseBuilderJob, check_release_job, publish_release_job};
 
-/// Generate the workflow that builds the binaries of a published release and
-/// attaches them to it
+const RELEASE_TAG: &str = "${{ inputs.tag }}";
+
+/// Generate the workflow that builds the binaries of a draft release, starts
+/// them, attaches them to the draft and then publishes it
 pub fn release_publish() {
-    let release_build_job = ReleaseBuilderJob::new("${{ github.event.release.tag_name }}")
-        .release_tag("${{ github.event.release.tag_name }}");
+    let tag = WorkflowDispatchInput::default()
+        .description("Tag of the draft release, for example v3.0.0")
+        .required(true)
+        .input_type("string");
+
+    let build = ReleaseBuilderJob::new(RELEASE_TAG)
+        .release_tag(RELEASE_TAG)
+        .into_job()
+        .add_needs("check_release");
 
     let workflow = Workflow::default()
         .name("Release")
         .on(Event {
-            release: Some(Release { types: vec![ReleaseType::Published] }),
+            workflow_dispatch: Some(WorkflowDispatch {
+                inputs: [("tag".to_string(), tag)].into_iter().collect(),
+            }),
             ..Event::default()
         })
         .permissions(Permissions::default().contents(Level::Read))
-        .add_job("build_release", release_build_job.into_job());
+        .concurrency(Concurrency::default().group("release"))
+        .add_job("check_release", check_release_job(RELEASE_TAG))
+        .add_job("build_release", build)
+        .add_job(
+            "publish_release",
+            publish_release_job(RELEASE_TAG).add_needs("build_release"),
+        );
 
     Generate::new(workflow)
         .name("release.yml")
