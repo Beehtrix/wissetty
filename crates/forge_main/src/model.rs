@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use clap::error::ErrorKind;
 use clap::{Parser, Subcommand};
 use forge_api::{AgentInfo, Model, Template};
-use forge_domain::UserCommand;
+use forge_domain::{AgentId, UserCommand};
 use strum::{EnumProperty, IntoEnumIterator};
 use strum_macros::{EnumIter, EnumProperty};
 
@@ -96,6 +96,7 @@ impl ForgeCommandManager {
         matches!(
             name,
             "agent"
+                | "wissetty"
                 | "forge"
                 | "muse"
                 | "sage"
@@ -351,8 +352,10 @@ impl ForgeCommandManager {
                 }
 
                 // Check if it's an agent command pattern (agent-*)
-                if command_name.starts_with("agent-") {
-                    if let Some(found_command) = self.find(command_name)
+                if let Some(agent_name) = command_name.strip_prefix("agent-") {
+                    // `AgentId` maps the former name of the default agent
+                    let agent_command = format!("agent-{}", AgentId::new(agent_name));
+                    if let Some(found_command) = self.find(&agent_command)
                         && let Some(agent_id) = &found_command.value
                     {
                         return Ok(AppCommand::AgentSwitch(agent_id.clone()));
@@ -539,14 +542,15 @@ pub enum AppCommand {
     Exit,
 
     /// Reports that updates are disabled in this build
-    #[strum(props(usage = "Show how to update forge (automatic updates are disabled)"))]
+    #[strum(props(usage = "Show how to update Wissetty (automatic updates are disabled)"))]
     Update,
 
-    /// Switch to "forge" agent.
-    /// This can be triggered with the '/act' command (alias: forge).
+    /// Switch to "wissetty" agent.
+    /// This can be triggered with the '/act' command (aliases: wissetty, and
+    /// forge, its name before the rename).
     #[strum(props(usage = "Enable implementation mode with code changes"))]
-    #[command(name = "act", alias = "forge")]
-    Forge,
+    #[command(name = "act", aliases = ["wissetty", "forge"])]
+    Wissetty,
 
     /// Switch to "muse" agent.
     /// This can be triggered with the '/plan' command (alias: muse).
@@ -679,7 +683,7 @@ impl AppCommand {
             AppCommand::Info => "info",
             AppCommand::Usage => "usage",
             AppCommand::Exit => "exit",
-            AppCommand::Forge => "forge",
+            AppCommand::Wissetty => "wissetty",
             AppCommand::Muse => "muse",
             AppCommand::Sage => "sage",
             AppCommand::Help => "help",
@@ -735,14 +739,14 @@ impl AppCommand {
     }
 
     /// Returns true for variants that are pure agent-switch shorthands whose
-    /// canonical name matches a built-in agent (forge, muse, sage).  These
+    /// canonical name matches a built-in agent (wissetty, muse, sage).  These
     /// commands are already emitted as AGENT rows by the agent-info loop in
     /// `on_show_commands`, so they must be excluded from the COMMAND loop to
     /// avoid duplicate entries in `list commands --porcelain`.
     pub fn is_agent_switch(&self) -> bool {
         matches!(
             self,
-            AppCommand::Forge | AppCommand::Muse | AppCommand::Sage
+            AppCommand::Wissetty | AppCommand::Muse | AppCommand::Sage
         )
     }
 }
@@ -1110,6 +1114,7 @@ mod tests {
     fn test_is_reserved_command() {
         // Test reserved commands
         assert!(ForgeCommandManager::is_reserved_command("agent"));
+        assert!(ForgeCommandManager::is_reserved_command("wissetty"));
         assert!(ForgeCommandManager::is_reserved_command("forge"));
         assert!(ForgeCommandManager::is_reserved_command("muse"));
         assert!(!ForgeCommandManager::is_reserved_command("agent-custom"));
@@ -1150,6 +1155,27 @@ mod tests {
                 .any(|cmd| cmd.name == "agent-test-agent")
         );
         assert!(agent_commands.iter().any(|cmd| cmd.name == "agent-another"));
+    }
+
+    #[test]
+    fn test_parse_default_agent_command_by_all_names() {
+        let fixture = ForgeCommandManager::default();
+
+        let actual = ["/act", "/wissetty", "/forge"].map(|name| fixture.parse(name).unwrap());
+
+        let expected = [const { AppCommand::Wissetty }; 3];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_parse_agent_switch_by_legacy_name() {
+        let fixture = ForgeCommandManager::default();
+        fixture.register_agent_commands(vec![forge_domain::AgentInfo::default().id("forge")]);
+
+        let actual = ["/agent-wissetty", "/agent-forge"].map(|name| fixture.parse(name).unwrap());
+
+        let expected = ["wissetty"; 2].map(|id| AppCommand::AgentSwitch(id.to_string()));
+        assert_eq!(actual, expected);
     }
 
     #[test]

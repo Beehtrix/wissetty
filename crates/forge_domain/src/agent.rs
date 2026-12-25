@@ -4,7 +4,7 @@ use derive_more::derive::Display;
 use derive_setters::Setters;
 use merge::Merge;
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use strum_macros::{Display as StrumDisplay, EnumString};
 
 use crate::{
@@ -12,36 +12,54 @@ use crate::{
     Temperature, Template, ToolDefinition, ToolName, TopK, TopP,
 };
 
-// Unique identifier for an agent
-#[derive(Debug, Display, Eq, PartialEq, Hash, Clone, Serialize, Deserialize, JsonSchema)]
+/// Identifier the default agent had before the rename. Saved conversations,
+/// custom agents and scripts may still use it.
+const LEGACY_DEFAULT_AGENT_ID: &str = "forge";
+
+/// Unique identifier for an agent.
+///
+/// The former identifier of the default agent, `forge`, always becomes
+/// [`AgentId::WISSETTY`], no matter how the identifier is created.
+#[derive(Debug, Display, Eq, PartialEq, Hash, Clone, Serialize, JsonSchema)]
 #[serde(transparent)]
 pub struct AgentId(Cow<'static, str>);
 
 impl From<&str> for AgentId {
     fn from(value: &str) -> Self {
-        AgentId(Cow::Owned(value.to_string()))
+        AgentId::new(value)
+    }
+}
+
+impl<'de> Deserialize<'de> for AgentId {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        String::deserialize(deserializer).map(AgentId::new)
     }
 }
 
 impl AgentId {
-    // Creates a new agent ID from a string-like value
+    /// Creates a new agent ID from a string-like value, replacing the former
+    /// identifier of the default agent with the current one.
     pub fn new(id: impl ToString) -> Self {
-        Self(Cow::Owned(id.to_string()))
+        let id = id.to_string();
+        if id == LEGACY_DEFAULT_AGENT_ID {
+            return Self::WISSETTY;
+        }
+        Self(Cow::Owned(id))
     }
 
-    // Returns the agent ID as a string reference
+    /// Returns the agent ID as a string reference
     pub fn as_str(&self) -> &str {
         self.0.as_ref()
     }
 
-    pub const FORGE: AgentId = AgentId(Cow::Borrowed("forge"));
+    pub const WISSETTY: AgentId = AgentId(Cow::Borrowed("wissetty"));
     pub const MUSE: AgentId = AgentId(Cow::Borrowed("muse"));
     pub const SAGE: AgentId = AgentId(Cow::Borrowed("sage"));
 }
 
 impl Default for AgentId {
     fn default() -> Self {
-        AgentId::FORGE
+        AgentId::WISSETTY
     }
 }
 
@@ -313,6 +331,33 @@ mod tests {
             supports_reasoning: Some(true),
             input_modalities: vec![InputModality::Text],
         }
+    }
+
+    #[test]
+    fn test_agent_id_replaces_legacy_default_id() {
+        let fixture = "forge";
+
+        let actual = [
+            AgentId::new(fixture),
+            AgentId::from(fixture),
+            serde_json::from_str(r#""forge""#).unwrap(),
+            AgentId::default(),
+        ];
+
+        let expected = [const { AgentId::WISSETTY }; 4];
+        assert_eq!(actual, expected);
+        assert_eq!(actual[0].as_str(), "wissetty");
+    }
+
+    #[test]
+    fn test_agent_id_keeps_other_ids() {
+        let fixture = r#"["sage", "forge-custom", "Forge"]"#;
+
+        let actual: Vec<AgentId> = serde_json::from_str(fixture).unwrap();
+
+        let actual = serde_json::to_string(&actual).unwrap();
+        let expected = r#"["sage","forge-custom","Forge"]"#;
+        assert_eq!(actual, expected);
     }
 
     #[test]

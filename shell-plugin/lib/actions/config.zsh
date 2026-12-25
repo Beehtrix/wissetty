@@ -207,8 +207,8 @@ function _forge_action_config_edit() {
 # Action handler: Show tools
 function _forge_action_tools() {
     echo
-    # Ensure WISSETTY_ACTIVE_AGENT always has a value, default to "forge"
-    local agent_id="${_WISSETTY_ACTIVE_AGENT:-forge}"
+    # Ensure WISSETTY_ACTIVE_AGENT always has a value, default to "wissetty"
+    local agent_id="${_WISSETTY_ACTIVE_AGENT:-wissetty}"
     _forge_exec list tools "$agent_id"
 }
 

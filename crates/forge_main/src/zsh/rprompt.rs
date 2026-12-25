@@ -200,11 +200,11 @@ mod tests {
     fn test_rprompt_init_state() {
         // No tokens = init/dimmed state
         let actual = ZshRPrompt::default()
-            .agent(Some(AgentId::new("forge")))
+            .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .to_string();
 
-        let expected = " %B%F{240}\u{f167a} FORGE%f%b %F{240}\u{ec19} gpt-4%f";
+        let expected = " %B%F{240}\u{f167a} WISSETTY%f%b %F{240}\u{ec19} gpt-4%f";
         assert_eq!(actual, expected);
     }
 
@@ -212,12 +212,12 @@ mod tests {
     fn test_rprompt_with_tokens() {
         // Tokens > 0 = active/bright state
         let actual = ZshRPrompt::default()
-            .agent(Some(AgentId::new("forge")))
+            .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
             .to_string();
 
-        let expected = " %B%F{15}\u{f167a} FORGE%f%b %B%F{15}1.5k%f%b %F{134}\u{ec19} gpt-4%f";
+        let expected = " %B%F{15}\u{f167a} WISSETTY%f%b %B%F{15}1.5k%f%b %F{134}\u{ec19} gpt-4%f";
         assert_eq!(actual, expected);
     }
 
@@ -225,14 +225,14 @@ mod tests {
     fn test_rprompt_with_tokens_and_cost() {
         // Tokens > 0 with cost = active/bright state with cost display
         let actual = ZshRPrompt::default()
-            .agent(Some(AgentId::new("forge")))
+            .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
             .cost(Some(0.0123))
             .currency_symbol("\u{f155}")
             .to_string();
 
-        let expected = " %B%F{15}\u{f167a} FORGE%f%b %B%F{15}1.5k%f%b %B%F{2}\u{f155}0.01%f%b %F{134}\u{ec19} gpt-4%f";
+        let expected = " %B%F{15}\u{f167a} WISSETTY%f%b %B%F{15}1.5k%f%b %B%F{2}\u{f155}0.01%f%b %F{134}\u{ec19} gpt-4%f";
         assert_eq!(actual, expected);
     }
 
@@ -240,13 +240,13 @@ mod tests {
     fn test_rprompt_without_nerdfonts() {
         // Test with nerdfonts disabled
         let actual = ZshRPrompt::default()
-            .agent(Some(AgentId::new("forge")))
+            .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
             .use_nerd_font(false)
             .to_string();
 
-        let expected = " %B%F{15}FORGE%f%b %B%F{15}1.5k%f%b %F{134}gpt-4%f";
+        let expected = " %B%F{15}WISSETTY%f%b %B%F{15}1.5k%f%b %F{134}gpt-4%f";
         assert_eq!(actual, expected);
     }
 
@@ -254,7 +254,7 @@ mod tests {
     fn test_rprompt_with_currency_conversion() {
         // Test with custom currency symbol and conversion ratio
         let actual = ZshRPrompt::default()
-            .agent(Some(AgentId::new("forge")))
+            .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
             .cost(Some(0.01))
@@ -262,14 +262,14 @@ mod tests {
             .conversion_ratio(83.5)
             .to_string();
 
-        let expected = " %B%F{15}\u{f167a} FORGE%f%b %B%F{15}1.5k%f%b %B%F{2}INR0.83%f%b %F{134}\u{ec19} gpt-4%f";
+        let expected = " %B%F{15}\u{f167a} WISSETTY%f%b %B%F{15}1.5k%f%b %B%F{2}INR0.83%f%b %F{134}\u{ec19} gpt-4%f";
         assert_eq!(actual, expected);
     }
     #[test]
     fn test_rprompt_with_eur_currency() {
         // Test with EUR currency
         let actual = ZshRPrompt::default()
-            .agent(Some(AgentId::new("forge")))
+            .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
             .cost(Some(0.01))
@@ -277,7 +277,7 @@ mod tests {
             .conversion_ratio(0.92)
             .to_string();
 
-        let expected = " %B%F{15}\u{f167a} FORGE%f%b %B%F{15}1.5k%f%b %B%F{2}€0.01%f%b %F{134}\u{ec19} gpt-4%f";
+        let expected = " %B%F{15}\u{f167a} WISSETTY%f%b %B%F{15}1.5k%f%b %B%F{2}€0.01%f%b %F{134}\u{ec19} gpt-4%f";
         assert_eq!(actual, expected);
     }
 
@@ -286,14 +286,14 @@ mod tests {
         // Active state (tokens > 0) renders reasoning effort in YELLOW to the
         // right of the model.
         let actual = ZshRPrompt::default()
-            .agent(Some(AgentId::new("forge")))
+            .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
             .reasoning_effort(Some(Effort::High))
             .to_string();
 
         let expected =
-            " %B%F{15}\u{f167a} FORGE%f%b %B%F{15}1.5k%f%b %F{134}\u{ec19} gpt-4%f %F{3}HIGH%f";
+            " %B%F{15}\u{f167a} WISSETTY%f%b %B%F{15}1.5k%f%b %F{134}\u{ec19} gpt-4%f %F{3}HIGH%f";
         assert_eq!(actual, expected);
     }
 
@@ -301,12 +301,12 @@ mod tests {
     fn test_rprompt_with_reasoning_effort_init_state() {
         // Inactive state (no tokens) renders reasoning effort DIMMED.
         let actual = ZshRPrompt::default()
-            .agent(Some(AgentId::new("forge")))
+            .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .reasoning_effort(Some(Effort::Medium))
             .to_string();
 
-        let expected = " %B%F{240}\u{f167a} FORGE%f%b %F{240}\u{ec19} gpt-4%f %F{240}MEDIUM%f";
+        let expected = " %B%F{240}\u{f167a} WISSETTY%f%b %F{240}\u{ec19} gpt-4%f %F{240}MEDIUM%f";
         assert_eq!(actual, expected);
     }
 
@@ -315,14 +315,14 @@ mod tests {
         // Nerd fonts disabled: agent and model lose their glyph prefixes;
         // the reasoning effort remains as a plain uppercase color-coded label.
         let actual = ZshRPrompt::default()
-            .agent(Some(AgentId::new("forge")))
+            .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
             .reasoning_effort(Some(Effort::Low))
             .use_nerd_font(false)
             .to_string();
 
-        let expected = " %B%F{15}FORGE%f%b %B%F{15}1.5k%f%b %F{134}gpt-4%f %F{3}LOW%f";
+        let expected = " %B%F{15}WISSETTY%f%b %B%F{15}1.5k%f%b %F{134}gpt-4%f %F{3}LOW%f";
         assert_eq!(actual, expected);
     }
 
@@ -331,13 +331,13 @@ mod tests {
         // `Effort::None` is semantically "no reasoning" and carries no display
         // value, so the rprompt suppresses it entirely.
         let actual = ZshRPrompt::default()
-            .agent(Some(AgentId::new("forge")))
+            .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
             .reasoning_effort(Some(Effort::None))
             .to_string();
 
-        let expected = " %B%F{15}\u{f167a} FORGE%f%b %B%F{15}1.5k%f%b %F{134}\u{ec19} gpt-4%f";
+        let expected = " %B%F{15}\u{f167a} WISSETTY%f%b %B%F{15}1.5k%f%b %F{134}\u{ec19} gpt-4%f";
         assert_eq!(actual, expected);
     }
 
@@ -345,13 +345,13 @@ mod tests {
     fn test_rprompt_without_reasoning_effort_is_hidden() {
         // When no reasoning effort is set, nothing is appended after the model.
         let actual = ZshRPrompt::default()
-            .agent(Some(AgentId::new("forge")))
+            .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
             .reasoning_effort(None)
             .to_string();
 
-        let expected = " %B%F{15}\u{f167a} FORGE%f%b %B%F{15}1.5k%f%b %F{134}\u{ec19} gpt-4%f";
+        let expected = " %B%F{15}\u{f167a} WISSETTY%f%b %B%F{15}1.5k%f%b %F{134}\u{ec19} gpt-4%f";
         assert_eq!(actual, expected);
     }
 
@@ -359,14 +359,14 @@ mod tests {
     fn test_rprompt_with_reasoning_effort_xhigh() {
         // `Effort::XHigh` renders as the uppercase string "XHIGH".
         let actual = ZshRPrompt::default()
-            .agent(Some(AgentId::new("forge")))
+            .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
             .reasoning_effort(Some(Effort::XHigh))
             .to_string();
 
         let expected =
-            " %B%F{15}\u{f167a} FORGE%f%b %B%F{15}1.5k%f%b %F{134}\u{ec19} gpt-4%f %F{3}XHIGH%f";
+            " %B%F{15}\u{f167a} WISSETTY%f%b %B%F{15}1.5k%f%b %F{134}\u{ec19} gpt-4%f %F{3}XHIGH%f";
         assert_eq!(actual, expected);
     }
 
@@ -375,7 +375,7 @@ mod tests {
         // Below the wide-terminal threshold, the reasoning effort collapses
         // to the first three characters uppercased ("MEDIUM" -> "MED").
         let actual = ZshRPrompt::default()
-            .agent(Some(AgentId::new("forge")))
+            .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
             .reasoning_effort(Some(Effort::Medium))
@@ -383,7 +383,7 @@ mod tests {
             .to_string();
 
         let expected =
-            " %B%F{15}\u{f167a} FORGE%f%b %B%F{15}1.5k%f%b %F{134}\u{ec19} gpt-4%f %F{3}MED%f";
+            " %B%F{15}\u{f167a} WISSETTY%f%b %B%F{15}1.5k%f%b %F{134}\u{ec19} gpt-4%f %F{3}MED%f";
         assert_eq!(actual, expected);
     }
 
@@ -392,15 +392,14 @@ mod tests {
         // At or above the wide-terminal threshold, the full uppercase label
         // is rendered (e.g. "MEDIUM" rather than "MED").
         let actual = ZshRPrompt::default()
-            .agent(Some(AgentId::new("forge")))
+            .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
             .reasoning_effort(Some(Effort::Medium))
             .terminal_width(Some(120))
             .to_string();
 
-        let expected =
-            " %B%F{15}\u{f167a} FORGE%f%b %B%F{15}1.5k%f%b %F{134}\u{ec19} gpt-4%f %F{3}MEDIUM%f";
+        let expected = " %B%F{15}\u{f167a} WISSETTY%f%b %B%F{15}1.5k%f%b %F{134}\u{ec19} gpt-4%f %F{3}MEDIUM%f";
         assert_eq!(actual, expected);
     }
 
@@ -409,7 +408,7 @@ mod tests {
         // The threshold is inclusive: a width of exactly
         // `WIDE_TERMINAL_THRESHOLD` columns renders the full label.
         let actual = ZshRPrompt::default()
-            .agent(Some(AgentId::new("forge")))
+            .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
             .reasoning_effort(Some(Effort::High))
@@ -417,7 +416,7 @@ mod tests {
             .to_string();
 
         let expected =
-            " %B%F{15}\u{f167a} FORGE%f%b %B%F{15}1.5k%f%b %F{134}\u{ec19} gpt-4%f %F{3}HIGH%f";
+            " %B%F{15}\u{f167a} WISSETTY%f%b %B%F{15}1.5k%f%b %F{134}\u{ec19} gpt-4%f %F{3}HIGH%f";
         assert_eq!(actual, expected);
     }
 
@@ -426,7 +425,7 @@ mod tests {
         // The longest variant name ("MINIMAL", 7 chars) must truncate to
         // exactly three characters ("MIN") in the compact form.
         let actual = ZshRPrompt::default()
-            .agent(Some(AgentId::new("forge")))
+            .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
             .reasoning_effort(Some(Effort::Minimal))
@@ -434,7 +433,7 @@ mod tests {
             .to_string();
 
         let expected =
-            " %B%F{15}\u{f167a} FORGE%f%b %B%F{15}1.5k%f%b %F{134}\u{ec19} gpt-4%f %F{3}MIN%f";
+            " %B%F{15}\u{f167a} WISSETTY%f%b %B%F{15}1.5k%f%b %F{134}\u{ec19} gpt-4%f %F{3}MIN%f";
         assert_eq!(actual, expected);
     }
 }

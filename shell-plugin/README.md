@@ -41,7 +41,7 @@ Begin any command with `:` followed by your prompt:
 : Get the current time
 ```
 
-This automatically starts a new conversation with the default `forge` agent.
+This automatically starts a new conversation with the default `wissetty` agent.
 
 ### Using Specific Agents
 
