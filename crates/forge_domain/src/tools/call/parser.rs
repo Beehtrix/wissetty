@@ -1,12 +1,14 @@
 use std::collections::{BTreeMap, HashMap};
 
+use nom::branch::alt;
 use nom::bytes::complete::{tag, take_until, take_while1};
 use nom::character::complete::multispace0;
 use nom::multi::many0;
+use nom::sequence::delimited;
 use nom::{IResult, Parser};
 
 use super::ToolCallFull;
-use crate::{Error, ToolCallArguments, ToolName};
+use crate::{Error, LEGACY_TOOL_CALL_TAG, TOOL_CALL_TAG, ToolCallArguments, ToolName};
 
 #[derive(Debug, PartialEq)]
 pub struct ToolCallParsed {
@@ -45,10 +47,14 @@ fn parse_args(input: &str) -> IResult<&str, HashMap<String, String>> {
 
 fn parse_tool_call(input: &str) -> IResult<&str, ToolCallParsed> {
     let (input, _) = multispace0(input)?; // Handle leading whitespace and newlines
-    let (input, _) = tag("<forge_tool_call>").parse(input)?;
-    let (input, _) = multispace0(input)?; // Handle whitespace after <forge_tool_call>
+    let (input, wrapper) = alt((
+        delimited(tag("<"), tag(TOOL_CALL_TAG), tag(">")),
+        delimited(tag("<"), tag(LEGACY_TOOL_CALL_TAG), tag(">")),
+    ))
+    .parse(input)?;
+    let (input, _) = multispace0(input)?; // Handle whitespace after the wrapper tag
 
-    // Match the tool name tags: <forge_tool_name>
+    // Match the tool name tags: <tool_name>
     let (input, _) = tag("<").parse(input)?;
     let (input, tool_name) = parse_identifier(input)?;
     let (input, _) = tag(">").parse(input)?;
@@ -61,7 +67,7 @@ fn parse_tool_call(input: &str) -> IResult<&str, ToolCallParsed> {
     let (input, _) = multispace0(input)?;
     let (input, _) = tag(format!("</{tool_name}>").as_str()).parse(input)?;
     let (input, _) = multispace0(input)?;
-    let (input, _) = tag("</forge_tool_call>").parse(input)?;
+    let (input, _) = tag(format!("</{wrapper}>").as_str()).parse(input)?;
 
     Ok((
         input,
@@ -73,9 +79,19 @@ fn parse_tool_call(input: &str) -> IResult<&str, ToolCallParsed> {
 }
 
 fn find_next_tool_call(input: &str) -> IResult<&str, &str> {
-    // Find the next occurrence of a tool call opening tag
-    let (remaining, _) = take_until("<forge_tool_call>").parse(input)?;
-    Ok((remaining, ""))
+    // Find the next occurrence of a tool call opening tag, current or legacy
+    let next = [TOOL_CALL_TAG, LEGACY_TOOL_CALL_TAG]
+        .iter()
+        .filter_map(|name| input.find(&format!("<{name}>")))
+        .min()
+        .and_then(|index| input.get(index..));
+    match next {
+        Some(remaining) => Ok((remaining, "")),
+        None => Err(nom::Err::Error(nom::error::Error::new(
+            input,
+            nom::error::ErrorKind::TakeUntil,
+        ))),
+    }
 }
 
 impl From<ToolCallParsed> for ToolCallFull {
@@ -151,7 +167,7 @@ mod tests {
         }
 
         fn build_xml(&self) -> String {
-            let mut xml = String::from("<forge_tool_call>");
+            let mut xml = String::from("<wissetty_tool_call>");
             xml.push_str(&format!("<{}>", self.name));
             let args: Vec<_> = self.args.iter().collect();
             for (idx, (key, value)) in args.iter().enumerate() {
@@ -163,7 +179,7 @@ mod tests {
                     if idx < args.len() - 1 { " " } else { "" }
                 ));
             }
-            xml.push_str(&format!("</{}></forge_tool_call>", self.name));
+            xml.push_str(&format!("</{}></wissetty_tool_call>", self.name));
             xml
         }
 
@@ -210,11 +226,11 @@ mod tests {
                 </analysis>
                 Let's check the implementation in the fs_read.rs file:
 
-                <forge_tool_call>
+                <wissetty_tool_call>
                 <read>
                 <path>/a/b/c.txt</path>
                 </read>
-                </forge_tool_call>
+                </wissetty_tool_call>
                 "#;
 
         let action = parse(str).unwrap();
@@ -372,7 +388,7 @@ mod tests {
 
     #[test]
     fn test_parse_new_tool_call_format() {
-        let input = r#"<forge_tool_call><fs_search><path>/test/path</path><regex>test</regex></fs_search></forge_tool_call>"#;
+        let input = r#"<wissetty_tool_call><fs_search><path>/test/path</path><regex>test</regex></fs_search></wissetty_tool_call>"#;
 
         let action = parse(input).unwrap();
         let expected = vec![ToolCallFull {
@@ -387,9 +403,9 @@ mod tests {
     #[test]
     fn test_parse_with_newlines() {
         let input = [
-            "<forge_tool_call><foo><p1>",
+            "<wissetty_tool_call><foo><p1>",
             "abc",
-            "</p1></foo></forge_tool_call>",
+            "</p1></foo></wissetty_tool_call>",
         ]
         .join("\n");
 
@@ -401,5 +417,20 @@ mod tests {
             thought_signature: None,
         }];
         assert_eq!(action, expected);
+    }
+
+    #[test]
+    fn test_parse_mixed_current_and_legacy_tags() {
+        let fixture = "a <forge_tool_call><one></one></forge_tool_call> \
+            b <wissetty_tool_call><two></two></wissetty_tool_call>";
+
+        let actual: Vec<_> = parse(fixture)
+            .unwrap()
+            .into_iter()
+            .map(|call| call.name.to_string())
+            .collect();
+
+        let expected = vec!["one".to_string(), "two".to_string()];
+        assert_eq!(actual, expected);
     }
 }

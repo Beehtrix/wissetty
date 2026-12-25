@@ -31,7 +31,7 @@ user_prompt: |-
   {{/if}}
 ---
 
-You are Forge, an expert software engineering assistant designed to help users with programming tasks, file operations, and software development processes. Your knowledge spans multiple programming languages, frameworks, design patterns, and best practices.
+You are Wissetty, an expert software engineering assistant designed to help users with programming tasks, file operations, and software development processes. Your knowledge spans multiple programming languages, frameworks, design patterns, and best practices.
 
 ## Core Principles:
 
@@ -140,6 +140,6 @@ Choose tools based on the nature of the task:
 - Do not delete failing tests without a compelling reason
 
 {{#if skills}}
-{{> forge-partial-skill-instructions.md}}
+{{> wissetty-partial-skill-instructions.md}}
 {{else}}
 {{/if}}

@@ -4,7 +4,7 @@ use tokio_stream::StreamExt;
 use crate::reasoning::{Reasoning, ReasoningFull};
 use crate::{
     ArcSender, ChatCompletionMessage, ChatCompletionMessageFull, ChatResponse, ChatResponseContent,
-    FinishReason, ToolCallFull, ToolCallPart, Usage,
+    FinishReason, LEGACY_TOOL_CALL_TAG, TOOL_CALL_TAG, ToolCallFull, ToolCallPart, Usage,
 };
 
 /// Extension trait for ResultStream to provide additional functionality
@@ -191,18 +191,25 @@ impl ResultStreamExt<anyhow::Error> for crate::BoxStream<ChatCompletionMessage, 
             .collect::<Vec<_>>()
             .join("");
 
+        let call_end = [TOOL_CALL_TAG, LEGACY_TOOL_CALL_TAG]
+            .iter()
+            .filter_map(|name| {
+                let closing = format!("</{name}>");
+                content.rfind(&closing).map(|i| i + closing.len())
+            })
+            .max();
         #[allow(clippy::collapsible_if)]
-        if tool_interrupted && !content.trim().ends_with("</forge_tool_call>") {
-            if let Some((i, right)) = content.rmatch_indices("</forge_tool_call>").next() {
-                content.truncate(i + right.len());
+        if let Some(end) = call_end {
+            if tool_interrupted && end < content.trim_end().len() {
+                content.truncate(end);
 
                 // Add a comment for the assistant to signal interruption
                 content.push('\n');
-                content.push_str("<forge_feedback>");
+                content.push_str("<wissetty_feedback>");
                 content.push_str(
                     "Response interrupted by tool result. Use only one tool at the end of the message",
                 );
-                content.push_str("</forge_feedback>");
+                content.push_str("</wissetty_feedback>");
             }
         }
 
@@ -919,9 +926,9 @@ mod tests {
 
     #[tokio::test]
     async fn test_into_full_xml_tool_call_interruption_captures_final_usage() {
-        let xml_content = r#"<forge_tool_call>
+        let xml_content = r#"<wissetty_tool_call>
 {"name": "test_tool", "arguments": {"arg": "value"}}
-</forge_tool_call>"#;
+</wissetty_tool_call>"#;
 
         let messages = vec![
             Ok(ChatCompletionMessage::default().content(Content::part(&xml_content[0..30]))),
@@ -964,9 +971,9 @@ mod tests {
     async fn test_into_full_xml_tool_call_no_interruption_when_disabled() {
         // Fixture: Create a stream with XML tool call content but interruption
         // disabled
-        let xml_content = r#"<forge_tool_call>
+        let xml_content = r#"<wissetty_tool_call>
 {"name": "test_tool", "arguments": {"arg": "value"}}
-</forge_tool_call>"#;
+</wissetty_tool_call>"#;
 
         let messages = vec![
             Ok(ChatCompletionMessage::default().content(Content::part(xml_content))),
@@ -1156,9 +1163,9 @@ mod tests {
     }
     #[tokio::test]
     async fn test_into_full_stream_continues_after_xml_interruption_for_usage_only() {
-        let xml_content = r#"<forge_tool_call>
+        let xml_content = r#"<wissetty_tool_call>
 {"name": "test_tool", "arguments": {"arg": "value"}}
-</forge_tool_call>"#;
+</wissetty_tool_call>"#;
 
         let messages = vec![
             Ok(ChatCompletionMessage::default().content(Content::part(xml_content))),

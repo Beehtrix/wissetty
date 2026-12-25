@@ -5,7 +5,7 @@ use derive_more::derive::From;
 use derive_setters::Setters;
 use serde::{Deserialize, Serialize};
 
-use crate::xml::extract_tag_content;
+use crate::xml::{LEGACY_TOOL_CALL_TAG, TOOL_CALL_TAG, extract_tag_content};
 use crate::{Error, Result, ToolCallArguments, ToolName, ToolResult};
 
 /// Unique identifier for a using a tool
@@ -204,9 +204,12 @@ impl ToolCallFull {
         Ok(tool_calls)
     }
 
-    /// Parse multiple tool calls from XML format.
+    /// Parse multiple tool calls from XML format. The tag used before the
+    /// rename is accepted too.
     pub fn try_from_xml(input: &str) -> std::result::Result<Vec<ToolCallFull>, Error> {
-        match extract_tag_content(input, "forge_tool_call") {
+        let content = extract_tag_content(input, TOOL_CALL_TAG)
+            .or_else(|| extract_tag_content(input, LEGACY_TOOL_CALL_TAG));
+        match content {
             None => Ok(Default::default()),
             Some(content) => {
                 let mut tool_call: ToolCallFull =
@@ -578,6 +581,21 @@ mod tests {
         let actual = tool_call.first().unwrap().call_id.as_ref().unwrap();
         assert!(actual.as_str().starts_with("forge_call_id_"));
     }
+
+    #[test]
+    fn test_try_from_xml_accepts_current_and_legacy_tag() {
+        let fixture = [TOOL_CALL_TAG, LEGACY_TOOL_CALL_TAG]
+            .map(|tag| format!(r#"<{tag}>{{"name": "read", "arguments": {{}}}}</{tag}>"#));
+
+        let actual = fixture.map(|xml| {
+            let calls = ToolCallFull::try_from_xml(&xml).unwrap();
+            calls.first().unwrap().name.to_string()
+        });
+
+        let expected = ["read", "read"].map(String::from);
+        assert_eq!(actual, expected);
+    }
+
     #[test]
     fn test_try_from_parts_handles_empty_tool_names() {
         // Fixture: Tool call parts where empty names in subsequent parts should

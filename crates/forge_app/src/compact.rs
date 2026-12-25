@@ -102,7 +102,7 @@ impl Compactor {
         );
 
         let summary = TemplateEngine::default().render(
-            "forge-partial-summary-frame.md",
+            "wissetty-partial-summary-frame.md",
             &serde_json::json!({"messages": context_summary.messages}),
         )?;
 
@@ -358,7 +358,7 @@ mod tests {
 
     fn render_template(data: &serde_json::Value) -> String {
         TemplateEngine::default()
-            .render("forge-partial-summary-frame.md", data)
+            .render("wissetty-partial-summary-frame.md", data)
             .unwrap()
     }
 

@@ -343,7 +343,10 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> GitApp<
 
         let rendered_prompt = self
             .services
-            .render_template(Template::new("{{> forge-commit-message-prompt.md }}"), &())
+            .render_template(
+                Template::new("{{> wissetty-commit-message-prompt.md }}"),
+                &(),
+            )
             .await?;
 
         // Build user message using structured JSON format

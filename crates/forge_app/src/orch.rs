@@ -361,7 +361,7 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
                         "allowed_max_attempts": allowed_max_attempts,
                     });
                     let text = TemplateEngine::default()
-                        .render("forge-tool-retry-message.md", &context)?;
+                        .render("wissetty-tool-retry-message.md", &context)?;
                     let message = Element::new("retry").text(text);
 
                     result.output.combine_mut(ToolOutput::text(message));
