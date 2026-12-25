@@ -1,5 +1,5 @@
 //! NOTE: Always use singular names for commands and subcommands.
-//! For example: `forge provider login` instead of `forge providers login`.
+//! For example: `wissetty provider login` instead of `wissetty providers login`.
 //!
 //! NOTE: With every change to this CLI structure, verify that the ZSH plugin
 //! remains compatible. The plugin at `shell-plugin/forge.plugin.zsh` implements
@@ -154,7 +154,7 @@ pub enum TopLevelCommand {
     Select(SelectCommandGroup),
 }
 
-/// Command group for the `forge select` interactive picker.
+/// Command group for the `wissetty select` interactive picker.
 ///
 /// Subcommands provide purpose-built pickers for specific domain types (models,
 /// agents, providers, etc.) that fetch data internally and output the selected
@@ -551,21 +551,21 @@ pub enum ConfigCommand {
     Migrate,
 }
 
-/// Arguments for `forge config set`.
+/// Arguments for `wissetty config set`.
 #[derive(Parser, Debug, Clone)]
 pub struct ConfigSetArgs {
     #[command(subcommand)]
     pub field: ConfigSetField,
 }
 
-/// Arguments for `forge config get`.
+/// Arguments for `wissetty config get`.
 #[derive(Parser, Debug, Clone)]
 pub struct ConfigGetArgs {
     #[command(subcommand)]
     pub field: ConfigGetField,
 }
 
-/// Type-safe subcommands for `forge config set`.
+/// Type-safe subcommands for `wissetty config set`.
 #[derive(Subcommand, Debug, Clone)]
 pub enum ConfigSetField {
     /// Set the active model and provider atomically.
@@ -596,7 +596,7 @@ pub enum ConfigSetField {
     },
 }
 
-/// Type-safe subcommands for `forge config get`.
+/// Type-safe subcommands for `wissetty config get`.
 #[derive(Subcommand, Debug, Clone)]
 pub enum ConfigGetField {
     /// Get the active model.
@@ -766,7 +766,7 @@ pub struct CommitCommandGroup {
     ///
     /// This field is populated when diff content is piped to the commit
     /// command. Users typically don't set this directly; instead, they pipe
-    /// diff content: `git diff | forge commit --preview`
+    /// diff content: `git diff | wissetty commit --preview`
     #[arg(skip)]
     pub diff: Option<String>,
 
@@ -774,7 +774,7 @@ pub struct CommitCommandGroup {
     ///
     /// Provide additional context or instructions for the AI to use when
     /// generating the commit message. Multiple words can be provided without
-    /// quotes: `forge commit fix typo in readme`
+    /// quotes: `wissetty commit fix typo in readme`
     pub text: Vec<String>,
 }
 
@@ -829,7 +829,7 @@ pub struct UpdateArgs {
     pub no_confirm: bool,
 }
 
-/// Arguments for the `forge logs` command.
+/// Arguments for the `wissetty logs` command.
 #[derive(Parser, Debug, Clone)]
 pub struct LogsArgs {
     /// Number of lines to show from the end of the log file.
@@ -881,7 +881,7 @@ mod tests {
 
     #[test]
     fn test_commit_default_max_diff_size() {
-        let fixture = Cli::parse_from(["forge", "commit", "--preview"]);
+        let fixture = Cli::parse_from(["wissetty", "commit", "--preview"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Commit(commit)) => commit.max_diff_size,
             _ => panic!("Expected Commit command"),
@@ -892,7 +892,7 @@ mod tests {
 
     #[test]
     fn test_commit_custom_max_diff_size() {
-        let fixture = Cli::parse_from(["forge", "commit", "--preview", "--max-diff", "50000"]);
+        let fixture = Cli::parse_from(["wissetty", "commit", "--preview", "--max-diff", "50000"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Commit(commit)) => commit.max_diff_size,
             _ => panic!("Expected Commit command"),
@@ -904,7 +904,7 @@ mod tests {
     #[test]
     fn test_config_set_with_provider_and_model() {
         let fixture = Cli::parse_from([
-            "forge",
+            "wissetty",
             "config",
             "set",
             "model",
@@ -932,7 +932,7 @@ mod tests {
 
     #[test]
     fn test_config_list() {
-        let fixture = Cli::parse_from(["forge", "config", "list"]);
+        let fixture = Cli::parse_from(["wissetty", "config", "list"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Config(config)) => matches!(config.command, ConfigCommand::List),
             _ => false,
@@ -943,7 +943,7 @@ mod tests {
 
     #[test]
     fn test_config_get_specific_field() {
-        let fixture = Cli::parse_from(["forge", "config", "get", "model"]);
+        let fixture = Cli::parse_from(["wissetty", "config", "get", "model"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Config(config)) => match config.command {
                 ConfigCommand::Get(args) => matches!(args.field, ConfigGetField::Model),
@@ -957,7 +957,7 @@ mod tests {
     #[test]
     fn test_config_set_commit_with_provider_and_model() {
         let fixture = Cli::parse_from([
-            "forge",
+            "wissetty",
             "config",
             "set",
             "commit",
@@ -985,7 +985,7 @@ mod tests {
 
     #[test]
     fn test_conversation_list() {
-        let fixture = Cli::parse_from(["forge", "conversation", "list"]);
+        let fixture = Cli::parse_from(["wissetty", "conversation", "list"]);
         let is_list = match fixture.subcommands {
             Some(TopLevelCommand::Conversation(conversation)) => {
                 matches!(conversation.command, ConversationCommand::List { .. })
@@ -997,7 +997,7 @@ mod tests {
 
     #[test]
     fn test_session_alias_list() {
-        let fixture = Cli::parse_from(["forge", "session", "list"]);
+        let fixture = Cli::parse_from(["wissetty", "session", "list"]);
         let is_list = match fixture.subcommands {
             Some(TopLevelCommand::Conversation(conversation)) => {
                 matches!(conversation.command, ConversationCommand::List { .. })
@@ -1009,33 +1009,33 @@ mod tests {
 
     #[test]
     fn test_agent_id_long_flag() {
-        let fixture = Cli::parse_from(["forge", "--agent", "sage"]);
+        let fixture = Cli::parse_from(["wissetty", "--agent", "sage"]);
         assert_eq!(fixture.agent, Some(AgentId::new("sage")));
     }
 
     #[test]
     fn test_agent_id_short_alias() {
-        let fixture = Cli::parse_from(["forge", "--aid", "muse"]);
+        let fixture = Cli::parse_from(["wissetty", "--aid", "muse"]);
         assert_eq!(fixture.agent, Some(AgentId::new("muse")));
     }
 
     #[test]
     fn test_agent_id_with_prompt() {
-        let fixture = Cli::parse_from(["forge", "--agent", "forge", "-p", "test prompt"]);
+        let fixture = Cli::parse_from(["wissetty", "--agent", "forge", "-p", "test prompt"]);
         assert_eq!(fixture.agent, Some(AgentId::new("forge")));
         assert_eq!(fixture.prompt, Some("test prompt".to_string()));
     }
 
     #[test]
     fn test_agent_id_not_provided() {
-        let fixture = Cli::parse_from(["forge"]);
+        let fixture = Cli::parse_from(["wissetty"]);
         assert_eq!(fixture.agent, None);
     }
 
     #[test]
     fn test_conversation_dump_json_with_id() {
         let fixture = Cli::parse_from([
-            "forge",
+            "wissetty",
             "conversation",
             "dump",
             "550e8400-e29b-41d4-a716-446655440000",
@@ -1057,7 +1057,7 @@ mod tests {
     #[test]
     fn test_conversation_dump_html_with_id() {
         let fixture = Cli::parse_from([
-            "forge",
+            "wissetty",
             "conversation",
             "dump",
             "550e8400-e29b-41d4-a716-446655440001",
@@ -1080,7 +1080,7 @@ mod tests {
     #[test]
     fn test_conversation_retry_with_id() {
         let fixture = Cli::parse_from([
-            "forge",
+            "wissetty",
             "conversation",
             "retry",
             "550e8400-e29b-41d4-a716-446655440002",
@@ -1101,7 +1101,7 @@ mod tests {
     #[test]
     fn test_conversation_compact_with_id() {
         let fixture = Cli::parse_from([
-            "forge",
+            "wissetty",
             "conversation",
             "compact",
             "550e8400-e29b-41d4-a716-446655440003",
@@ -1122,7 +1122,7 @@ mod tests {
     #[test]
     fn test_conversation_last_with_id() {
         let fixture = Cli::parse_from([
-            "forge",
+            "wissetty",
             "conversation",
             "show",
             "550e8400-e29b-41d4-a716-446655440004",
@@ -1144,7 +1144,7 @@ mod tests {
     #[test]
     fn test_conversation_show_with_md_flag() {
         let fixture = Cli::parse_from([
-            "forge",
+            "wissetty",
             "conversation",
             "show",
             "550e8400-e29b-41d4-a716-446655440004",
@@ -1167,7 +1167,7 @@ mod tests {
     #[test]
     fn test_conversation_resume() {
         let fixture = Cli::parse_from([
-            "forge",
+            "wissetty",
             "conversation",
             "resume",
             "550e8400-e29b-41d4-a716-446655440005",
@@ -1187,7 +1187,7 @@ mod tests {
 
     #[test]
     fn test_list_tools_command_with_agent() {
-        let fixture = Cli::parse_from(["forge", "list", "tool", "sage"]);
+        let fixture = Cli::parse_from(["wissetty", "list", "tool", "sage"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::List(list)) => match list.command {
                 ListCommand::Tool { agent } => agent,
@@ -1201,7 +1201,7 @@ mod tests {
 
     #[test]
     fn test_list_conversation_command() {
-        let fixture = Cli::parse_from(["forge", "list", "conversation"]);
+        let fixture = Cli::parse_from(["wissetty", "list", "conversation"]);
         let is_conversation_list = match fixture.subcommands {
             Some(TopLevelCommand::List(list)) => {
                 matches!(list.command, ListCommand::Conversation { .. })
@@ -1213,7 +1213,7 @@ mod tests {
 
     #[test]
     fn test_list_session_alias_command() {
-        let fixture = Cli::parse_from(["forge", "list", "session"]);
+        let fixture = Cli::parse_from(["wissetty", "list", "session"]);
         let is_conversation_list = match fixture.subcommands {
             Some(TopLevelCommand::List(list)) => {
                 matches!(list.command, ListCommand::Conversation { .. })
@@ -1225,7 +1225,7 @@ mod tests {
 
     #[test]
     fn test_list_command_without_custom_flag() {
-        let fixture = Cli::parse_from(["forge", "list", "command"]);
+        let fixture = Cli::parse_from(["wissetty", "list", "command"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::List(list)) => match list.command {
                 ListCommand::Command { custom } => custom,
@@ -1239,7 +1239,7 @@ mod tests {
 
     #[test]
     fn test_list_command_with_custom_flag() {
-        let fixture = Cli::parse_from(["forge", "list", "command", "--custom"]);
+        let fixture = Cli::parse_from(["wissetty", "list", "command", "--custom"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::List(list)) => match list.command {
                 ListCommand::Command { custom } => custom,
@@ -1253,7 +1253,7 @@ mod tests {
 
     #[test]
     fn test_cmd_list_with_custom_flag() {
-        let fixture = Cli::parse_from(["forge", "cmd", "list", "--custom"]);
+        let fixture = Cli::parse_from(["wissetty", "cmd", "list", "--custom"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Cmd(cmd_group)) => match cmd_group.command {
                 CmdCommand::List { custom } => custom,
@@ -1267,7 +1267,7 @@ mod tests {
 
     #[test]
     fn test_command_list_with_custom_flag() {
-        let fixture = Cli::parse_from(["forge", "command", "list", "--custom"]);
+        let fixture = Cli::parse_from(["wissetty", "command", "list", "--custom"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Cmd(cmd_group)) => match cmd_group.command {
                 CmdCommand::List { custom } => custom,
@@ -1281,7 +1281,7 @@ mod tests {
 
     #[test]
     fn test_info_command_without_porcelain() {
-        let fixture = Cli::parse_from(["forge", "info"]);
+        let fixture = Cli::parse_from(["wissetty", "info"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Info { porcelain, .. }) => porcelain,
             _ => true,
@@ -1292,7 +1292,7 @@ mod tests {
 
     #[test]
     fn test_info_command_with_porcelain() {
-        let fixture = Cli::parse_from(["forge", "info", "--porcelain"]);
+        let fixture = Cli::parse_from(["wissetty", "info", "--porcelain"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Info { porcelain, .. }) => porcelain,
             _ => false,
@@ -1304,7 +1304,7 @@ mod tests {
     #[test]
     fn test_info_command_with_conversation_id() {
         let fixture = Cli::parse_from([
-            "forge",
+            "wissetty",
             "info",
             "--conversation-id",
             "550e8400-e29b-41d4-a716-446655440006",
@@ -1320,7 +1320,7 @@ mod tests {
     #[test]
     fn test_info_command_with_cid_alias() {
         let fixture = Cli::parse_from([
-            "forge",
+            "wissetty",
             "info",
             "--cid",
             "550e8400-e29b-41d4-a716-446655440007",
@@ -1336,7 +1336,7 @@ mod tests {
     #[test]
     fn test_info_command_with_conversation_id_and_porcelain() {
         let fixture = Cli::parse_from([
-            "forge",
+            "wissetty",
             "info",
             "--cid",
             "550e8400-e29b-41d4-a716-446655440008",
@@ -1357,7 +1357,7 @@ mod tests {
 
     #[test]
     fn test_list_agents_without_porcelain() {
-        let fixture = Cli::parse_from(["forge", "list", "agents"]);
+        let fixture = Cli::parse_from(["wissetty", "list", "agents"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::List(list)) => list.porcelain,
             _ => true,
@@ -1368,7 +1368,7 @@ mod tests {
 
     #[test]
     fn test_list_agents_with_porcelain() {
-        let fixture = Cli::parse_from(["forge", "list", "agents", "--porcelain"]);
+        let fixture = Cli::parse_from(["wissetty", "list", "agents", "--porcelain"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::List(list)) => list.porcelain,
             _ => false,
@@ -1379,7 +1379,7 @@ mod tests {
 
     #[test]
     fn test_mcp_list_with_porcelain() {
-        let fixture = Cli::parse_from(["forge", "mcp", "list", "--porcelain"]);
+        let fixture = Cli::parse_from(["wissetty", "mcp", "list", "--porcelain"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Mcp(mcp)) => mcp.porcelain,
             _ => false,
@@ -1390,7 +1390,7 @@ mod tests {
 
     #[test]
     fn test_conversation_list_with_porcelain() {
-        let fixture = Cli::parse_from(["forge", "conversation", "list", "--porcelain"]);
+        let fixture = Cli::parse_from(["wissetty", "conversation", "list", "--porcelain"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Conversation(conversation)) => match conversation.command {
                 ConversationCommand::List { porcelain } => porcelain,
@@ -1404,7 +1404,7 @@ mod tests {
 
     #[test]
     fn test_list_models_with_porcelain() {
-        let fixture = Cli::parse_from(["forge", "list", "models", "--porcelain"]);
+        let fixture = Cli::parse_from(["wissetty", "list", "models", "--porcelain"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::List(list)) => list.porcelain,
             _ => false,
@@ -1415,7 +1415,7 @@ mod tests {
 
     #[test]
     fn test_config_list_with_porcelain() {
-        let fixture = Cli::parse_from(["forge", "config", "list", "--porcelain"]);
+        let fixture = Cli::parse_from(["wissetty", "config", "list", "--porcelain"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Config(config)) => config.porcelain,
             _ => false,
@@ -1427,7 +1427,7 @@ mod tests {
     #[test]
     fn test_conversation_info_with_id() {
         let fixture = Cli::parse_from([
-            "forge",
+            "wissetty",
             "conversation",
             "info",
             "550e8400-e29b-41d4-a716-446655440009",
@@ -1448,7 +1448,7 @@ mod tests {
     #[test]
     fn test_conversation_stats_with_porcelain() {
         let fixture = Cli::parse_from([
-            "forge",
+            "wissetty",
             "conversation",
             "stats",
             "550e8400-e29b-41d4-a716-446655440010",
@@ -1470,7 +1470,7 @@ mod tests {
 
     #[test]
     fn test_prompt_command() {
-        let fixture = Cli::parse_from(["forge", "zsh", "rprompt"]);
+        let fixture = Cli::parse_from(["wissetty", "zsh", "rprompt"]);
         let r_prompt = matches!(
             fixture.subcommands,
             Some(TopLevelCommand::Zsh(ZshCommandGroup::Rprompt))
@@ -1481,7 +1481,7 @@ mod tests {
     #[test]
     fn test_session_alias_dump() {
         let fixture = Cli::parse_from([
-            "forge",
+            "wissetty",
             "session",
             "dump",
             "550e8400-e29b-41d4-a716-446655440011",
@@ -1503,7 +1503,7 @@ mod tests {
     #[test]
     fn test_session_alias_retry() {
         let fixture = Cli::parse_from([
-            "forge",
+            "wissetty",
             "session",
             "retry",
             "550e8400-e29b-41d4-a716-446655440012",
@@ -1524,7 +1524,7 @@ mod tests {
     #[test]
     fn test_prompt_with_conversation_id() {
         let fixture = Cli::parse_from([
-            "forge",
+            "wissetty",
             "-p",
             "hello",
             "--conversation-id",
@@ -1538,7 +1538,7 @@ mod tests {
     #[test]
     fn test_conversation_id_without_prompt() {
         let fixture = Cli::parse_from([
-            "forge",
+            "wissetty",
             "--conversation-id",
             "550e8400-e29b-41d4-a716-446655440000",
         ]);
@@ -1550,7 +1550,7 @@ mod tests {
     #[test]
     fn test_conversation_clone_with_id() {
         let fixture = Cli::parse_from([
-            "forge",
+            "wissetty",
             "conversation",
             "clone",
             "550e8400-e29b-41d4-a716-446655440013",
@@ -1571,7 +1571,7 @@ mod tests {
     #[test]
     fn test_conversation_clone_with_porcelain() {
         let fixture = Cli::parse_from([
-            "forge",
+            "wissetty",
             "conversation",
             "clone",
             "550e8400-e29b-41d4-a716-446655440014",
@@ -1593,8 +1593,14 @@ mod tests {
 
     #[test]
     fn test_cmd_command_with_args() {
-        let fixture =
-            Cli::parse_from(["forge", "cmd", "execute", "custom-command", "arg1", "arg2"]);
+        let fixture = Cli::parse_from([
+            "wissetty",
+            "cmd",
+            "execute",
+            "custom-command",
+            "arg1",
+            "arg2",
+        ]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Cmd(run_group)) => match run_group.command {
                 CmdCommand::Execute { commands } => commands.join(" "),
@@ -1608,7 +1614,7 @@ mod tests {
 
     #[test]
     fn test_is_interactive_without_flags() {
-        let fixture = Cli::parse_from(["forge"]);
+        let fixture = Cli::parse_from(["wissetty"]);
         let actual = fixture.is_interactive();
         let expected = true;
         assert_eq!(actual, expected);
@@ -1616,7 +1622,7 @@ mod tests {
 
     #[test]
     fn test_commit_with_custom_text() {
-        let fixture = Cli::parse_from(["forge", "commit", "fix", "typo", "in", "readme"]);
+        let fixture = Cli::parse_from(["wissetty", "commit", "fix", "typo", "in", "readme"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Commit(commit)) => commit.text,
             _ => panic!("Expected Commit command"),
@@ -1630,7 +1636,7 @@ mod tests {
 
     #[test]
     fn test_commit_without_custom_text() {
-        let fixture = Cli::parse_from(["forge", "commit", "--preview"]);
+        let fixture = Cli::parse_from(["wissetty", "commit", "--preview"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Commit(commit)) => commit.text,
             _ => panic!("Expected Commit command"),
@@ -1642,7 +1648,7 @@ mod tests {
     #[test]
     fn test_commit_with_text_and_flags() {
         let fixture = Cli::parse_from([
-            "forge",
+            "wissetty",
             "commit",
             "--preview",
             "--max-diff",
@@ -1669,7 +1675,7 @@ mod tests {
 
     #[test]
     fn test_list_skill_command() {
-        let fixture = Cli::parse_from(["forge", "list", "skill"]);
+        let fixture = Cli::parse_from(["wissetty", "list", "skill"]);
         let is_skill_list = match fixture.subcommands {
             Some(TopLevelCommand::List(list)) => matches!(list.command, ListCommand::Skill { .. }),
             _ => false,
@@ -1679,7 +1685,7 @@ mod tests {
 
     #[test]
     fn test_list_skills_alias_command() {
-        let fixture = Cli::parse_from(["forge", "list", "skills"]);
+        let fixture = Cli::parse_from(["wissetty", "list", "skills"]);
         let is_skill_list = match fixture.subcommands {
             Some(TopLevelCommand::List(list)) => matches!(list.command, ListCommand::Skill { .. }),
             _ => false,
@@ -1690,7 +1696,7 @@ mod tests {
     #[test]
     fn test_conversation_delete_with_id() {
         let fixture = Cli::parse_from([
-            "forge",
+            "wissetty",
             "conversation",
             "delete",
             "550e8400-e29b-41d4-a716-446655440000",
@@ -1706,7 +1712,7 @@ mod tests {
 
     #[test]
     fn test_list_skill_with_porcelain() {
-        let fixture = Cli::parse_from(["forge", "list", "skill", "--porcelain"]);
+        let fixture = Cli::parse_from(["wissetty", "list", "skill", "--porcelain"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::List(list)) => list.porcelain,
             _ => false,
@@ -1717,25 +1723,25 @@ mod tests {
 
     #[test]
     fn test_prompt_with_leading_hyphen() {
-        let fixture = Cli::parse_from(["forge", "-p", "- hi"]);
+        let fixture = Cli::parse_from(["wissetty", "-p", "- hi"]);
         assert_eq!(fixture.prompt, Some("- hi".to_string()));
     }
 
     #[test]
     fn test_prompt_with_hyphen_flag_like_value() {
-        let fixture = Cli::parse_from(["forge", "-p", "-test"]);
+        let fixture = Cli::parse_from(["wissetty", "-p", "-test"]);
         assert_eq!(fixture.prompt, Some("-test".to_string()));
     }
 
     #[test]
     fn test_prompt_with_double_hyphen() {
-        let fixture = Cli::parse_from(["forge", "-p", "--something"]);
+        let fixture = Cli::parse_from(["wissetty", "-p", "--something"]);
         assert_eq!(fixture.prompt, Some("--something".to_string()));
     }
 
     #[test]
     fn test_suggest_with_dash_prefixed_prompt() {
-        let fixture = Cli::parse_from(["forge", "suggest", "--- date"]);
+        let fixture = Cli::parse_from(["wissetty", "suggest", "--- date"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Suggest { prompt }) => prompt,
             _ => panic!("Expected suggest subcommand"),
@@ -1746,7 +1752,7 @@ mod tests {
 
     #[test]
     fn test_suggest_with_double_dash_prompt() {
-        let fixture = Cli::parse_from(["forge", "suggest", "--date tomorrow"]);
+        let fixture = Cli::parse_from(["wissetty", "suggest", "--date tomorrow"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Suggest { prompt }) => prompt,
             _ => panic!("Expected suggest subcommand"),
@@ -1757,7 +1763,7 @@ mod tests {
 
     #[test]
     fn test_suggest_with_single_dash_prompt() {
-        let fixture = Cli::parse_from(["forge", "suggest", "-v file.txt"]);
+        let fixture = Cli::parse_from(["wissetty", "suggest", "-v file.txt"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Suggest { prompt }) => prompt,
             _ => panic!("Expected suggest subcommand"),
@@ -1768,7 +1774,7 @@ mod tests {
 
     #[test]
     fn test_terminal_theme_zsh() {
-        let fixture = Cli::parse_from(["forge", "zsh", "theme"]);
+        let fixture = Cli::parse_from(["wissetty", "zsh", "theme"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Zsh(terminal)) => {
                 matches!(terminal, ZshCommandGroup::Theme)
@@ -1780,7 +1786,7 @@ mod tests {
 
     #[test]
     fn test_terminal_plugin_zsh() {
-        let fixture = Cli::parse_from(["forge", "zsh", "plugin"]);
+        let fixture = Cli::parse_from(["wissetty", "zsh", "plugin"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Zsh(terminal)) => {
                 matches!(terminal, ZshCommandGroup::Plugin)
@@ -1792,7 +1798,7 @@ mod tests {
 
     #[test]
     fn test_zsh_doctor() {
-        let fixture = Cli::parse_from(["forge", "zsh", "doctor"]);
+        let fixture = Cli::parse_from(["wissetty", "zsh", "doctor"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Zsh(terminal)) => {
                 matches!(terminal, ZshCommandGroup::Doctor)
@@ -1804,7 +1810,7 @@ mod tests {
 
     #[test]
     fn test_zsh_setup() {
-        let fixture = Cli::parse_from(["forge", "zsh", "setup"]);
+        let fixture = Cli::parse_from(["wissetty", "zsh", "setup"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Zsh(terminal)) => {
                 matches!(terminal, ZshCommandGroup::Setup)
@@ -1816,7 +1822,7 @@ mod tests {
 
     #[test]
     fn test_zsh_keyboard() {
-        let fixture = Cli::parse_from(["forge", "zsh", "keyboard"]);
+        let fixture = Cli::parse_from(["wissetty", "zsh", "keyboard"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Zsh(terminal)) => {
                 matches!(terminal, ZshCommandGroup::Keyboard)
@@ -1828,7 +1834,7 @@ mod tests {
 
     #[test]
     fn test_zsh_format() {
-        let fixture = Cli::parse_from(["forge", "zsh", "format", "--buffer", "hello world"]);
+        let fixture = Cli::parse_from(["wissetty", "zsh", "format", "--buffer", "hello world"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Zsh(ZshCommandGroup::Format { buffer })) => {
                 buffer == "hello world"
@@ -1840,21 +1846,21 @@ mod tests {
 
     #[test]
     fn test_setup_alias() {
-        let fixture = Cli::parse_from(["forge", "setup"]);
+        let fixture = Cli::parse_from(["wissetty", "setup"]);
         let actual = matches!(fixture.subcommands, Some(TopLevelCommand::Setup));
         assert_eq!(actual, true);
     }
 
     #[test]
     fn test_doctor_alias() {
-        let fixture = Cli::parse_from(["forge", "doctor"]);
+        let fixture = Cli::parse_from(["wissetty", "doctor"]);
         let actual = matches!(fixture.subcommands, Some(TopLevelCommand::Doctor));
         assert_eq!(actual, true);
     }
 
     #[test]
     fn test_install_vscode_extension() {
-        let fixture = Cli::parse_from(["forge", "vscode", "install-extension"]);
+        let fixture = Cli::parse_from(["wissetty", "vscode", "install-extension"]);
         let actual = matches!(
             fixture.subcommands,
             Some(TopLevelCommand::Vscode(VscodeCommand::InstallExtension))
@@ -1864,7 +1870,7 @@ mod tests {
 
     #[test]
     fn test_list_agent_with_custom_flag() {
-        let fixture = Cli::parse_from(["forge", "list", "agent", "--custom"]);
+        let fixture = Cli::parse_from(["wissetty", "list", "agent", "--custom"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::List(list)) => match list.command {
                 ListCommand::Agent { custom } => custom,
@@ -1878,7 +1884,7 @@ mod tests {
 
     #[test]
     fn test_list_agent_without_custom_flag() {
-        let fixture = Cli::parse_from(["forge", "list", "agent"]);
+        let fixture = Cli::parse_from(["wissetty", "list", "agent"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::List(list)) => match list.command {
                 ListCommand::Agent { custom } => custom,
@@ -1892,7 +1898,7 @@ mod tests {
 
     #[test]
     fn test_list_skill_with_custom_flag() {
-        let fixture = Cli::parse_from(["forge", "list", "skill", "--custom"]);
+        let fixture = Cli::parse_from(["wissetty", "list", "skill", "--custom"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::List(list)) => match list.command {
                 ListCommand::Skill { custom } => custom,
@@ -1906,7 +1912,7 @@ mod tests {
 
     #[test]
     fn test_list_skill_without_custom_flag() {
-        let fixture = Cli::parse_from(["forge", "list", "skill"]);
+        let fixture = Cli::parse_from(["wissetty", "list", "skill"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::List(list)) => match list.command {
                 ListCommand::Skill { custom } => custom,
@@ -1920,7 +1926,7 @@ mod tests {
 
     #[test]
     fn test_update_with_no_confirm() {
-        let fixture = Cli::parse_from(["forge", "update", "--no-confirm"]);
+        let fixture = Cli::parse_from(["wissetty", "update", "--no-confirm"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Update(args)) => args.no_confirm,
             _ => panic!("Expected Update command"),
@@ -1930,7 +1936,7 @@ mod tests {
 
     #[test]
     fn test_update_without_no_confirm() {
-        let fixture = Cli::parse_from(["forge", "update"]);
+        let fixture = Cli::parse_from(["wissetty", "update"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Update(args)) => args.no_confirm,
             _ => panic!("Expected Update command"),

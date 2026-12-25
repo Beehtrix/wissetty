@@ -288,7 +288,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
     ///   instance
     /// * `f` - Factory closure invoked once at startup and again on each `/new`
     ///   command; receives the latest [`ForgeConfig`] so that config changes
-    ///   from `forge config set` are reflected in new conversations
+    ///   from `wissetty config set` are reflected in new conversations
     pub fn init(cli: Cli, config: ForgeConfig, f: F) -> Result<Self> {
         // Parse CLI arguments first to get flags
         let api = Arc::new(f(config.clone()));
@@ -1981,7 +1981,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
 
         self.writeln_title(TitleFormat::info(result.message))?;
 
-        self.writeln_title(TitleFormat::debug("running forge zsh doctor"))?;
+        self.writeln_title(TitleFormat::debug("running wissetty zsh doctor"))?;
         println!();
         let doctor_result = self.on_zsh_doctor().await;
 
@@ -4639,8 +4639,12 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         // Display results based on whether migration occurred
         if let Some(result) = result {
             self.writeln_title(
-                TitleFormat::warning("Forge no longer reads API keys from environment variables.")
-                    .sub_title("Learn more: https://forgecode.dev/docs/custom-providers/"),
+                TitleFormat::warning(
+                    "Wissetty no longer reads API keys from environment variables.",
+                )
+                .sub_title(
+                    "Learn more: https://github.com/aigent-ist/wissetty#provider-configuration",
+                ),
             )?;
 
             let count = result.migrated_providers.len();

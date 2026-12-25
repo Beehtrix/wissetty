@@ -386,7 +386,7 @@ impl ForgeCommandManager {
                 // Surface a clean error from Clap (strips ANSI + internal
                 // parser name).
                 let rendered = clap_err.render().to_string();
-                let cleaned = rendered.replace("forge_cmd", "forge");
+                let cleaned = rendered.replace("forge_cmd", "wissetty");
                 Err(anyhow::anyhow!("{}", cleaned.trim()))
             }
         }
@@ -722,7 +722,7 @@ impl AppCommand {
     }
 
     /// Returns true for internal/meta variants that should not appear in the
-    /// public `forge list commands` output or the REPL help listing.
+    /// public `wissetty list commands` output or the REPL help listing.
     pub fn is_internal(&self) -> bool {
         matches!(
             self,

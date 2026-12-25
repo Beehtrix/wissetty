@@ -7,7 +7,7 @@
 
 > **Wissetty is an independent continuation of [ForgeCode](https://github.com/tailcallhq/forgecode)**, based on the work of its original authors. See [About this fork](#about-this-fork).
 >
-> The rename is in progress: the command, settings and environment variables are still called `forge`.
+> The command is `wissetty`. Settings files (`~/.forge`, `.forge/`) and environment variables (`FORGE_*`) keep their old names for now.
 
 ---
 
@@ -18,8 +18,8 @@
 - [What's new](#whats-new)
 - [Quickstart](#quickstart)
 - [Usage Examples](#usage-examples)
-- [Why Forge?](#why-forge)
-- [How Forge Works: Three Modes](#how-forge-works-three-modes)
+- [Why Wissetty?](#why-wissetty)
+- [How Wissetty Works: Three Modes](#how-wissetty-works-three-modes)
   - [Interactive Mode (TUI)](#interactive-mode-tui)
   - [One-Shot CLI Mode](#one-shot-cli-mode)
   - [ZSH Plugin Mode (`:` prefix)](#zsh-plugin-mode--prefix)
@@ -71,26 +71,26 @@ Compared with ForgeCode at commit `a22b49288`:
 
 ## Quickstart
 
-To get started with Forge, build it from a checkout of this repository:
+To get started with Wissetty, build it from a checkout of this repository:
 
 ```bash
 cargo install --locked --path crates/forge_main
 ```
 
-On first run, Forge will guide you through setting up your AI provider credentials using the interactive login flow. Alternatively, you can configure providers beforehand:
+On first run, Wissetty will guide you through setting up your AI provider credentials using the interactive login flow. Alternatively, you can configure providers beforehand:
 
 ```bash
 # Configure your provider credentials interactively
-forge provider login
+wissetty provider login
 
-# Then start Forge
-forge
+# Then start Wissetty
+wissetty
 ```
-That's it! Forge is now ready to assist you with your development tasks.
+That's it! Wissetty is now ready to assist you with your development tasks.
 
 ## Usage Examples
 
-Forge can be used in different ways depending on your needs. Here are some common usage patterns:
+Wissetty can be used in different ways depending on your needs. Here are some common usage patterns:
 
 <details>
 <summary><strong>Code Understanding</strong></summary>
@@ -99,7 +99,7 @@ Forge can be used in different ways depending on your needs. Here are some commo
 > Can you explain how the authentication system works in this codebase?
 ```
 
-Forge will analyze your project's structure, identify authentication-related files, and provide a detailed explanation of the authentication flow, including the relationships between different components.
+Wissetty will analyze your project's structure, identify authentication-related files, and provide a detailed explanation of the authentication flow, including the relationships between different components.
 
 </details>
 
@@ -110,7 +110,7 @@ Forge will analyze your project's structure, identify authentication-related fil
 > I need to add a dark mode toggle to our React application. How should I approach this?
 ```
 
-Forge will suggest the best approach based on your current codebase, explain the steps needed, and even scaffold the necessary components and styles for you.
+Wissetty will suggest the best approach based on your current codebase, explain the steps needed, and even scaffold the necessary components and styles for you.
 
 </details>
 
@@ -121,7 +121,7 @@ Forge will suggest the best approach based on your current codebase, explain the
 > I'm getting this error: "TypeError: Cannot read property 'map' of undefined". What might be causing it?
 ```
 
-Forge will analyze the error, suggest potential causes based on your code, and propose different solutions to fix the issue.
+Wissetty will analyze the error, suggest potential causes based on your code, and propose different solutions to fix the issue.
 
 </details>
 
@@ -132,7 +132,7 @@ Forge will analyze the error, suggest potential causes based on your code, and p
 > Please review the code in src/components/UserProfile.js and suggest improvements
 ```
 
-Forge will analyze the code, identify potential issues, and suggest improvements for readability, performance, security, and maintainability.
+Wissetty will analyze the code, identify potential issues, and suggest improvements for readability, performance, security, and maintainability.
 
 </details>
 
@@ -143,7 +143,7 @@ Forge will analyze the code, identify potential issues, and suggest improvements
 > I want to integrate GraphQL into this Express application. Can you explain how to get started?
 ```
 
-Forge will provide a tailored tutorial on integrating GraphQL with Express, using your specific project structure as context.
+Wissetty will provide a tailored tutorial on integrating GraphQL with Express, using your specific project structure as context.
 
 </details>
 
@@ -154,7 +154,7 @@ Forge will provide a tailored tutorial on integrating GraphQL with Express, usin
 > I need to design a database schema for a blog with users, posts, comments, and categories
 ```
 
-Forge will suggest an appropriate schema design, including tables/collections, relationships, indexes, and constraints based on your project's existing database technology.
+Wissetty will suggest an appropriate schema design, including tables/collections, relationships, indexes, and constraints based on your project's existing database technology.
 
 </details>
 
@@ -165,7 +165,7 @@ Forge will suggest an appropriate schema design, including tables/collections, r
 > Help me refactor this class-based component to use React Hooks
 ```
 
-Forge can help modernize your codebase by walking you through refactoring steps and implementing them with your approval.
+Wissetty can help modernize your codebase by walking you through refactoring steps and implementing them with your approval.
 
 </details>
 
@@ -176,13 +176,13 @@ Forge can help modernize your codebase by walking you through refactoring steps 
 > I need to merge branch 'feature/user-profile' into main but there are conflicts
 ```
 
-Forge can guide you through resolving git conflicts, explaining the differences and suggesting the best way to reconcile them.
+Wissetty can guide you through resolving git conflicts, explaining the differences and suggesting the best way to reconcile them.
 
 </details>
 
-## Why Forge?
+## Why Wissetty?
 
-Forge is designed for developers who want to enhance their workflow with AI assistance while maintaining full control over their development environment.
+Wissetty is designed for developers who want to enhance their workflow with AI assistance while maintaining full control over their development environment.
 
 - **Zero configuration** - Just add your API key and you're ready to go
 - **Seamless integration** - Works right in your terminal, where you already work
@@ -190,47 +190,47 @@ Forge is designed for developers who want to enhance their workflow with AI assi
 - **Secure by design** - Restricted shell mode limits file system access and prevents unintended changes
 - **Open-source** - Transparent, extensible, and community-driven
 
-Forge helps you code faster, solve complex problems, and learn new technologies without leaving your terminal.
+Wissetty helps you code faster, solve complex problems, and learn new technologies without leaving your terminal.
 
 ---
 
-## How Forge Works: Three Modes
+## How Wissetty Works: Three Modes
 
-Forge has three distinct ways to use it. Understanding this distinction upfront will save you confusion.
+Wissetty has three distinct ways to use it. Understanding this distinction upfront will save you confusion.
 
 ### Interactive Mode (TUI)
 
-Running `forge` with no arguments starts the interactive terminal UI, a persistent session where you type prompts and the AI responds in a conversational loop. This is the primary way to do multi-step work.
+Running `wissetty` with no arguments starts the interactive terminal UI, a persistent session where you type prompts and the AI responds in a conversational loop. This is the primary way to do multi-step work.
 
 ```bash
-forge                              # Start a new interactive session
-forge conversation resume <id>     # Resume a specific saved conversation in interactive mode
-forge --conversation-id <id>       # Same: resume conversation by ID
-forge --agent <agent-id>           # Start interactive session with a specific agent
-forge -C /path/to/project          # Start in a specific directory
-forge --sandbox experiment-name    # Create an isolated git worktree + branch, then start there
+wissetty                              # Start a new interactive session
+wissetty conversation resume <id>     # Resume a specific saved conversation in interactive mode
+wissetty --conversation-id <id>       # Same: resume conversation by ID
+wissetty --agent <agent-id>           # Start interactive session with a specific agent
+wissetty -C /path/to/project          # Start in a specific directory
+wissetty --sandbox experiment-name    # Create an isolated git worktree + branch, then start there
 ```
 
-Once inside interactive mode, type your prompt and press Enter. Forge reads files, writes patches, runs commands, and maintains context across the whole session.
+Once inside interactive mode, type your prompt and press Enter. Wissetty reads files, writes patches, runs commands, and maintains context across the whole session.
 
 ### One-Shot CLI Mode
 
-Pass `-p` (or `--prompt`) to run a single prompt and exit. Forge does the work and returns to your shell. Useful for scripts, piping output, or quick tasks.
+Pass `-p` (or `--prompt`) to run a single prompt and exit. Wissetty does the work and returns to your shell. Useful for scripts, piping output, or quick tasks.
 
 ```bash
-forge -p "Explain the purpose of src/main.rs"
-forge -p "Add error handling to the parse() function in lib.rs"
-echo "What does this do?" | forge    # Pipe input as the prompt
-forge commit                         # Generate an AI commit message and commit (exits when done)
-forge commit --preview               # Generate commit message, print it, then exit
-forge suggest "find large log files" # Translate natural language to a shell command, then exit
+wissetty -p "Explain the purpose of src/main.rs"
+wissetty -p "Add error handling to the parse() function in lib.rs"
+echo "What does this do?" | wissetty    # Pipe input as the prompt
+wissetty commit                         # Generate an AI commit message and commit (exits when done)
+wissetty commit --preview               # Generate commit message, print it, then exit
+wissetty suggest "find large log files" # Translate natural language to a shell command, then exit
 ```
 
-> **Note:** `forge conversation resume <id>` opens the interactive TUI. It does **not** just print a message and exit. If you run it and see the cursor waiting, you are inside the interactive session. Type your prompt or press `Ctrl+C` to exit.
+> **Note:** `wissetty conversation resume <id>` opens the interactive TUI. It does **not** just print a message and exit. If you run it and see the cursor waiting, you are inside the interactive session. Type your prompt or press `Ctrl+C` to exit.
 
 ### ZSH Plugin Mode (`:` prefix)
 
-Install the ZSH plugin once with `forge setup`, then use `:` commands directly at your shell prompt without ever typing `forge`. This is the fastest mode for day-to-day development: send prompts, switch conversations, commit, and suggest commands without leaving your shell.
+Install the ZSH plugin once with `wissetty setup`, then use `:` commands directly at your shell prompt without ever typing `wissetty`. This is the fastest mode for day-to-day development: send prompts, switch conversations, commit, and suggest commands without leaving your shell.
 
 ```zsh
 : refactor the auth module      # Send a prompt to the active agent
@@ -245,9 +245,9 @@ See the full [ZSH Plugin reference below](#zsh-plugin-the--prefix-system) for al
 
 ## ZSH Plugin: The `:` Prefix System
 
-When you install the ZSH plugin (`forge setup`), you get a `:` prefix command system at your shell prompt. This is the fastest way to use Forge during normal development; you never leave your shell.
+When you install the ZSH plugin (`wissetty setup`), you get a `:` prefix command system at your shell prompt. This is the fastest way to use Wissetty during normal development; you never leave your shell.
 
-**How it works:** Lines starting with `:` are intercepted before the shell sees them and routed to Forge. Everything else runs normally.
+**How it works:** Lines starting with `:` are intercepted before the shell sees them and routed to Wissetty. Everything else runs normally.
 
 ```zsh
 : <prompt>         # Send a prompt to the active agent
@@ -257,7 +257,7 @@ When you install the ZSH plugin (`forge setup`), you get a `:` prefix command sy
 
 ### Agents
 
-Forge ships with three built-in agents, each with a different role:
+Wissetty ships with three built-in agents, each with a different role:
 
 | Agent | Alias | Purpose | Modifies files? |
 |---|---|---|---|
@@ -287,7 +287,7 @@ Type `@` in a prompt, then press Tab to fuzzy-search and select files. The path 
 
 ### Conversation Management
 
-Forge saves every conversation. You can switch between them like switching directories.
+Wissetty saves every conversation. You can switch between them like switching directories.
 
 ```zsh
 :new                      # Start a fresh conversation (saves current for :conversation -)
@@ -350,7 +350,7 @@ Some commands change settings for the current session only. Others persist to yo
 
 ### Skills
 
-Skills are reusable workflows the AI can invoke as tools. Forge ships three built-in skills:
+Skills are reusable workflows the AI can invoke as tools. Wissetty ships three built-in skills:
 
 - **`create-skill`**: scaffold a new custom skill
 - **`execute-plan`**: execute a plan file from `plans/`
@@ -370,7 +370,7 @@ Project-local skills override global ones, which override built-in ones. To scaf
 
 ### Customizing Agent Behavior
 
-**`AGENTS.md`:** Create this file in your project root (or `~/forge/AGENTS.md` globally) to give all agents persistent instructions such as coding conventions, commit message style, and things to avoid. Forge reads it automatically at the start of every conversation.
+**`AGENTS.md`:** Create this file in your project root (or `~/forge/AGENTS.md` globally) to give all agents persistent instructions such as coding conventions, commit message style, and things to avoid. Wissetty reads it automatically at the start of every conversation.
 
 **Custom agents:** Place a `.md` file with YAML front-matter in `.forge/agents/` (project) or `~/forge/agents/` (global) to define additional agents with their own models, tools, and system prompts. Project-local agents override global ones. The built-in agent files in `crates/forge_repo/src/agents/` are good examples of the format.
 
@@ -415,7 +415,7 @@ Project-local skills override global ones, which override built-in ones. To scaf
 
 ## Command-Line Options
 
-Here's a quick reference of Forge's command-line options:
+Here's a quick reference of Wissetty's command-line options:
 
 | Option                              | Description                                                              |
 | ----------------------------------- | ------------------------------------------------------------------------ |
@@ -434,59 +434,59 @@ Here's a quick reference of Forge's command-line options:
 
 ```bash
 # Conversations
-forge conversation list                  # List all saved conversations
-forge conversation resume <id>           # Resume a conversation in interactive mode
-forge conversation new                   # Create a new conversation ID (prints it)
-forge conversation dump <id>             # Export conversation as JSON
-forge conversation compact <id>          # Compact conversation context
-forge conversation retry <id>            # Retry last message
-forge conversation clone <id>            # Clone a conversation
-forge conversation rename <id> <name>    # Rename a conversation
-forge conversation delete <id>           # Delete a conversation permanently
-forge conversation info <id>             # Show conversation details
-forge conversation stats <id>            # Show token usage statistics
-forge conversation show <id>             # Show last assistant message
+wissetty conversation list                  # List all saved conversations
+wissetty conversation resume <id>           # Resume a conversation in interactive mode
+wissetty conversation new                   # Create a new conversation ID (prints it)
+wissetty conversation dump <id>             # Export conversation as JSON
+wissetty conversation compact <id>          # Compact conversation context
+wissetty conversation retry <id>            # Retry last message
+wissetty conversation clone <id>            # Clone a conversation
+wissetty conversation rename <id> <name>    # Rename a conversation
+wissetty conversation delete <id>           # Delete a conversation permanently
+wissetty conversation info <id>             # Show conversation details
+wissetty conversation stats <id>            # Show token usage statistics
+wissetty conversation show <id>             # Show last assistant message
 
 # Commits
-forge commit                             # Generate AI commit message and commit
-forge commit --preview                   # Generate commit message only (prints it)
-forge commit fix the auth bug            # Pass extra context for the commit message
+wissetty commit                             # Generate AI commit message and commit
+wissetty commit --preview                   # Generate commit message only (prints it)
+wissetty commit fix the auth bug            # Pass extra context for the commit message
 
 # Shell command suggestion
-forge suggest "list files by size"       # Translate description to a shell command
+wissetty suggest "list files by size"       # Translate description to a shell command
 
 # Providers
-forge provider login                     # Add or update provider credentials (interactive)
-forge provider logout                    # Remove provider credentials
-forge list provider                      # List supported providers
+wissetty provider login                     # Add or update provider credentials (interactive)
+wissetty provider logout                    # Remove provider credentials
+wissetty list provider                      # List supported providers
 
 # Models & agents
-forge list model                         # List available models
-forge list agent                         # List available agents
+wissetty list model                         # List available models
+wissetty list agent                         # List available agents
 
 # MCP servers
-forge mcp list                           # List configured MCP servers
-forge mcp import                         # Add a server from JSON
-forge mcp show                           # Show server configuration
-forge mcp remove                         # Remove a server
-forge mcp reload                         # Reload all servers and rebuild caches
+wissetty mcp list                           # List configured MCP servers
+wissetty mcp import                         # Add a server from JSON
+wissetty mcp show                           # Show server configuration
+wissetty mcp remove                         # Remove a server
+wissetty mcp reload                         # Reload all servers and rebuild caches
 
 # Other
-forge info                               # Show config, active model, environment
-forge list tool --agent <id>             # List tools for a specific agent
-forge doctor                             # Run shell environment diagnostics
-forge update                             # Update forge to the latest version
-forge setup                              # Install ZSH plugin (updates .zshrc)
+wissetty info                               # Show config, active model, environment
+wissetty list tool --agent <id>             # List tools for a specific agent
+wissetty doctor                             # Run shell environment diagnostics
+wissetty update                             # Explain how to update (automatic updates are disabled)
+wissetty setup                              # Install ZSH plugin (updates .zshrc)
 ```
 
 ## Advanced Configuration
 
 ### Provider Configuration
 
-Forge supports multiple AI providers. The recommended way to configure providers is using the interactive login command:
+Wissetty supports multiple AI providers. The recommended way to configure providers is using the interactive login command:
 
 ```bash
-forge provider login
+wissetty provider login
 ```
 
 This will:
@@ -498,20 +498,20 @@ This will:
 
 ```bash
 # Login to a provider (add or update credentials)
-forge provider login
+wissetty provider login
 
 # Remove provider credentials
-forge provider logout
+wissetty provider logout
 
 # List supported providers
-forge provider list
+wissetty provider list
 ```
 
 #### Deprecated: Environment Variables
 
-> **⚠️ DEPRECATED**: Using `.env` files for provider configuration is deprecated and will be removed in a future version. Please use `forge provider login` instead.
+> **⚠️ DEPRECATED**: Using `.env` files for provider configuration is deprecated and will be removed in a future version. Please use `wissetty provider login` instead.
 
-For backward compatibility, Forge still supports environment variables. On first run, any credentials found in environment variables will be automatically migrated to file-based storage.
+For backward compatibility, Wissetty still supports environment variables. On first run, any credentials found in environment variables will be automatically migrated to file-based storage.
 
 <details>
 <summary><strong>Legacy Environment Variable Setup (Deprecated)</strong></summary>
@@ -667,10 +667,10 @@ model: claude-3.7-sonnet
    gcloud auth print-access-token
    ```
 
-3. **Use the token when logging in via Forge**:
+3. **Use the token when logging in via Wissetty**:
 
    ```bash
-   forge provider login
+   wissetty provider login
    # Select Google Vertex AI and enter your credentials
    ```
 
@@ -692,7 +692,7 @@ model: google/gemini-2.5-pro
 - Claude models: `claude-sonnet-4@20250514`
 - Gemini models: `gemini-2.5-pro`, `gemini-2.0-flash`
 
-Use the `/model` command in Forge CLI to see all available models.
+Use the `/model` command in Wissetty CLI to see all available models.
 
 </details>
 
@@ -731,7 +731,7 @@ model: deepseek-r1-distill-llama-70b
 <details>
 <summary><strong>Amazon Bedrock</strong></summary>
 
-To use Amazon Bedrock models with Forge, you'll need to first set up the [Bedrock Access Gateway](https://github.com/aws-samples/bedrock-access-gateway):
+To use Amazon Bedrock models with Wissetty, you'll need to first set up the [Bedrock Access Gateway](https://github.com/aws-samples/bedrock-access-gateway):
 
 1. **Set up Bedrock Access Gateway**:
 
@@ -740,10 +740,10 @@ To use Amazon Bedrock models with Forge, you'll need to first set up the [Bedroc
    - Deploy the CloudFormation stack
    - Note your API Base URL from the CloudFormation outputs
 
-2. **Configure in Forge**:
+2. **Configure in Wissetty**:
 
    ```bash
-   forge provider login
+   wissetty provider login
    # Select OpenAI-compatible provider and enter your Bedrock Gateway details
    ```
 
@@ -785,12 +785,12 @@ model: claude-3.7-sonnet
 
 ### Environment Variables
 
-Forge supports several environment variables for advanced configuration and fine-tuning. These can be set in your `.env` file or system environment.
+Wissetty supports several environment variables for advanced configuration and fine-tuning. These can be set in your `.env` file or system environment.
 
 <details>
 <summary><strong>Retry Configuration</strong></summary>
 
-Control how Forge handles retry logic for failed requests:
+Control how Wissetty handles retry logic for failed requests:
 
 ```bash
 # .env
@@ -853,17 +853,17 @@ Configure the ZSH plugin behavior:
 
 ```bash
 # .env
-FORGE_BIN=forge                    # Command to use for forge operations (default: "forge")
+FORGE_BIN=wissetty                    # Command to use for wissetty operations (default: "wissetty")
 ```
 
-The `FORGE_BIN` environment variable allows you to customize the command used by the ZSH plugin when transforming `:` prefixed commands. If not set, it defaults to `"forge"`.
+The `FORGE_BIN` environment variable allows you to customize the command used by the ZSH plugin when transforming `:` prefixed commands. If not set, it defaults to `"wissetty"`.
 
 </details>
 
 <details>
 <summary><strong>Display Configuration</strong></summary>
 
-Configure display options for the Forge UI and ZSH theme:
+Configure display options for the Wissetty UI and ZSH theme:
 
 ```bash
 # .env
@@ -884,10 +884,10 @@ System-level environment variables (usually set automatically):
 
 ```bash
 # .env
-FORGE_CONFIG=/custom/config/dir        # Base directory for all Forge config files (default: ~/.forge)
+FORGE_CONFIG=/custom/config/dir        # Base directory for all Wissetty config files (default: ~/.forge)
 FORGE_MAX_SEARCH_RESULT_BYTES=10240   # Maximum bytes for search results (default: 10240 - 10 KB)
-FORGE_HISTORY_FILE=/path/to/history    # Custom path for Forge history file (default: uses system default location)
-FORGE_BANNER="Your custom banner text" # Custom banner text to display on startup (default: Forge ASCII art)
+FORGE_HISTORY_FILE=/path/to/history    # Custom path for Wissetty history file (default: uses system default location)
+FORGE_BANNER="Your custom banner text" # Custom banner text to display on startup (default: Wissetty ASCII art)
 FORGE_MAX_CONVERSATIONS=100            # Maximum number of conversations to show in list (default: 100)
 FORGE_MAX_LINE_LENGTH=2000             # Maximum characters per line for file read operations (default: 2000)
 FORGE_STDOUT_MAX_LINE_LENGTH=2000      # Maximum characters per line for shell output (default: 2000)
@@ -907,7 +907,7 @@ Configure logging verbosity and output:
 FORGE_LOG=forge=info                  # Log filter level (default: forge=info)
 ```
 
-The `FORGE_LOG` variable controls the logging level for Forge's internal operations using the standard tracing filter syntax. Common values:
+The `FORGE_LOG` variable controls the logging level for Wissetty's internal operations using the standard tracing filter syntax. Common values:
 - `forge=error` - Only errors
 - `forge=warn` - Warnings and errors
 - `forge=info` - Informational messages (default)
@@ -918,7 +918,7 @@ Logs are written only to local daily files (the last 7 are kept). This build con
 
 </details>
 
-The `forge.yaml` file supports several advanced configuration options that let you customize Forge's behavior.
+The `forge.yaml` file supports several advanced configuration options that let you customize Wissetty's behavior.
 
 <details>
 <summary><strong>Custom Rules</strong></summary>
@@ -965,7 +965,7 @@ model: "claude-3.7-sonnet"
 <details>
 <summary><strong>Max Walker Depth</strong></summary>
 
-Control how deeply Forge traverses your project directory structure when gathering context.
+Control how deeply Wissetty traverses your project directory structure when gathering context.
 
 ```yaml
 # forge.yaml
@@ -988,7 +988,7 @@ temperature: 0.7 # Balanced creativity and focus
 <details>
 <summary><strong>Tool Max Failure Limit</strong></summary>
 
-Control how many times a tool can fail before Forge forces completion to prevent infinite retry loops. This helps avoid situations where an agent gets stuck repeatedly trying the same failing operation.
+Control how many times a tool can fail before Wissetty forces completion to prevent infinite retry loops. This helps avoid situations where an agent gets stuck repeatedly trying the same failing operation.
 
 ```yaml
 # forge.yaml
@@ -1009,7 +1009,7 @@ Limit the maximum number of requests an agent can make in a single conversation 
 max_requests_per_turn: 50 # Allow up to 50 requests per turn
 ```
 
-When this limit is reached, Forge will:
+When this limit is reached, Wissetty will:
 
 - Ask you if you wish to continue
 - If you respond with 'Yes', it will continue the conversation
@@ -1030,19 +1030,19 @@ Configure MCP servers using the CLI:
 
 ```bash
 # List all MCP servers
-forge mcp list
+wissetty mcp list
 
 # Import a server from JSON
-forge mcp import
+wissetty mcp import
 
 # Show server configuration details
-forge mcp show
+wissetty mcp show
 
 # Remove a server
-forge mcp remove
+wissetty mcp remove
 
 # Reload servers and rebuild caches
-forge mcp reload
+wissetty mcp reload
 ```
 
 Or manually create a `.mcp.json` file with the following structure:
