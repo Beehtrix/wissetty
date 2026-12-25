@@ -23,13 +23,13 @@ jobs:
       contents: read
     steps:
     - name: Checkout Code
-      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         persist-credentials: 'false'
     - name: Install SQLite
       run: sudo apt-get install -y libsqlite3-dev
     - name: Setup Rust Toolchain
-      uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+      uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410
       with:
         toolchain: nightly
         components: clippy, rustfmt
@@ -40,7 +40,7 @@ jobs:
     - name: Cargo Clippy String Safety
       run: cargo +nightly clippy --all-features --workspace -- -D clippy::string_slice -D clippy::indexing_slicing -D clippy::disallowed_methods
     - name: Autofix
-      uses: autofix-ci/action@7a166d7532b277f34e16238930461bf77f9d7ed8
+      uses: autofix-ci/action@c5b2d67aa2274e7b5a18224e8171550871fc7e4a
 concurrency:
   group: autofix-${{github.ref}}
   cancel-in-progress: false

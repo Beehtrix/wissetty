@@ -6,18 +6,18 @@
 
 use gh_workflow::{Step, Use};
 
-/// `actions/checkout` v6
-const CHECKOUT: &str = "d23441a48e516b6c34aea4fa41551a30e30af803";
-/// `actions-rust-lang/setup-rust-toolchain` v1
-const SETUP_RUST_TOOLCHAIN: &str = "166cdcfd11aee3cb47222f9ddb555ce30ddb9659";
-/// `actions/stale` v10
-const STALE: &str = "1e223db275d687790206a7acac4d1a11bd6fe629";
-/// `autofix-ci/action`
-const AUTOFIX: &str = "7a166d7532b277f34e16238930461bf77f9d7ed8";
+/// `actions/checkout` v7
+const CHECKOUT: &str = "3d3c42e5aac5ba805825da76410c181273ba90b1";
+/// `actions-rust-lang/setup-rust-toolchain` v2
+const SETUP_RUST_TOOLCHAIN: &str = "3f76200202540b8520e0c156f4476e06c333d410";
+/// `actions/stale` v11
+const STALE: &str = "4391f3da665fdf50b6810c1a66712fb9ba21aa93";
+/// `autofix-ci/action` v1.3.4
+const AUTOFIX: &str = "c5b2d67aa2274e7b5a18224e8171550871fc7e4a";
 /// `ClementTsang/cargo-action` v0.0.7
 const CARGO: &str = "2438cc5f3ba4e971289fffca2a00dedea6911f14";
-/// `release-drafter/release-drafter` v7
-const RELEASE_DRAFTER: &str = "d1a19e60e81a7e650d00a7de9277f87e439117ea";
+/// `release-drafter/release-drafter` v8
+const RELEASE_DRAFTER: &str = "219950ee989b0cc9e6515de35a006bb6686309b7";
 /// `taiki-e/setup-cross-toolchain-action` v1
 const SETUP_CROSS_TOOLCHAIN: &str = "be8cad6b026df20e8391bf21ae06f34a569cf34a";
 

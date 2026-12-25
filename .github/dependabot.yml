@@ -7,6 +7,12 @@ updates:
     schedule:
       interval: weekly
     labels: ["type: chore"]
+    ignore:
+      # Versions after 0.2.15 break the Android build.
+      - dependency-name: html2md
+      # Newer versions need a newer Rust than rust-toolchain.toml sets.
+      - dependency-name: nucleo-picker
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     # https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference#groups--
     groups:
       major:
@@ -15,12 +21,5 @@ updates:
         update-types: ["minor"]
       patch:
         update-types: ["patch"]
-  - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: weekly
-    labels: ["type: chore"]
-    groups:
-      actions:
-        # Combine all images of last week
-        patterns: ["*"]
+  # GitHub Actions are left out on purpose: the workflow files are generated,
+  # so the versions are updated in crates/forge_ci/src/actions.rs.
