@@ -958,7 +958,7 @@ async fn codex_poll_for_tokens(
             // endpoint. Use a clean HTTP client without custom headers since
             // the standard OAuth token endpoint rejects unknown
             // headers.
-            let clean_client = reqwest::Client::builder()
+            let clean_client = forge_app::http_client_builder()
                 .redirect(reqwest::redirect::Policy::none())
                 .build()
                 .map_err(|e| AuthError::PollFailed(format!("Failed to build HTTP client: {e}")))?;
