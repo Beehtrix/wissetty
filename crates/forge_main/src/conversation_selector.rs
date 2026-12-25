@@ -15,8 +15,8 @@ impl ConversationSelector {
     /// Select a conversation from the provided list using a custom TUI with
     /// a preview pane showing conversation details.
     ///
-    /// The preview command uses `forge conversation info` and
-    /// `forge conversation show` to display the selected conversation's
+    /// The preview command uses `wissetty conversation info` and
+    /// `wissetty conversation show` to display the selected conversation's
     /// metadata and last message side-by-side with the picker list.
     ///
     /// Returns the selected conversation, or None if the user cancelled.
@@ -111,7 +111,7 @@ impl ConversationSelector {
             .collect();
 
         let preview_command =
-            "CLICOLOR_FORCE=1 forge conversation info {1}; echo; CLICOLOR_FORCE=1 forge conversation show {1}"
+            "CLICOLOR_FORCE=1 wissetty conversation info {1}; echo; CLICOLOR_FORCE=1 wissetty conversation show {1}"
                 .to_string();
 
         let selected_uuid = tokio::task::spawn_blocking(move || -> Result<Option<String>> {

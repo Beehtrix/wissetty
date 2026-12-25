@@ -7,9 +7,9 @@ setopt PROMPT_SUBST
 # Fully formatted output directly from Rust
 # Returns ZSH-formatted string ready for use in RPROMPT
 function _forge_prompt_info() {
-    local forge_bin="${_FORGE_BIN:-${FORGE_BIN:-forge}}"
+    local forge_bin="${_FORGE_BIN:-${FORGE_BIN:-wissetty}}"
     
-    # Get fully formatted prompt from forge (single command).
+    # Get fully formatted prompt from wissetty (single command).
     # Pass session model/provider as CLI flags when set so the rprompt
     # reflects the active session override rather than global config.
     local -a forge_cmd
@@ -21,7 +21,7 @@ function _forge_prompt_info() {
     _FORGE_CONVERSATION_ID=$_FORGE_CONVERSATION_ID _FORGE_ACTIVE_AGENT=$_FORGE_ACTIVE_AGENT COLUMNS=$COLUMNS "${forge_cmd[@]}" 2>/dev/null
 }
 
-# Right prompt: agent and model with token count (uses single forge prompt command)
+# Right prompt: agent and model with token count (uses single wissetty prompt command)
 # Set RPROMPT if empty, otherwise append to existing value
 if [[ -z "$_FORGE_THEME_LOADED" ]]; then
     RPROMPT='$(_forge_prompt_info)'"${RPROMPT:+ ${RPROMPT}}"

@@ -95,9 +95,9 @@ fn map_reasoning_details_to_input_items(
 impl FromDomain<ToolChoice> for oai::ToolChoiceParam {
     fn from_domain(choice: ToolChoice) -> anyhow::Result<Self> {
         Ok(match choice {
-            ToolChoice::None => oai::ToolChoiceParam::Mode(oai::ToolChoiceOptions::None),
-            ToolChoice::Auto => oai::ToolChoiceParam::Mode(oai::ToolChoiceOptions::Auto),
-            ToolChoice::Required => oai::ToolChoiceParam::Mode(oai::ToolChoiceOptions::Required),
+            ToolChoice::None => oai::ToolChoiceParam::Option(oai::ToolChoiceOptions::None),
+            ToolChoice::Auto => oai::ToolChoiceParam::Option(oai::ToolChoiceOptions::Auto),
+            ToolChoice::Required => oai::ToolChoiceParam::Option(oai::ToolChoiceOptions::Required),
             ToolChoice::Call(name) => {
                 oai::ToolChoiceParam::Function(oai::ToolChoiceFunction { name: name.to_string() })
             }
@@ -264,6 +264,8 @@ impl FromDomain<ChatContext> for oai::CreateResponse {
                                         namespace: None,
                                         id: None,
                                         status: None,
+                                        caller: None,
+                                        r#async: None,
                                     },
                                 )));
                             }
@@ -286,10 +288,13 @@ impl FromDomain<ChatContext> for oai::CreateResponse {
 
                     items.push(oai::InputItem::Item(oai::Item::FunctionCallOutput(
                         oai::FunctionCallOutputItemParam {
-                            call_id,
+                            call_id: Some(call_id),
                             output: oai::FunctionCallOutput::Text(output_json),
                             id: None,
                             status: None,
+                            name: None,
+                            namespace: None,
+                            caller: None,
                         },
                     )));
                 }
@@ -305,6 +310,7 @@ impl FromDomain<ChatContext> for oai::CreateResponse {
                                 detail: oai::ImageDetail::Auto,
                                 file_id: None,
                                 image_url: Some(img.url().clone()),
+                                prompt_cache_breakpoint: None,
                             }),
                         ]),
                         phase: None,
@@ -332,6 +338,9 @@ impl FromDomain<ChatContext> for oai::CreateResponse {
                             strict: Some(is_strict),
                             description: Some(tool.description),
                             defer_loading: None,
+                            r#async: None,
+                            output_schema: None,
+                            allowed_callers: None,
                         }))
                     })
                     .collect::<anyhow::Result<Vec<oai::Tool>>>()
@@ -593,7 +602,7 @@ mod tests {
         let oai::InputItem::Item(oai::Item::FunctionCallOutput(out)) = &items[2] else {
             anyhow::bail!("Expected third item to be a function call output");
         };
-        assert_eq!(out.call_id, "call_1");
+        assert_eq!(out.call_id.as_deref(), Some("call_1"));
 
         Ok(())
     }
@@ -985,7 +994,7 @@ mod tests {
         let actual = oai::ToolChoiceParam::from_domain(ToolChoice::None)?;
         assert!(matches!(
             actual,
-            oai::ToolChoiceParam::Mode(oai::ToolChoiceOptions::None)
+            oai::ToolChoiceParam::Option(oai::ToolChoiceOptions::None)
         ));
         Ok(())
     }
@@ -995,7 +1004,7 @@ mod tests {
         let actual = oai::ToolChoiceParam::from_domain(ToolChoice::Auto)?;
         assert!(matches!(
             actual,
-            oai::ToolChoiceParam::Mode(oai::ToolChoiceOptions::Auto)
+            oai::ToolChoiceParam::Option(oai::ToolChoiceOptions::Auto)
         ));
         Ok(())
     }
@@ -1005,7 +1014,7 @@ mod tests {
         let actual = oai::ToolChoiceParam::from_domain(ToolChoice::Required)?;
         assert!(matches!(
             actual,
-            oai::ToolChoiceParam::Mode(oai::ToolChoiceOptions::Required)
+            oai::ToolChoiceParam::Option(oai::ToolChoiceOptions::Required)
         ));
         Ok(())
     }
@@ -1491,7 +1500,9 @@ mod tests {
 
         assert!(matches!(
             actual.tool_choice,
-            Some(oai::ToolChoiceParam::Mode(oai::ToolChoiceOptions::Required))
+            Some(oai::ToolChoiceParam::Option(
+                oai::ToolChoiceOptions::Required
+            ))
         ));
 
         Ok(())

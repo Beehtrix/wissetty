@@ -120,6 +120,8 @@ mod tests {
         let reasoning = oai::Reasoning {
             effort: Some(oai::ReasoningEffort::Low),
             summary: Some(oai::ReasoningSummary::Detailed),
+            mode: None,
+            context: None,
         };
 
         let mut fixture = fixture();

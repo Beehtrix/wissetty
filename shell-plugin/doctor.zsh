@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 
-# ZSH Doctor - Diagnostic tool for Forge shell environment
+# ZSH Doctor - Diagnostic tool for Wissetty shell environment
 # Checks for common configuration issues and environment setup
 
 # Source user's .zshrc to get their environment (suppress errors from non-interactive mode)
@@ -74,7 +74,7 @@ function print_result() {
     esac
 }
 
-echo "$(bold "FORGE ENVIRONMENT DIAGNOSTICS")"
+echo "$(bold "WISSETTY ENVIRONMENT DIAGNOSTICS")"
 
 # 1. Check ZSH version
 print_section "Shell Environment"
@@ -123,57 +123,64 @@ else
     print_result warn "Oh My Zsh not found" "Install: sh -c \"\$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)\""
 fi
 
-# 2. Check if forge is installed and in PATH
-print_section "Forge Installation"
+# 2. Check if wissetty is installed and in PATH
+print_section "Wissetty Installation"
 
-# Check if forge is in PATH
-if command -v forge &> /dev/null; then
-    local forge_path=$(command -v forge)
+# Check if wissetty is in PATH
+if command -v wissetty &> /dev/null; then
+    local forge_path=$(command -v wissetty)
     
-    # Get forge version and extract just the version number
-    local forge_version=$(forge --version 2>&1 | head -n1 | awk '{print $2}')
+    # Get wissetty version and extract just the version number
+    local forge_version=$(wissetty --version 2>&1 | head -n1 | awk '{print $2}')
     if [[ -n "$forge_version" ]]; then
-        print_result pass "forge: ${forge_version}"
+        print_result pass "wissetty: ${forge_version}"
         print_result info "${forge_path}"
     else
-        print_result pass "forge: installed"
+        print_result pass "wissetty: installed"
         print_result info "${forge_path}"
     fi
 else
-    print_result fail "Forge binary not found in PATH" "Install the forge binary and make sure it is in PATH"
+    print_result fail "Wissetty binary not found in PATH" "Install the wissetty binary and make sure it is in PATH"
 fi
 
 # 3. Check shell plugin
 print_section "Plugin"
 
-# Check if forge plugin is loaded by checking environment variable
+# Check if wissetty plugin is loaded by checking environment variable
 if [[ -n "$_FORGE_PLUGIN_LOADED" ]]; then
-    print_result pass "Forge plugin loaded"
+    print_result pass "Wissetty plugin loaded"
 else
-    print_result fail "Forge plugin not loaded"
+    print_result fail "Wissetty plugin not loaded"
     print_result instruction "Add to your ~/.zshrc:"
-    print_result code "eval \"\$(forge zsh plugin)\""
-    print_result instruction "Or run: forge zsh setup"
+    print_result code "eval \"\$(wissetty zsh plugin)\""
+    print_result instruction "Or run: wissetty zsh setup"
 fi
 
 
 # Check plugin loading order in .zshrc
 local zshrc_file="${ZDOTDIR:-$HOME}/.zshrc"
+
+# The original ForgeCode plugin uses the same commands and load guards, so it
+# keeps this plugin from loading
+if grep -Eq '^[^#]*eval.*[( /"]forge zsh (plugin|theme)' "$zshrc_file" 2>/dev/null; then
+    print_result warn "ForgeCode plugin is still loaded in ${zshrc_file}" "Run: wissetty zsh setup, or remove the 'forge zsh' lines you added yourself"
+fi
+
 if [[ -f "$zshrc_file" ]] && [[ -n "$_FORGE_PLUGIN_LOADED" ]]; then
-    # Extract line numbers for plugin declarations and forge plugin eval
+    # Extract line numbers for plugin declarations and wissetty plugin eval
     local plugins_line=$(grep -n "^[[:space:]]*plugins=(" "$zshrc_file" 2>/dev/null | head -n1 | cut -d: -f1)
-    local forge_plugin_line=$(grep -n "eval.*forge.*zsh plugin" "$zshrc_file" 2>/dev/null | head -n1 | cut -d: -f1)
+    local forge_plugin_line=$(grep -n "eval.*wissetty.*zsh plugin" "$zshrc_file" 2>/dev/null | head -n1 | cut -d: -f1)
 
     if [[ -n "$plugins_line" ]] && [[ -n "$forge_plugin_line" ]]; then
         if [[ $forge_plugin_line -lt $plugins_line ]]; then
             print_result fail "Plugin loading order incorrect"
-            print_result instruction "Forge plugin (line ${forge_plugin_line}) should be loaded AFTER plugins=() (line ${plugins_line})"
-            print_result instruction "Move the forge plugin eval statement after the plugins=() array in ~/.zshrc"
+            print_result instruction "Wissetty plugin (line ${forge_plugin_line}) should be loaded AFTER plugins=() (line ${plugins_line})"
+            print_result instruction "Move the wissetty plugin eval statement after the plugins=() array in ~/.zshrc"
         else
             print_result pass "Plugin loading order correct"
         fi
     elif [[ -n "$forge_plugin_line" ]] && [[ -z "$plugins_line" ]]; then
-        # Forge plugin found but no plugins=() array - check for individual plugin sources
+        # Wissetty plugin found but no plugins=() array - check for individual plugin sources
         local has_other_plugins=false
         if grep -q "source.*zsh-autosuggestions" "$zshrc_file" 2>/dev/null || \
            grep -q "source.*zsh-syntax-highlighting" "$zshrc_file" 2>/dev/null; then
@@ -182,27 +189,27 @@ if [[ -f "$zshrc_file" ]] && [[ -n "$_FORGE_PLUGIN_LOADED" ]]; then
         
         if [[ "$has_other_plugins" == "true" ]]; then
             print_result warn "Manual plugin loading detected"
-            print_result info "Ensure forge plugin is sourced AFTER zsh-autosuggestions and zsh-syntax-highlighting"
+            print_result info "Ensure wissetty plugin is sourced AFTER zsh-autosuggestions and zsh-syntax-highlighting"
         fi
     fi
 fi
 
 # 4. Check ZSH theme RPROMPT
-print_section "FORGE RIGHT PROMPT"
+print_section "WISSETTY RIGHT PROMPT"
 
-# Check if forge theme is loaded by checking environment variable
+# Check if wissetty theme is loaded by checking environment variable
 if [[ -n "$_FORGE_THEME_LOADED" ]]; then
-    print_result pass "Forge theme loaded"
+    print_result pass "Wissetty theme loaded"
 elif (( $+functions[p10k] )); then
-    print_result info "Powerlevel10k detected (not using Forge theme)"
+    print_result info "Powerlevel10k detected (not using Wissetty theme)"
 elif [[ -n "$ZSH_THEME" ]]; then
     print_result warn "Using theme: ${ZSH_THEME}"
-    print_result instruction "To use Forge theme, add to ~/.zshrc:"
-    print_result code "eval \"\$(forge zsh theme)\""
+    print_result instruction "To use Wissetty theme, add to ~/.zshrc:"
+    print_result code "eval \"\$(wissetty zsh theme)\""
 else
     print_result warn "No theme loaded"
-    print_result instruction "To use Forge theme, add to ~/.zshrc:"
-    print_result code "eval \"\$(forge zsh theme)\""
+    print_result instruction "To use Wissetty theme, add to ~/.zshrc:"
+    print_result code "eval \"\$(wissetty zsh theme)\""
 fi
 
 # Helper function to compare versions
@@ -241,7 +248,7 @@ function version_gte() {
 # 5. Check dependencies
 print_section "Dependencies"
 
-# Forge uses its built-in nucleo-picker for interactive selection
+# Wissetty uses its built-in nucleo-picker for interactive selection
 # No external fuzzy finder (like fzf) is required
 print_result pass "Interactive picker: built-in (nucleo-picker)"
 
@@ -324,7 +331,7 @@ if [[ -n "$FORGE_EDITOR" ]]; then
     fi
 elif [[ -n "$EDITOR" ]]; then
     print_result pass "EDITOR: ${EDITOR}"
-    print_result info "TIP: Set FORGE_EDITOR for forge-specific editor"
+    print_result info "TIP: Set FORGE_EDITOR for wissetty-specific editor"
 else
     print_result warn "No editor configured" "export EDITOR=vim or export FORGE_EDITOR=vim"
 fi
@@ -412,7 +419,7 @@ if [[ "$platform" == "Darwin" ]]; then
         print_result info "• VS Code: Settings → terminal.integrated.macOptionIsMeta → true"
         print_result info "• iTerm2: Preferences → Profiles → Keys → Option Key → Esc+"
         print_result info "• Terminal.app: Preferences → Profiles → Keyboard → Use Option as Meta"
-        print_result info "Run 'forge zsh keyboard' for detailed keyboard shortcuts"
+        print_result info "Run 'wissetty zsh keyboard' for detailed keyboard shortcuts"
     fi
     
 elif [[ "$platform" == "Linux" ]]; then
@@ -502,7 +509,7 @@ elif [[ "$platform" == "Linux" ]]; then
         print_result info "• GNOME Terminal: Usually works by default"
         print_result info "• Konsole: Usually works by default"
         print_result info "• xterm: Add 'XTerm*metaSendsEscape: true' to ~/.Xresources"
-        print_result info "Run 'forge zsh keyboard' for detailed keyboard shortcuts"
+        print_result info "Run 'wissetty zsh keyboard' for detailed keyboard shortcuts"
     fi
 else
     # Other platforms (BSD, etc.)
@@ -532,10 +539,10 @@ elif [[ -n "$USE_NERD_FONT" ]]; then
     fi
 else
     print_result pass "Nerd Font: enabled (default)"
-    print_result info "Forge will auto-detect based on terminal capabilities"
+    print_result info "Wissetty will auto-detect based on terminal capabilities"
 fi
 
-# Show actual icons used in Forge theme for manual verification (skip if explicitly disabled)
+# Show actual icons used in Wissetty theme for manual verification (skip if explicitly disabled)
 local nerd_font_disabled=false
 if [[ -n "$NERD_FONT" && "$NERD_FONT" != "1" && "$NERD_FONT" != "true" ]]; then
     nerd_font_disabled=true
@@ -548,7 +555,7 @@ if [[ "$nerd_font_disabled" == "false" ]]; then
     echo "$(yellow "Visual Check [Manual Verification Required]")"
 echo "   $(bold "󱙺 FORGE 33.0k") $(cyan " tonic-1.0")"
     echo ""
-    echo "   Forge uses Nerd Fonts to enrich cli experience, can you see all the icons clearly without any overlap?"
+    echo "   Wissetty uses Nerd Fonts to enrich cli experience, can you see all the icons clearly without any overlap?"
     echo "   If you see boxes (□) or question marks (?), install a Nerd Font from:"
     echo "   $(dim "https://www.nerdfonts.com/")"
     echo ""
