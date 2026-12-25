@@ -1,11 +1,12 @@
 use gh_workflow::*;
 
+use crate::actions;
+
 /// Create a job to update the release draft
 pub fn draft_release_update_job() -> Job {
     Job::new("update_release_draft")
         .add_step(
-            Step::new("Auto Labeler")
-                .uses("release-drafter", "release-drafter/autolabeler", "v7")
+            actions::autolabeler()
                 .if_condition(Expression::new(
                     "github.event_name == 'pull_request_target'",
                 ))
@@ -13,8 +14,7 @@ pub fn draft_release_update_job() -> Job {
                 .add_with(("config-name", "release-drafter.yml")),
         )
         .add_step(
-            Step::new("Release Drafter")
-                .uses("release-drafter", "release-drafter", "v7")
+            actions::release_drafter()
                 .env(("GITHUB_TOKEN", "${{ secrets.GITHUB_TOKEN }}"))
                 .add_with(("config-name", "release-drafter.yml")),
         )

@@ -2199,6 +2199,7 @@ dependencies = [
  "derive_setters",
  "gh-workflow",
  "indexmap 2.14.2",
+ "pretty_assertions",
  "serde",
  "serde_json",
 ]

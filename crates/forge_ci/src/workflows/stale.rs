@@ -3,11 +3,13 @@ use gh_workflow::*;
 use indexmap::indexmap;
 use serde_json::json;
 
+use crate::actions;
+
 /// Generate the stale issues and PRs workflow
 pub fn generate_stale_workflow() {
     let workflow = Workflow::default()
         .name("Close Stale Issues and PR")
-        .on(Event::default().add_schedule(Schedule::new("0 * * * *")))
+        .on(Event::default().add_schedule(Schedule::new("0 3 * * *")))
         .permissions(
             Permissions::default()
                 .issues(Level::Write)
@@ -15,15 +17,15 @@ pub fn generate_stale_workflow() {
         )
         .env(Env::from(indexmap! {
             "DAYS_BEFORE_ISSUE_STALE".to_string() => json!("30"),
-            "DAYS_BEFORE_ISSUE_CLOSE".to_string() => json!("7"),
-            "DAYS_BEFORE_PR_STALE".to_string() => json!("5"),
-            "DAYS_BEFORE_PR_CLOSE".to_string() => json!("10"),
+            "DAYS_BEFORE_ISSUE_CLOSE".to_string() => json!("14"),
+            "DAYS_BEFORE_PR_STALE".to_string() => json!("30"),
+            "DAYS_BEFORE_PR_CLOSE".to_string() => json!("14"),
         }))
         .add_job(
             "stale",
             Job::new("Stale Issues")
                 .add_step(
-                    Step::new("Mark Stale Issues").uses("actions", "stale", "v10")
+                    actions::stale()
                         .with(Input::from(indexmap! {
                             "stale-issue-label".to_string() => json!("state: inactive"),
                             "stale-pr-label".to_string() => json!("state: inactive"),

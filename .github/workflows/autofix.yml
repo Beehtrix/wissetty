@@ -29,6 +29,8 @@ env:
   push:
     branches:
     - main
+permissions:
+  contents: read
 jobs:
   lint:
     name: Lint Fix
@@ -37,11 +39,13 @@ jobs:
       contents: read
     steps:
     - name: Checkout Code
-      uses: actions/checkout@v6
+      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      with:
+        persist-credentials: 'false'
     - name: Install SQLite
       run: sudo apt-get install -y libsqlite3-dev
     - name: Setup Rust Toolchain
-      uses: actions-rust-lang/setup-rust-toolchain@v1
+      uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
       with:
         toolchain: nightly
         components: clippy, rustfmt
