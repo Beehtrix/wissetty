@@ -226,7 +226,7 @@ impl McpOAuthSetting {
 
 /// MCP OAuth 2.0 configuration.
 /// Supports automatic OAuth configuration discovery from server metadata.
-/// When auth_url/token_url are not provided, Forge will automatically
+/// When auth_url/token_url are not provided, Wissetty will automatically
 /// discover them using RFC 8414 OAuth 2.0 Authorization Server Metadata.
 #[derive(Default, Debug, Clone, Serialize, Deserialize, Setters, PartialEq, Hash)]
 #[setters(strip_option, into)]
@@ -234,10 +234,12 @@ impl McpOAuthSetting {
 pub struct McpOAuthConfig {
     /// Pre-registered OAuth client ID (optional for dynamic registration).
     /// If not provided, dynamic client registration will be attempted.
+    /// May refer to an environment variable, like the server headers.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub client_id: Option<String>,
 
-    /// Client secret for confidential clients.
+    /// Client secret for confidential clients. Requires a client ID.
+    /// May refer to an environment variable, like the server headers.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub client_secret: Option<String>,
 
@@ -255,7 +257,7 @@ pub struct McpOAuthConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub token_url: Option<String>,
 
-    /// Redirect URI for OAuth callback.
+    /// Redirect URI for OAuth callback. Must be an http address on localhost.
     /// Defaults to http://127.0.0.1:8765/callback.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub redirect_uri: Option<String>,
