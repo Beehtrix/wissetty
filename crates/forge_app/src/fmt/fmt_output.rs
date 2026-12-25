@@ -61,7 +61,6 @@ mod tests {
     use std::path::PathBuf;
 
     use console::strip_ansi_codes;
-    use forge_display::DiffFormat;
     use forge_domain::{ChatResponseContent, Environment, FileInfo};
     use insta::assert_snapshot;
     use pretty_assertions::assert_eq;
@@ -167,12 +166,12 @@ mod tests {
         };
         let env = fixture_environment();
 
-        let actual = fixture.to_content(&env);
-        let expected = Some(ChatResponseContent::ToolOutput(
-            DiffFormat::format("old content", "new content")
-                .diff()
-                .to_string(),
-        ));
+        let Some(ChatResponseContent::ToolOutput(actual)) = fixture.to_content(&env) else {
+            panic!("Expected ToolOutput content")
+        };
+        // Other tests switch colors on for the whole process
+        let actual = strip_ansi_codes(actual.as_str());
+        let expected = "1   |-old content\n  1 |+new content\n";
 
         assert_eq!(actual, expected);
     }
