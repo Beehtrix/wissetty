@@ -46,3 +46,6 @@ jobs/**
 node_modules/
 bench/__pycache__
 .ai/
+
+# Syntax fixtures must be tracked
+!crates/forge_repo/src/fixtures/syntax/javascript/*.js
