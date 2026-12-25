@@ -72,7 +72,7 @@ pub enum ModelListConfig {
     Hardcoded(Vec<forge_domain::Model>),
 }
 
-/// A single provider entry defined inline in `forge.toml`.
+/// A single provider entry defined inline in `.wissetty.toml`.
 ///
 /// Inline providers are merged with the built-in provider list; entries with
 /// the same `id` override the corresponding built-in entry field-by-field,
@@ -198,7 +198,7 @@ pub struct ForgeConfig {
     pub commit: Option<ModelConfig>,
     /// Whether `wissetty commit` should override `GIT_COMMITTER_NAME` and
     /// `GIT_COMMITTER_EMAIL` with the Wissetty identity. Defaults to `true` via
-    /// the embedded `.forge.toml` defaults.
+    /// the embedded `.wissetty.toml` defaults.
     #[serde(default)]
     pub use_forge_committer: bool,
     /// Maximum number of recent commits included as context for commit message

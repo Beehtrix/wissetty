@@ -1,8 +1,8 @@
 #![allow(dead_code)]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use backon::{BlockingRetryable, ExponentialBuilder};
 use diesel::prelude::*;
 use diesel::r2d2::{ConnectionManager, CustomizeConnection, Pool, PooledConnection};
@@ -105,6 +105,32 @@ impl DatabasePool {
             .call()
     }
 }
+
+/// Copies the database at `from` to the new file `to`, including changes that
+/// are still in the write-ahead log. Other processes may keep using `from`.
+///
+/// # Arguments
+/// * `from` - Existing database file
+/// * `to` - File to create
+///
+/// # Errors
+/// Returns an error if `from` cannot be read or `to` cannot be written.
+pub fn copy_database(from: &Path, to: &Path) -> Result<()> {
+    let context = || format!("Failed to copy the database {}", from.display());
+
+    let mut connection =
+        SqliteConnection::establish(&from.to_string_lossy()).with_context(context)?;
+    diesel::sql_query("PRAGMA busy_timeout = 30000;")
+        .execute(&mut connection)
+        .with_context(context)?;
+    diesel::sql_query("VACUUM INTO ?")
+        .bind::<diesel::sql_types::Text, _>(to.to_string_lossy())
+        .execute(&mut connection)
+        .with_context(context)?;
+
+    Ok(())
+}
+
 // Configure SQLite for better concurrency ref: https://docs.diesel.rs/master/diesel/sqlite/struct.SqliteConnection.html#concurrency
 #[derive(Debug)]
 struct SqliteCustomizer;

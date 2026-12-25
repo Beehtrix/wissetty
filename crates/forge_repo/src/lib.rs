@@ -1,5 +1,6 @@
 mod agent;
 mod agent_definition;
+mod base_dir;
 mod conversation;
 mod database;
 mod forge_repo;
@@ -8,5 +9,6 @@ mod provider;
 mod skill;
 mod validation;
 
-// Only expose forge_repo container
+// Only expose forge_repo container and the base directory migration
+pub use base_dir::copy_base_dir;
 pub use forge_repo::*;

@@ -110,7 +110,7 @@ body:
     id: config
     attributes:
       label: Configuration
-      description: Share relevant parts of your `forge.yaml` (remove sensitive data)
+      description: Share relevant parts of your `wissetty.yaml` (remove sensitive data)
       render: yaml
 
   - type: textarea

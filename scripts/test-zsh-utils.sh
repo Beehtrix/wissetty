@@ -22,17 +22,17 @@ FAIL=0
 
 # Resolve the wissetty binary (prefer local debug build)
 SCRIPT_DIR="${0:A:h}"
-FORGE_BIN="${FORGE_BIN:-${SCRIPT_DIR}/../target/debug/wissetty}"
+WISSETTY_BIN="${WISSETTY_BIN:-${SCRIPT_DIR}/../target/debug/wissetty}"
 
-if [[ ! -x "$FORGE_BIN" ]]; then
-    echo "${RED}wissetty binary not found at ${FORGE_BIN}${RESET}"
+if [[ ! -x "$WISSETTY_BIN" ]]; then
+    echo "${RED}wissetty binary not found at ${WISSETTY_BIN}${RESET}"
     echo "Run: cargo build -p forge_main"
     exit 1
 fi
 
 # Wrapper that calls the Rust formatter
 function format() {
-    "$FORGE_BIN" zsh format --buffer "$1"
+    "$WISSETTY_BIN" zsh format --buffer "$1"
 }
 
 # Create temporary files for testing paths with spaces

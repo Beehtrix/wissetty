@@ -21,15 +21,15 @@ function _forge_action_login() {
 # overrides would otherwise keep masking. When the login was cancelled the
 # global provider differs and the overrides are kept.
 function _forge_clear_session_model_for_provider() {
-    [[ -z "$_FORGE_SESSION_MODEL" && -z "$_FORGE_SESSION_PROVIDER" ]] && return 0
+    [[ -z "$_WISSETTY_SESSION_MODEL" && -z "$_WISSETTY_SESSION_PROVIDER" ]] && return 0
 
     # `config get provider` prints the display name (ZaiCoding) while the
     # selector returns the id (zai_coding), so compare letters and digits only.
     local active
-    active=$($_FORGE_BIN config get provider 2>/dev/null)
+    active=$($_WISSETTY_BIN config get provider 2>/dev/null)
     if [[ "${(L)active//[^[:alnum:]]/}" == "${(L)1//[^[:alnum:]]/}" ]]; then
-        _FORGE_SESSION_MODEL=""
-        _FORGE_SESSION_PROVIDER=""
+        _WISSETTY_SESSION_MODEL=""
+        _WISSETTY_SESSION_PROVIDER=""
     fi
 }
 

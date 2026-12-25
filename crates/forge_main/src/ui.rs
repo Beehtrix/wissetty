@@ -11,14 +11,15 @@ use forge_api::{
     API, AgentId, AnyProvider, ApiKeyRequest, AuthContextRequest, AuthContextResponse, ChatRequest,
     ChatResponse, CodeRequest, ConfigOperation, Conversation, ConversationId, DeviceCodeRequest,
     Event, InterruptionReason, ModelId, Provider, ProviderId, TextMessage, UserPrompt,
+    copy_base_dir,
 };
 use forge_app::utils::{format_display_path, truncate_key};
 use forge_app::{AllProviderModels, CommitResult, ToolResolver, summarize_provider_failure};
-use forge_config::ForgeConfig;
+use forge_config::{ConfigReader, ForgeConfig};
 use forge_display::MarkdownFormat;
 use forge_domain::{
     AuthMethod, ChatResponseContent, ConsoleWriter, ContextMessage, ProviderModels, Role,
-    TitleFormat, UserCommand,
+    TitleFormat, UserCommand, env_var,
 };
 use forge_fs::ForgeFS;
 use forge_select::{ForgeWidget, SelectRow};
@@ -2465,7 +2466,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
 
     /// Opens the global config file in the system editor.
     async fn on_config_edit(&mut self) -> anyhow::Result<()> {
-        let config_path = forge_config::ConfigReader::config_path();
+        let config_path = ConfigReader::config_path();
 
         // Ensure parent directory exists
         if let Some(parent) = config_path.parent() {
@@ -2477,9 +2478,9 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
             std::fs::File::create(&config_path)?;
         }
 
-        let editor = std::env::var("FORGE_EDITOR")
-            .or_else(|_| std::env::var("EDITOR"))
-            .unwrap_or_else(|_| "nano".to_string());
+        let editor = env_var("WISSETTY_EDITOR")
+            .or_else(|| std::env::var("EDITOR").ok())
+            .unwrap_or_else(|| "nano".to_string());
         let editor_binary = editor
             .split_whitespace()
             .next()
@@ -2491,7 +2492,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
             .status()
             .map_err(|e| {
                 anyhow::anyhow!(
-                    "Failed to open editor '{}': {}. Set FORGE_EDITOR or EDITOR.",
+                    "Failed to open editor '{}': {}. Set WISSETTY_EDITOR or EDITOR.",
                     editor_binary,
                     e
                 )
@@ -2517,9 +2518,9 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
     async fn on_edit_buffer(&mut self, initial: Option<String>) -> anyhow::Result<()> {
         use std::io::Write as _;
 
-        let editor = std::env::var("FORGE_EDITOR")
-            .or_else(|_| std::env::var("EDITOR"))
-            .unwrap_or_else(|_| "nano".to_string());
+        let editor = env_var("WISSETTY_EDITOR")
+            .or_else(|| std::env::var("EDITOR").ok())
+            .unwrap_or_else(|| "nano".to_string());
 
         // Split the editor string into binary + pre-configured flags
         // (e.g. "code --wait" → binary="code", extra_args=["--wait"])
@@ -2527,10 +2528,10 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         let editor_binary = editor_parts.next().unwrap_or("nano").to_string();
         let editor_flags: Vec<&str> = editor_parts.collect();
 
-        // Create .forge directory for the temp file
-        let forge_dir = self.state.cwd.join(".forge");
-        std::fs::create_dir_all(&forge_dir)?;
-        let temp_file = forge_dir.join("FORGE_EDITMSG.md");
+        // Create .wissetty directory for the temp file
+        let project_dir = self.state.cwd.join(".wissetty");
+        std::fs::create_dir_all(&project_dir)?;
+        let temp_file = project_dir.join("WISSETTY_EDITMSG.md");
 
         // Write initial content
         let mut file = std::fs::File::create(&temp_file)?;
@@ -2545,7 +2546,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
             .status()
             .map_err(|e| {
                 anyhow::anyhow!(
-                    "Failed to open editor '{}': {}. Set FORGE_EDITOR or EDITOR.",
+                    "Failed to open editor '{}': {}. Set WISSETTY_EDITOR or EDITOR.",
                     editor_binary,
                     e
                 )
@@ -4336,7 +4337,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                 self.on_show_config(porcelain).await?;
             }
             crate::cli::ConfigCommand::Path => {
-                let path = forge_config::ConfigReader::config_path();
+                let path = ConfigReader::config_path();
                 self.writeln(path.display().to_string())?;
             }
             crate::cli::ConfigCommand::Migrate => {
@@ -4346,22 +4347,21 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         Ok(())
     }
 
-    /// Rename `~/forge` to `~/.forge`.
+    /// Copies the base directory from before the rename to `~/.wissetty`. The
+    /// old directory is left untouched.
     ///
-    /// Errors if the legacy directory does not exist, if the new directory
-    /// already exists, or if the rename fails.
+    /// Errors if there is no old directory, if the new one already exists, or
+    /// if the copy fails.
     fn handle_config_migrate(&mut self) -> Result<()> {
         let home = dirs::home_dir()
             .ok_or_else(|| anyhow::anyhow!("Could not determine home directory"))?;
-        let legacy = home.join("forge");
-        let new = home.join(".forge");
-
-        if !legacy.exists() {
+        let new = ConfigReader::default_base_path(&home);
+        let Some(legacy) = ConfigReader::legacy_base_path(&home) else {
             anyhow::bail!(
-                "Legacy directory {} does not exist — nothing to migrate",
-                legacy.display()
+                "No ForgeCode directory found in {} — nothing to migrate",
+                home.display()
             );
-        }
+        };
 
         if new.exists() {
             anyhow::bail!(
@@ -4370,20 +4370,24 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
             );
         }
 
-        std::fs::rename(&legacy, &new).map_err(|e| {
-            anyhow::anyhow!(
-                "Failed to rename {} to {}: {}",
-                legacy.display(),
-                new.display(),
-                e
-            )
-        })?;
+        self.writeln_title(TitleFormat::info(format!("Copying {}", legacy.display())))?;
+        copy_base_dir(&legacy, &new)?;
 
         self.writeln_title(TitleFormat::info("Migration Completed").sub_title(format!(
             "{} → {}",
             legacy.display(),
             new.display()
         )))?;
+        self.writeln_title(TitleFormat::info(format!(
+            "{} was not changed. Logs and caches were not copied",
+            legacy.display()
+        )))?;
+        if env_var("WISSETTY_CONFIG").is_some() {
+            self.writeln_title(TitleFormat::warning(format!(
+                "{} is not used while WISSETTY_CONFIG or FORGE_CONFIG is set",
+                new.display()
+            )))?;
+        }
 
         Ok(())
     }
@@ -4501,13 +4505,11 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
     /// Handle prompt command - returns model and conversation stats for shell
     /// integration
     async fn handle_zsh_rprompt_command(&mut self) -> Option<String> {
-        let cid = std::env::var("_FORGE_CONVERSATION_ID")
-            .ok()
+        let cid = env_var("_WISSETTY_CONVERSATION_ID")
             .filter(|text| !text.trim().is_empty())
             .and_then(|str| ConversationId::from_str(str.as_str()).ok());
 
-        let agent_id = std::env::var("_FORGE_ACTIVE_AGENT")
-            .ok()
+        let agent_id = env_var("_WISSETTY_ACTIVE_AGENT")
             .filter(|text| !text.trim().is_empty())
             .map(AgentId::new);
 

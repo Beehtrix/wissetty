@@ -12,9 +12,9 @@ use crate::agent_definition::AgentDefinition;
 /// Infrastructure implementation for loading agent definitions from multiple
 /// sources:
 /// 1. Built-in agents (embedded in the application)
-/// 2. Global custom agents (from ~/.forge/agents/ directory)
-/// 3. Project-local agents (from .forge/agents/ directory in current working
-///    directory)
+/// 2. Global custom agents (from the agents/ directory in the base path)
+/// 3. Project-local agents (from .wissetty/agents/ and, with lower precedence,
+///    .forge/agents/ in current working directory)
 ///
 /// ## Agent Precedence
 /// When agents have duplicate IDs across different sources, the precedence
@@ -25,9 +25,9 @@ use crate::agent_definition::AgentDefinition;
 ///
 /// ## Directory Resolution
 /// - **Built-in agents**: Embedded in application binary
-/// - **Global agents**: `~/forge/agents/*.md`
-/// - **CWD agents**: `./.forge/agents/*.md` (relative to current working
-///   directory)
+/// - **Global agents**: `~/.wissetty/agents/*.md`
+/// - **CWD agents**: `./.wissetty/agents/*.md` and `./.forge/agents/*.md`
+///   (relative to current working directory)
 ///
 /// Missing directories are handled gracefully and don't prevent loading from
 /// other sources.
@@ -60,10 +60,12 @@ impl<I: FileInfoInfra + EnvironmentInfra<Config = ForgeConfig> + DirectoryReader
         let custom_agents = self.init_agent_dir(&dir).await?;
         agents.extend(custom_agents);
 
-        // Load custom agents from CWD
-        let dir = self.infra.get_environment().agent_cwd_path();
-        let cwd_agents = self.init_agent_dir(&dir).await?;
-        agents.extend(cwd_agents);
+        // Load custom agents from CWD, the directory from before the rename
+        // first so that the current one takes precedence
+        let env = self.infra.get_environment();
+        for dir in [env.legacy_agent_cwd_path(), env.agent_cwd_path()] {
+            agents.extend(self.init_agent_dir(&dir).await?);
+        }
 
         // Handle agent ID conflicts by keeping the last occurrence
         // This gives precedence order: CWD > Global Custom > Built-in
@@ -348,5 +350,40 @@ Body keeps {{tool_names.read}} untouched.
             .unwrap()
             .tools
         );
+    }
+
+    #[tokio::test]
+    async fn test_load_agents_reads_both_project_directories() {
+        let cwd = tempfile::tempdir().unwrap();
+        for (dir, id) in [
+            (".forge/agents", "b4-old"),
+            (".forge/agents", "b4-both"),
+            (".wissetty/agents", "b4-both"),
+        ] {
+            let path = cwd.path().join(dir);
+            std::fs::create_dir_all(&path).unwrap();
+            let content = format!("---\nid: {id}\ntitle: {dir}\n---\nPrompt");
+            std::fs::write(path.join(format!("{id}.md")), content).unwrap();
+        }
+        let infra = Arc::new(forge_infra::ForgeInfra::new(
+            cwd.path().to_path_buf(),
+            ForgeConfig::read().unwrap_or_default(),
+        ));
+
+        let mut actual: Vec<(String, Option<String>)> = ForgeAgentRepository::new(infra)
+            .load_agents()
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|agent| (agent.id.to_string(), agent.title))
+            .filter(|(id, _)| id.starts_with("b4-"))
+            .collect();
+        actual.sort();
+
+        let expected = vec![
+            ("b4-both".to_string(), Some(".wissetty/agents".to_string())),
+            ("b4-old".to_string(), Some(".forge/agents".to_string())),
+        ];
+        assert_eq!(actual, expected);
     }
 }

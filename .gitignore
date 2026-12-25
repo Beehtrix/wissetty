@@ -43,6 +43,8 @@ jobs/**
 *.js
 *.map
 **/.forge/request.body.json
+**/.wissetty/request.body.json
+**/.wissetty/WISSETTY_*.md
 node_modules/
 bench/__pycache__
 .ai/

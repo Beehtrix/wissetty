@@ -1,11 +1,31 @@
-use std::path::PathBuf;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use config::ConfigBuilder;
 use config::builder::DefaultState;
+use forge_domain::{env_var, prefer_existing};
 
 use crate::ForgeConfig;
 use crate::legacy::LegacyConfig;
+
+/// Name of the TOML config file inside the base directory.
+const CONFIG_FILE: &str = ".wissetty.toml";
+
+/// Name of the TOML config file from before the rename.
+const LEGACY_CONFIG_FILE: &str = ".forge.toml";
+
+/// Files that identify `~/forge` as a base directory rather than a directory
+/// that happens to have the same name.
+const LEGACY_DATA_FILES: [&str; 4] = [
+    LEGACY_CONFIG_FILE,
+    ".forge.db",
+    ".config.json",
+    ".credentials.json",
+];
+
+/// Settings read directly from the environment, without a config field.
+const ENV_ONLY_SETTINGS: [&str; 4] = ["CONFIG", "EDITOR", "BANNER", "LOG"];
 
 /// Loads all `.env` files found while walking up from the current working
 /// directory to the root, with priority given to closer (lower) directories.
@@ -31,7 +51,10 @@ static LOAD_DOT_ENV: LazyLock<()> = LazyLock::new(|| {
 });
 
 /// Caches base-path resolution for the process lifetime.
-static BASE_PATH: LazyLock<PathBuf> = LazyLock::new(ConfigReader::resolve_base_path);
+static BASE_PATH: LazyLock<PathBuf> = LazyLock::new(|| {
+    let home = dirs::home_dir().unwrap_or(PathBuf::from("."));
+    ConfigReader::resolve_base_path(&home)
+});
 
 /// Merges [`ForgeConfig`] from layered sources using a builder pattern.
 #[derive(Default)]
@@ -40,47 +63,102 @@ pub struct ConfigReader {
 }
 
 impl ConfigReader {
-    /// Returns the path to the legacy JSON config file
-    /// (`~/.forge/.config.json`).
+    /// Returns the path to the legacy JSON config file (`.config.json` in the
+    /// base directory).
     pub fn config_legacy_path() -> PathBuf {
         Self::base_path().join(".config.json")
     }
 
-    /// Returns the path to the primary TOML config file
-    /// (`~/.forge/.forge.toml`).
+    /// Returns the path to the primary TOML config file (`.wissetty.toml` in
+    /// the base directory, or `.forge.toml` when only that file exists).
     pub fn config_path() -> PathBuf {
-        Self::base_path().join(".forge.toml")
+        prefer_existing(&Self::base_path(), CONFIG_FILE, LEGACY_CONFIG_FILE)
     }
 
-    /// Returns the base directory for all Forge config files.
+    /// Returns the base directory for all Wissetty config files.
     ///
     /// Resolution order:
-    /// 1. `FORGE_CONFIG` environment variable, if set.
-    /// 2. `~/forge` (legacy path), if that directory exists, so users who have
-    ///    not yet run `wissetty config migrate` continue to read from their
-    ///    existing directory without disruption.
-    /// 3. `~/.forge` as the default path.
+    /// 1. `WISSETTY_CONFIG` environment variable, then `FORGE_CONFIG`.
+    /// 2. `~/.wissetty`, if that directory exists.
+    /// 3. A directory from before the rename (see
+    ///    [`ConfigReader::legacy_base_path`]), used in place until the user
+    ///    runs `wissetty config migrate`.
+    /// 4. `~/.wissetty` as the default path.
     pub fn base_path() -> PathBuf {
         BASE_PATH.clone()
     }
 
-    fn resolve_base_path() -> PathBuf {
-        if let Ok(path) = std::env::var("FORGE_CONFIG") {
+    /// Returns the default base directory inside `home` (`~/.wissetty`).
+    ///
+    /// # Arguments
+    /// * `home` - The user's home directory
+    pub fn default_base_path(home: &Path) -> PathBuf {
+        home.join(".wissetty")
+    }
+
+    /// Returns the base directory left in `home` by a version from before the
+    /// rename: `~/forge` or `~/.forge`, in the order those versions used.
+    ///
+    /// `~/forge` only counts when it holds application data, because it can
+    /// just as well be a source checkout.
+    ///
+    /// # Arguments
+    /// * `home` - The user's home directory
+    pub fn legacy_base_path(home: &Path) -> Option<PathBuf> {
+        let visible = home.join("forge");
+        if LEGACY_DATA_FILES
+            .iter()
+            .any(|name| visible.join(name).is_file())
+        {
+            return Some(visible);
+        }
+
+        Some(home.join(".forge")).filter(|path| path.is_dir())
+    }
+
+    fn resolve_base_path(home: &Path) -> PathBuf {
+        if let Some(path) = env_var("WISSETTY_CONFIG") {
             return PathBuf::from(path);
         }
 
-        let base = dirs::home_dir().unwrap_or(PathBuf::from("."));
-        let path = base.join("forge");
-
-        // Prefer ~/forge (legacy) when it exists so existing users are not
-        // disrupted; fall back to ~/.forge as the default.
-        if path.exists() {
-            tracing::info!("Using legacy path");
-            return path;
+        let default = Self::default_base_path(home);
+        if default.is_dir() {
+            return default;
         }
 
-        tracing::info!("Using new path");
-        base.join(".forge")
+        Self::legacy_base_path(home).unwrap_or(default)
+    }
+
+    /// Returns the environment variables that are set under their name from
+    /// before the rename and take effect, because the current name is not set.
+    ///
+    /// Only names the application reads are reported, so unrelated variables
+    /// starting with `FORGE_` are left out.
+    pub fn deprecated_env_vars() -> Vec<String> {
+        *LOAD_DOT_ENV;
+        let names = std::env::vars_os()
+            .filter_map(|(name, _)| name.into_string().ok())
+            .collect();
+        Self::deprecated_names(names)
+    }
+
+    fn deprecated_names(names: BTreeSet<String>) -> Vec<String> {
+        let schema = schemars::schema_for!(ForgeConfig);
+        let fields = schema.get("properties").and_then(|value| value.as_object());
+
+        names
+            .iter()
+            .filter(|name| {
+                let Some(key) = name.strip_prefix("FORGE_") else {
+                    return false;
+                };
+                let field = key.split("__").next().unwrap_or(key).to_lowercase();
+                let known = ENV_ONLY_SETTINGS.contains(&key)
+                    || fields.is_some_and(|fields| fields.contains_key(&field));
+                known && !names.contains(&format!("WISSETTY_{key}"))
+            })
+            .cloned()
+            .collect()
     }
 
     /// Adds the provided TOML string as a config source without touching the
@@ -93,24 +171,27 @@ impl ConfigReader {
         self
     }
 
-    /// Adds the embedded default config (`../.forge.toml`) as a source.
+    /// Adds the embedded default config (`../.wissetty.toml`) as a source.
     pub fn read_defaults(self) -> Self {
-        let defaults = include_str!("../.forge.toml");
+        let defaults = include_str!("../.wissetty.toml");
 
         self.read_toml(defaults)
     }
 
-    /// Adds `FORGE_`-prefixed environment variables as a config source.
+    /// Adds environment variables as config sources: `WISSETTY_`-prefixed ones
+    /// and, with lower priority, those with the old `FORGE_` prefix.
     pub fn read_env(mut self) -> Self {
-        self.builder = self.builder.add_source(
-            config::Environment::with_prefix("FORGE")
-                .prefix_separator("_")
-                .separator("__")
-                .try_parsing(true)
-                .list_separator(",")
-                .with_list_parse_key("retry.status_codes")
-                .with_list_parse_key("http.root_cert_paths"),
-        );
+        for prefix in ["FORGE", "WISSETTY"] {
+            self.builder = self.builder.add_source(
+                config::Environment::with_prefix(prefix)
+                    .prefix_separator("_")
+                    .separator("__")
+                    .try_parsing(true)
+                    .list_separator(",")
+                    .with_list_parse_key("retry.status_codes")
+                    .with_list_parse_key("http.root_cert_paths"),
+            );
+        }
 
         self
     }
@@ -130,7 +211,7 @@ impl ConfigReader {
         Ok(config.try_deserialize::<ForgeConfig>()?)
     }
 
-    /// Adds `~/.forge/.forge.toml` as a config source, silently skipping if
+    /// Adds the global config file as a config source, silently skipping if
     /// absent.
     pub fn read_global(mut self) -> Self {
         let path = Self::config_path();
@@ -140,8 +221,8 @@ impl ConfigReader {
         self
     }
 
-    /// Reads `~/.forge/.config.json` (legacy format) and adds it as a source,
-    /// silently skipping errors.
+    /// Reads the legacy JSON config file and adds it as a source, silently
+    /// skipping errors.
     pub fn read_legacy(self) -> Self {
         let content = LegacyConfig::read(&Self::config_legacy_path());
         if let Ok(content) = content {
@@ -203,29 +284,94 @@ mod tests {
         }
     }
 
+    const CONFIG_VARS: [&str; 2] = ["WISSETTY_CONFIG", "FORGE_CONFIG"];
+
     #[test]
-    fn test_base_path_uses_forge_config_env_var() {
-        let _guard = EnvGuard::set(&[("FORGE_CONFIG", "/custom/forge/dir")]);
-        let actual = ConfigReader::resolve_base_path();
-        let expected = PathBuf::from("/custom/forge/dir");
+    fn test_base_path_uses_config_env_var() {
+        let _guard = EnvGuard::set_and_remove(
+            &[
+                ("WISSETTY_CONFIG", "/custom/dir"),
+                ("FORGE_CONFIG", "/old/dir"),
+            ],
+            &[],
+        );
+        let actual = ConfigReader::resolve_base_path(Path::new("/home/user"));
+        let expected = PathBuf::from("/custom/dir");
         assert_eq!(actual, expected);
     }
 
     #[test]
-    fn test_base_path_falls_back_to_home_dir_when_env_var_absent() {
-        // Hold the env mutex and ensure FORGE_CONFIG is absent so this test
-        // cannot race with test_base_path_uses_forge_config_env_var.
-        let _guard = EnvGuard::set_and_remove(&[], &["FORGE_CONFIG"]);
+    fn test_base_path_falls_back_to_old_config_env_var() {
+        let _guard =
+            EnvGuard::set_and_remove(&[("FORGE_CONFIG", "/old/dir")], &["WISSETTY_CONFIG"]);
+        let actual = ConfigReader::resolve_base_path(Path::new("/home/user"));
+        let expected = PathBuf::from("/old/dir");
+        assert_eq!(actual, expected);
+    }
 
-        let actual = ConfigReader::resolve_base_path();
-        // Without FORGE_CONFIG set the path must be either "forge" (legacy,
-        // preferred when ~/forge exists) or ".forge" (default new path).
-        let name = actual.file_name().unwrap();
-        assert!(
-            name == "forge" || name == ".forge",
-            "Expected base_path to end with 'forge' or '.forge', got: {:?}",
-            name
-        );
+    #[test]
+    fn test_base_path_defaults_to_new_directory() {
+        let _guard = EnvGuard::set_and_remove(&[], &CONFIG_VARS);
+        let fixture = tempfile::tempdir().unwrap();
+        let actual = ConfigReader::resolve_base_path(fixture.path());
+        let expected = fixture.path().join(".wissetty");
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_base_path_uses_old_directory_until_new_one_exists() {
+        let _guard = EnvGuard::set_and_remove(&[], &CONFIG_VARS);
+        let fixture = tempfile::tempdir().unwrap();
+        let home = fixture.path();
+
+        std::fs::create_dir(home.join(".forge")).unwrap();
+        let hidden = ConfigReader::resolve_base_path(home);
+        std::fs::create_dir(home.join("forge")).unwrap();
+        std::fs::write(home.join("forge/.forge.toml"), "").unwrap();
+        let visible = ConfigReader::resolve_base_path(home);
+        std::fs::create_dir(home.join(".wissetty")).unwrap();
+        let new = ConfigReader::resolve_base_path(home);
+
+        let actual = [hidden, visible, new];
+        let expected = [
+            home.join(".forge"),
+            home.join("forge"),
+            home.join(".wissetty"),
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_base_path_ignores_unrelated_forge_directory() {
+        let _guard = EnvGuard::set_and_remove(&[], &CONFIG_VARS);
+        let fixture = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(fixture.path().join("forge/src")).unwrap();
+
+        let actual = ConfigReader::resolve_base_path(fixture.path());
+
+        let expected = fixture.path().join(".wissetty");
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_deprecated_names_reports_only_effective_settings() {
+        let fixture = [
+            "FORGE_EDITOR",
+            "FORGE_SESSION__MODEL_ID",
+            "FORGE_LOG",
+            "WISSETTY_LOG",
+            "FORGE_BIN",
+            "FORGE_SHORTCUTS_LOADED",
+            "PATH",
+        ];
+
+        let actual = ConfigReader::deprecated_names(fixture.map(String::from).into());
+
+        let expected = vec![
+            "FORGE_EDITOR".to_string(),
+            "FORGE_SESSION__MODEL_ID".to_string(),
+        ];
+        assert_eq!(actual, expected);
     }
 
     #[test]
@@ -264,7 +410,8 @@ mod tests {
             })
         );
 
-        // Default values from .forge.toml must be retained, not reset to zero
+        // Default values from .wissetty.toml must be retained, not reset to
+        // zero
         assert_eq!(actual.max_parallel_file_reads, 64);
         assert_eq!(actual.max_read_lines, 2000);
         assert_eq!(actual.tool_timeout_secs, 300);
@@ -274,6 +421,27 @@ mod tests {
 
     #[test]
     fn test_read_session_from_env_vars() {
+        let _guard = EnvGuard::set(&[
+            ("FORGE_SESSION__MODEL_ID", "old-model"),
+            ("WISSETTY_SESSION__PROVIDER_ID", "fake-provider"),
+            ("WISSETTY_SESSION__MODEL_ID", "fake-model"),
+        ]);
+
+        let actual = ConfigReader::default()
+            .read_defaults()
+            .read_env()
+            .build()
+            .unwrap();
+
+        let expected = Some(ModelConfig {
+            provider_id: "fake-provider".to_string(),
+            model_id: "fake-model".to_string(),
+        });
+        assert_eq!(actual.session, expected);
+    }
+
+    #[test]
+    fn test_read_session_from_old_env_vars() {
         let _guard = EnvGuard::set(&[
             ("FORGE_SESSION__PROVIDER_ID", "fake-provider"),
             ("FORGE_SESSION__MODEL_ID", "fake-model"),

@@ -1,6 +1,7 @@
 use std::{fmt, io};
 
 use colored::Colorize;
+use forge_domain::env_var;
 use forge_tracker::VERSION;
 
 const BANNER: &str = include_str!("banner");
@@ -51,12 +52,11 @@ impl fmt::Display for DisplayBox {
 ///
 /// # Environment Variables
 ///
-/// * `FORGE_BANNER` - Optional custom banner text to display instead of the
+/// * `WISSETTY_BANNER` - Optional custom banner text to display instead of the
 ///   default
 pub fn display(cli_mode: bool) -> io::Result<()> {
     // Check for custom banner via environment variable
-    let mut banner = std::env::var("FORGE_BANNER")
-        .ok()
+    let mut banner = env_var("WISSETTY_BANNER")
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| BANNER.to_string());
 
