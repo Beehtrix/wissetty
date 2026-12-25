@@ -1,5 +1,5 @@
 name: 🐛 Bug Report
-description: Report a bug or unexpected behavior in Forge
+description: Report a bug or unexpected behavior in Wissetty
 title: "[Bug]: "
 labels: ["type: bug"]
 body:
@@ -50,8 +50,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Forge Version
-      description: What version of Forge are you running? (`forge --version`)
+      label: Wissetty Version
+      description: What version of Wissetty are you running? (`wissetty --version`)
       placeholder: e.g., 0.1.0
     validations:
       required: true
@@ -98,7 +98,7 @@ body:
     id: installation
     attributes:
       label: Installation Method
-      description: How did you install Forge?
+      description: How did you install Wissetty?
       options:
         - Built from source
         - Other

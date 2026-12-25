@@ -491,7 +491,12 @@ struct CodexResponsesLiteReasoning {
 
 impl From<oai::Reasoning> for CodexResponsesLiteReasoning {
     fn from(reasoning: oai::Reasoning) -> Self {
-        Self { reasoning, context: "all_turns" }
+        // The library has its own `context` field; clear it so the key is not
+        // serialized twice
+        Self {
+            reasoning: oai::Reasoning { context: None, ..reasoning },
+            context: "all_turns",
+        }
     }
 }
 
@@ -544,7 +549,7 @@ struct CodexResponsesLiteRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     safety_identifier: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    service_tier: Option<oai::ServiceTier>,
+    service_tier: Option<oai::ServiceTierResponses>,
     #[serde(skip_serializing_if = "Option::is_none")]
     store: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -563,6 +568,14 @@ struct CodexResponsesLiteRequest {
     top_p: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     truncation: Option<oai::Truncation>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    context_management: Option<Vec<oai::ContextManagementParam>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    prompt_cache_options: Option<oai::ResponsePromptCacheOptionsParam>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    moderation: Option<oai::ModerationParam>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    access_programs: Option<oai::AccessProgramsParam>,
 }
 
 impl TryFrom<oai::CreateResponse> for CodexResponsesLiteRequest {
@@ -574,6 +587,7 @@ impl TryFrom<oai::CreateResponse> for CodexResponsesLiteRequest {
     ///
     /// Returns an error if the request input is plain text instead of a list
     /// of input items.
+    #[allow(deprecated)] // Deprecated fields are still passed through
     fn try_from(request: oai::CreateResponse) -> anyhow::Result<Self> {
         // Exhaustive destructuring: adding a field to `CreateResponse`
         // upstream becomes a compile error here, so no field can be silently
@@ -606,6 +620,10 @@ impl TryFrom<oai::CreateResponse> for CodexResponsesLiteRequest {
             top_logprobs,
             top_p,
             truncation,
+            context_management,
+            prompt_cache_options,
+            moderation,
+            access_programs,
         } = request;
 
         let items = match input {
@@ -650,6 +668,10 @@ impl TryFrom<oai::CreateResponse> for CodexResponsesLiteRequest {
             top_logprobs,
             top_p,
             truncation,
+            context_management,
+            prompt_cache_options,
+            moderation,
+            access_programs,
         })
     }
 }
@@ -982,6 +1004,8 @@ mod tests {
                     arguments: "args1".to_string(),
                     namespace: None,
                     status: None,
+                    caller: None,
+                    r#async: None,
                 })),
                 oai::InputItem::Item(oai::Item::FunctionCall(oai::FunctionToolCall {
                     id: Some("call_2".to_string()),
@@ -990,6 +1014,8 @@ mod tests {
                     arguments: "args2".to_string(),
                     namespace: None,
                     status: None,
+                    caller: None,
+                    r#async: None,
                 })),
             ]),
             ..Default::default()
@@ -1641,6 +1667,9 @@ mod tests {
                 strict: None,
                 description: None,
                 defer_loading: None,
+                r#async: None,
+                output_schema: None,
+                allowed_callers: None,
             })]),
             input: oai::InputParam::Items(vec![oai::InputItem::Item(oai::Item::FunctionCall(
                 oai::FunctionToolCall {
@@ -1650,11 +1679,15 @@ mod tests {
                     arguments: "{}".to_string(),
                     namespace: None,
                     status: None,
+                    caller: None,
+                    r#async: None,
                 },
             ))]),
             reasoning: Some(oai::Reasoning {
                 effort: Some(oai::ReasoningEffort::Medium),
                 summary: None,
+                mode: None,
+                context: None,
             }),
             parallel_tool_calls: Some(true),
             ..Default::default()

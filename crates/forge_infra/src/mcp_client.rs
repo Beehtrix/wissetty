@@ -10,7 +10,7 @@ use forge_domain::{
     Environment, Image, McpHttpServer, McpServerConfig, ToolDefinition, ToolName, ToolOutput,
 };
 use http::{HeaderName, HeaderValue};
-use rmcp::model::{CallToolRequestParams, ClientInfo, Implementation, InitializeRequestParams};
+use rmcp::model::{CallToolRequestParams, ClientConfig, Implementation, InitializeRequestParams};
 use rmcp::service::RunningService;
 use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
 use rmcp::transport::{StreamableHttpClientTransport, TokioChildProcess};
@@ -66,8 +66,8 @@ impl ForgeMcpClient {
             .map_err(|e| anyhow::anyhow!("{e}"))
     }
 
-    fn client_info(&self) -> ClientInfo {
-        ClientInfo::new(Default::default(), Implementation::new("Forge", VERSION))
+    fn client_info(&self) -> ClientConfig {
+        ClientConfig::new(Default::default(), Implementation::new("Forge", VERSION))
     }
 
     /// Connects to the MCP server. If `force` is true, it will reconnect even
@@ -200,6 +200,7 @@ impl ForgeMcpClient {
         oauth_config: &forge_domain::McpOAuthConfig,
         allow_interactive: bool,
     ) -> anyhow::Result<Arc<RmcpClient>> {
+        use rmcp::transport::AuthorizationRequest;
         use rmcp::transport::auth::{AuthorizationManager, OAuthState};
 
         use crate::auth::McpTokenStorage;
@@ -261,12 +262,14 @@ impl ForgeMcpClient {
             .clone()
             .unwrap_or_else(|| "http://127.0.0.1:8765/callback".to_string());
 
-        let scopes: Vec<&str> = oauth_config.scopes.iter().map(|s| s.as_str()).collect();
-
         // start_authorization discovers metadata, registers client, generates
         // PKCE + CSRF state
         oauth_state
-            .start_authorization(&scopes, &redirect_uri, Some("Forge"))
+            .start_authorization(
+                AuthorizationRequest::new(&redirect_uri)
+                    .with_scopes(oauth_config.scopes.iter().map(|s| s.as_str()))
+                    .with_client_name("Forge"),
+            )
             .await
             .map_err(|e| anyhow::anyhow!("OAuth authorization flow failed: {}", e))?;
 
@@ -285,13 +288,17 @@ impl ForgeMcpClient {
         let port = redirect_url.port().unwrap_or(8765);
 
         // Start local callback server, open browser, wait for redirect
-        let (code, state) = self.run_oauth_callback_server(port, &auth_url).await?;
+        let callback = self.run_oauth_callback_server(port, &auth_url).await?;
 
         // Exchange authorization code for tokens (validates CSRF state
         // internally) rmcp's OAuthState handles PKCE verifier inclusion
         // in the token request
         oauth_state
-            .handle_callback(&code, &state)
+            .handle_callback_with_issuer(
+                &callback.code,
+                &callback.state,
+                callback.issuer.as_deref(),
+            )
             .await
             .map_err(|e| anyhow::anyhow!("Failed to exchange authorization code: {}", e))?;
 
@@ -353,7 +360,7 @@ impl ForgeMcpClient {
         &self,
         port: u16,
         auth_url: &str,
-    ) -> anyhow::Result<(String, String)> {
+    ) -> anyhow::Result<OAuthCallback> {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         use tokio::net::TcpListener;
 
@@ -396,36 +403,10 @@ impl ForgeMcpClient {
         let mut buf = vec![0u8; 4096];
         let n = stream.read(&mut buf).await?;
         let request = buf.get(..n).unwrap_or(&[]).to_str_lossy();
-        let first_line = request.lines().next().unwrap_or("");
-        let path = first_line.split_whitespace().nth(1).unwrap_or("/");
-
-        // Parse query parameters
-        let query_start = path.find('?').unwrap_or(path.len());
-        let query_string = path.get(query_start..).unwrap_or("");
-        let params: std::collections::HashMap<String, String> =
-            url::form_urlencoded::parse(query_string.trim_start_matches('?').as_bytes())
-                .into_owned()
-                .collect();
-
-        let code = params
-            .get("code")
-            .ok_or_else(|| {
-                let error = params.get("error").map(|e| e.as_str()).unwrap_or("unknown");
-                let desc = params
-                    .get("error_description")
-                    .map(|d| d.as_str())
-                    .unwrap_or("No description");
-                anyhow::anyhow!("OAuth error: {} - {}", error, desc)
-            })?
-            .clone();
-
-        let state = params
-            .get("state")
-            .ok_or_else(|| anyhow::anyhow!("Missing state parameter in OAuth callback"))?
-            .clone();
+        let callback = OAuthCallback::from_request(&request)?;
 
         // Send styled success response with auto-close
-        let response_body = r#"<!doctype html><html><head><title>Forge - Authorization Successful</title><meta charset="utf-8"></head><body style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#111827;color:#f9fafb;"><div style="text-align:center;padding:2rem;"><h1 style="margin-bottom:0.75rem;">Authorization Successful</h1><p style="color:#d1d5db;">You can close this window and return to Forge.</p></div><script>setTimeout(()=>window.close(),2000)</script></body></html>"#;
+        let response_body = r#"<!doctype html><html><head><title>Wissetty - Authorization Successful</title><meta charset="utf-8"></head><body style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#111827;color:#f9fafb;"><div style="text-align:center;padding:2rem;"><h1 style="margin-bottom:0.75rem;">Authorization Successful</h1><p style="color:#d1d5db;">You can close this window and return to Wissetty.</p></div><script>setTimeout(()=>window.close(),2000)</script></body></html>"#;
         let response = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
             response_body.len(),
@@ -433,7 +414,7 @@ impl ForgeMcpClient {
         );
         let _ = stream.write_all(response.as_bytes()).await;
 
-        Ok((code, state))
+        Ok(callback)
     }
 
     async fn list(&self) -> anyhow::Result<Vec<ToolDefinition>> {
@@ -472,22 +453,23 @@ impl ForgeMcpClient {
         let tool_contents: Vec<ToolOutput> = result
             .content
             .into_iter()
-            .map(|content| match content.raw {
-                rmcp::model::RawContent::Text(raw_text_content) => {
+            .map(|content| match content {
+                rmcp::model::ContentBlock::Text(raw_text_content) => {
                     Ok(ToolOutput::text(raw_text_content.text))
                 }
-                rmcp::model::RawContent::Image(raw_image_content) => Ok(ToolOutput::image(
+                rmcp::model::ContentBlock::Image(raw_image_content) => Ok(ToolOutput::image(
                     Image::new_base64(raw_image_content.data, raw_image_content.mime_type.as_str()),
                 )),
-                rmcp::model::RawContent::Resource(_) => {
+                rmcp::model::ContentBlock::Resource(_) => {
                     Err(Error::UnsupportedMcpResponse("Resource").into())
                 }
-                rmcp::model::RawContent::ResourceLink(_) => {
+                rmcp::model::ContentBlock::ResourceLink(_) => {
                     Err(Error::UnsupportedMcpResponse("ResourceLink").into())
                 }
-                rmcp::model::RawContent::Audio(_) => {
+                rmcp::model::ContentBlock::Audio(_) => {
                     Err(Error::UnsupportedMcpResponse("Audio").into())
                 }
+                _ => Err(Error::UnsupportedMcpResponse("Unknown").into()),
             })
             .collect::<anyhow::Result<Vec<ToolOutput>>>()?;
 
@@ -572,6 +554,47 @@ fn build_header_map(
         .collect()
 }
 
+/// Parameters an authorization server sends to the local OAuth callback.
+#[derive(Debug, PartialEq)]
+struct OAuthCallback {
+    code: String,
+    state: String,
+    /// Issuer identifier (RFC 9207), which servers that advertise it require
+    /// the client to check
+    issuer: Option<String>,
+}
+
+impl OAuthCallback {
+    /// Reads the callback parameters from the raw HTTP request.
+    ///
+    /// # Errors
+    /// Returns an error if the server reported one, or if the code or the state
+    /// is missing.
+    fn from_request(request: &str) -> anyhow::Result<Self> {
+        let first_line = request.lines().next().unwrap_or("");
+        let path = first_line.split_whitespace().nth(1).unwrap_or("/");
+        let query = path.split_once('?').map(|(_, query)| query).unwrap_or("");
+        let mut params: std::collections::HashMap<String, String> =
+            url::form_urlencoded::parse(query.as_bytes())
+                .into_owned()
+                .collect();
+
+        let code = params.remove("code").ok_or_else(|| {
+            let error = params.get("error").map(|e| e.as_str()).unwrap_or("unknown");
+            let desc = params
+                .get("error_description")
+                .map(|d| d.as_str())
+                .unwrap_or("No description");
+            anyhow::anyhow!("OAuth error: {} - {}", error, desc)
+        })?;
+        let state = params
+            .remove("state")
+            .ok_or_else(|| anyhow::anyhow!("Missing state parameter in OAuth callback"))?;
+
+        Ok(Self { code, state, issuer: params.remove("iss") })
+    }
+}
+
 /// Trigger OAuth authentication for a specific MCP server URL.
 ///
 /// Runs the full OAuth flow: metadata discovery, dynamic registration,
@@ -581,6 +604,7 @@ fn build_header_map(
 /// * `server_url` - The URL of the MCP server to authenticate with
 /// * `env` - The environment for file system paths
 pub async fn mcp_auth(server_url: &str, env: &Environment) -> anyhow::Result<()> {
+    use rmcp::transport::AuthorizationRequest;
     use rmcp::transport::auth::{CredentialStore, OAuthState};
 
     use crate::auth::McpTokenStorage;
@@ -593,7 +617,7 @@ pub async fn mcp_auth(server_url: &str, env: &Environment) -> anyhow::Result<()>
     let redirect_uri = "http://127.0.0.1:8765/callback";
 
     oauth_state
-        .start_authorization(&[], redirect_uri, Some("Forge"))
+        .start_authorization(AuthorizationRequest::new(redirect_uri).with_client_name("Forge"))
         .await
         .map_err(|e| anyhow::anyhow!("OAuth authorization flow failed: {}", e))?;
 
@@ -628,37 +652,10 @@ pub async fn mcp_auth(server_url: &str, env: &Environment) -> anyhow::Result<()>
     let mut buf = vec![0u8; 4096];
     let n = stream.read(&mut buf).await?;
     let request = buf.get(..n).unwrap_or(&[]).to_str_lossy();
-    let first_line = request.lines().next().unwrap_or("");
-    let path = first_line.split_whitespace().nth(1).unwrap_or("/");
-    let query_start = path.find('?').unwrap_or(path.len());
-    let params: std::collections::HashMap<String, String> = url::form_urlencoded::parse(
-        path.get(query_start..)
-            .unwrap_or("")
-            .trim_start_matches('?')
-            .as_bytes(),
-    )
-    .into_owned()
-    .collect();
-
-    let code = params
-        .get("code")
-        .ok_or_else(|| {
-            let error = params.get("error").map(|e| e.as_str()).unwrap_or("unknown");
-            let desc = params
-                .get("error_description")
-                .map(|d| d.as_str())
-                .unwrap_or("No description");
-            anyhow::anyhow!("OAuth error: {} - {}", error, desc)
-        })?
-        .clone();
-
-    let state = params
-        .get("state")
-        .ok_or_else(|| anyhow::anyhow!("Missing state parameter in OAuth callback"))?
-        .clone();
+    let callback = OAuthCallback::from_request(&request)?;
 
     // Send styled response
-    let body = r#"<!doctype html><html><head><title>Forge - Authorization Successful</title></head><body style="font-family:-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#111827;color:#f9fafb;"><div style="text-align:center;"><h1>Authorization Successful</h1><p style="color:#d1d5db;">You can close this window and return to Forge.</p></div><script>setTimeout(()=>window.close(),2000)</script></body></html>"#;
+    let body = r#"<!doctype html><html><head><title>Wissetty - Authorization Successful</title></head><body style="font-family:-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#111827;color:#f9fafb;"><div style="text-align:center;"><h1>Authorization Successful</h1><p style="color:#d1d5db;">You can close this window and return to Wissetty.</p></div><script>setTimeout(()=>window.close(),2000)</script></body></html>"#;
     let resp = format!(
         "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
         body.len(),
@@ -668,7 +665,7 @@ pub async fn mcp_auth(server_url: &str, env: &Environment) -> anyhow::Result<()>
 
     // Exchange code for tokens
     oauth_state
-        .handle_callback(&code, &state)
+        .handle_callback_with_issuer(&callback.code, &callback.state, callback.issuer.as_deref())
         .await
         .map_err(|e| anyhow::anyhow!("Failed to exchange authorization code: {}", e))?;
 
@@ -753,6 +750,47 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn test_oauth_callback_with_issuer() {
+        let fixture = "GET /callback?code=abc%2F1&state=xyz&iss=https%3A%2F%2Fauth.example.com HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
+
+        let actual = OAuthCallback::from_request(fixture).unwrap();
+
+        let expected = OAuthCallback {
+            code: "abc/1".to_string(),
+            state: "xyz".to_string(),
+            issuer: Some("https://auth.example.com".to_string()),
+        };
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_oauth_callback_without_issuer() {
+        let fixture = "GET /callback?code=abc&state=xyz HTTP/1.1\r\n\r\n";
+
+        let actual = OAuthCallback::from_request(fixture).unwrap();
+
+        let expected = OAuthCallback {
+            code: "abc".to_string(),
+            state: "xyz".to_string(),
+            issuer: None,
+        };
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_oauth_callback_reports_server_error() {
+        let fixture =
+            "GET /callback?error=access_denied&error_description=No+access HTTP/1.1\r\n\r\n";
+
+        let actual = OAuthCallback::from_request(fixture)
+            .unwrap_err()
+            .to_string();
+
+        let expected = "OAuth error: access_denied - No access";
+        assert_eq!(actual, expected);
+    }
 
     #[test]
     fn test_resolve_http_templates_with_env() {

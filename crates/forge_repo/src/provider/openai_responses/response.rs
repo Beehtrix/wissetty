@@ -341,8 +341,12 @@ fn into_response_failed_error(failed: oai::ResponseFailedEvent) -> anyhow::Error
     };
 
     let mut response_error = OpenAIErrorResponse::default();
-    if !error.code.is_empty() {
-        response_error = response_error.code(OpenAIErrorCode::String(error.code));
+    // Serialized form is the code as the server sent it, also for codes the
+    // library does not know
+    if let Ok(serde_json::Value::String(code)) = serde_json::to_value(&error.code)
+        && !code.is_empty()
+    {
+        response_error = response_error.code(OpenAIErrorCode::String(code));
     }
 
     if !error.message.is_empty() {
@@ -581,7 +585,10 @@ mod tests {
             input_tokens: 100,
             output_tokens: 50,
             total_tokens: 150,
-            input_tokens_details: oai::InputTokenDetails { cached_tokens: 20 },
+            input_tokens_details: oai::InputTokenDetails {
+                cached_tokens: 20,
+                cache_write_tokens: Default::default(),
+            },
             output_tokens_details: oai::OutputTokenDetails { reasoning_tokens: 0 },
         }
     }

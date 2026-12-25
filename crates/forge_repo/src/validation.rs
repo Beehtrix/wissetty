@@ -81,7 +81,7 @@ fn languages(path: &Path, content: &str) -> Vec<Language> {
         "php" => vec![tree_sitter_php::LANGUAGE_PHP.into()],
         "swift" => vec![tree_sitter_swift::LANGUAGE.into()],
         "kt" | "kts" => vec![tree_sitter_kotlin_ng::LANGUAGE.into()],
-        "dart" => vec![tree_sitter_dart::language()],
+        "dart" => vec![tree_sitter_dart::LANGUAGE.into()],
         "toml" => vec![tree_sitter_toml_ng::LANGUAGE.into()],
         "html" | "htm" | "xhtml" => vec![tree_sitter_html::LANGUAGE.into()],
         "md" | "markdown" => vec![tree_sitter_md::LANGUAGE.into()],

@@ -1,7 +1,14 @@
 use derive_setters::Setters;
 use gh_workflow::*;
 
+use crate::actions;
 use crate::release_matrix::ReleaseMatrix;
+
+/// Names the binary after its target, then uploads it with its SHA-256 sum
+const UPLOAD_SCRIPT: &str = r#"set -euo pipefail
+cp "$BINARY_PATH" "$BINARY_NAME"
+shasum -a 256 "$BINARY_NAME" > "$BINARY_NAME.sha256"
+gh release upload "$RELEASE_TAG" "$BINARY_NAME" "$BINARY_NAME.sha256" --clobber"#;
 
 #[derive(Clone, Default, Setters)]
 #[setters(strip_option, into)]
@@ -9,13 +16,13 @@ pub struct ReleaseBuilderJob {
     // Required to burn into the binary
     pub version: String,
 
-    // When provide the generated release will be uploaded
-    pub release_id: Option<String>,
+    // When provided, the binaries are uploaded to the release with this tag
+    pub release_tag: Option<String>,
 }
 
 impl ReleaseBuilderJob {
     pub fn new(version: impl AsRef<str>) -> Self {
-        Self { version: version.as_ref().to_string(), release_id: None }
+        Self { version: version.as_ref().to_string(), release_tag: None }
     }
 
     pub fn into_job(self) -> Job {
@@ -25,6 +32,13 @@ impl ReleaseBuilderJob {
 
 impl From<ReleaseBuilderJob> for Job {
     fn from(value: ReleaseBuilderJob) -> Job {
+        // Only a build that uploads to a release may write to the repository
+        let contents = if value.release_tag.is_some() {
+            Level::Write
+        } else {
+            Level::Read
+        };
+
         let mut job = Job::new("build-release")
             .strategy(Strategy {
                 fail_fast: None,
@@ -32,16 +46,11 @@ impl From<ReleaseBuilderJob> for Job {
                 matrix: Some(ReleaseMatrix::default().into()),
             })
             .runs_on("${{ matrix.os }}")
-            .permissions(
-                Permissions::default()
-                    .contents(Level::Write)
-                    .pull_requests(Level::Write),
-            )
-            .add_step(Step::new("Checkout Code").uses("actions", "checkout", "v6"))
+            .permissions(Permissions::default().contents(contents))
+            .add_step(actions::checkout())
             // Install Rust with cross-compilation target
             .add_step(
-                Step::new("Setup Cross Toolchain")
-                    .uses("taiki-e", "setup-cross-toolchain-action", "v1")
+                actions::cross_toolchain()
                     .with(("target", "${{ matrix.target }}"))
                     .if_condition(Expression::new("${{ matrix.cross == 'false' }}")),
             )
@@ -61,8 +70,7 @@ impl From<ReleaseBuilderJob> for Job {
             )
             // Build release binary
             .add_step(
-                Step::new("Build Binary")
-                    .uses("ClementTsang", "cargo-action", "v0.0.7")
+                actions::cargo("Build Binary")
                     .add_with(("command", "build --release"))
                     .add_with(("args", "--target ${{ matrix.target }}"))
                     .add_with(("use-cross", "${{ matrix.cross }}"))
@@ -71,21 +79,17 @@ impl From<ReleaseBuilderJob> for Job {
                     .add_env(("APP_VERSION", value.version.to_string())),
             );
 
-        if let Some(release_id) = value.release_id {
-            job = job
-                // Rename binary to target name
-                .add_step(
-                    Step::new("Copy Binary")
-                        .run("cp ${{ matrix.binary_path }} ${{ matrix.binary_name }}"),
-                )
-                // Upload to the generated github release id
-                .add_step(
-                    Step::new("Upload to Release")
-                        .uses("xresloader", "upload-to-github-release", "v1")
-                        .add_with(("release_id", release_id))
-                        .add_with(("file", "${{ matrix.binary_name }}"))
-                        .add_with(("overwrite", "true")),
-                );
+        if let Some(release_tag) = value.release_tag {
+            let mut upload = Step::new("Upload to Release")
+                .run(UPLOAD_SCRIPT)
+                .add_env(("GH_TOKEN", "${{ secrets.GITHUB_TOKEN }}"))
+                .add_env(("GH_REPO", "${{ github.repository }}"))
+                .add_env(("RELEASE_TAG", release_tag))
+                .add_env(("BINARY_PATH", "${{ matrix.binary_path }}"))
+                .add_env(("BINARY_NAME", "${{ matrix.binary_name }}"));
+            // The Windows runners default to PowerShell
+            upload.value.shell = Some("bash".to_string());
+            job = job.add_step(upload);
         }
 
         job

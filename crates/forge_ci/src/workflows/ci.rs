@@ -1,6 +1,7 @@
 use gh_workflow::generate::Generate;
 use gh_workflow::*;
 
+use crate::actions;
 use crate::jobs::{self, ReleaseBuilderJob};
 
 /// Generate the main CI workflow
@@ -8,9 +9,9 @@ pub fn generate_ci_workflow() {
     // Create a basic build job for CI with coverage
     let build_job = Job::new("Build and Test")
         .permissions(Permissions::default().contents(Level::Read))
-        .add_step(Step::new("Checkout Code").uses("actions", "checkout", "v6"))
-        .add_step(Step::toolchain().add_stable())
-        .add_step(Step::new("Install cargo-llvm-cov").run("cargo install cargo-llvm-cov"))
+        .add_step(actions::checkout())
+        .add_step(actions::stable_toolchain())
+        .add_step(Step::new("Install cargo-llvm-cov").run("cargo install cargo-llvm-cov --locked"))
         .add_step(
             Step::new("Generate coverage")
                 .run("cargo llvm-cov --all-features --workspace --lcov --output-path lcov.info"),
@@ -20,17 +21,16 @@ pub fn generate_ci_workflow() {
     let perf_test_job = Job::new("zsh-rprompt-performance")
         .name("Performance: zsh rprompt")
         .permissions(Permissions::default().contents(Level::Read))
-        .add_step(Step::new("Checkout Code").uses("actions", "checkout", "v6"))
-        .add_step(Step::toolchain().add_stable())
+        .add_step(actions::checkout())
+        .add_step(actions::stable_toolchain())
         .add_step(
             Step::new("Run performance benchmark")
                 .run("./scripts/benchmark.sh --threshold 60 zsh rprompt"),
         );
 
-    let draft_release_job = jobs::create_draft_release_job("build");
     let draft_release_pr_job = jobs::create_draft_release_pr_job();
     let events = Event::default()
-        .push(Push::default().add_branch("main").add_tag("v*"))
+        .push(Push::default().add_branch("main"))
         .pull_request(
             PullRequest::default()
                 .add_type(PullRequestType::Opened)
@@ -50,29 +50,15 @@ pub fn generate_ci_workflow() {
                 ]
                 .join(" && "),
             ));
-    let build_release_job =
-        ReleaseBuilderJob::new("${{ needs.draft_release.outputs.crate_release_name }}")
-            .release_id("${{ needs.draft_release.outputs.crate_release_id }}")
-            .into_job()
-            .add_needs("draft_release")
-            .cond(Expression::new(
-                [
-                    "github.event_name == 'push'",
-                    "github.ref == 'refs/heads/main'",
-                ]
-                .join(" && "),
-            ));
     let workflow = Workflow::default()
         .name("ci")
         .add_env(RustFlags::deny("warnings"))
         .on(events)
+        .permissions(Permissions::default().contents(Level::Read))
         .concurrency(Concurrency::default().group("${{ github.workflow }}-${{ github.ref }}"))
-        .add_env(("OPENROUTER_API_KEY", "${{secrets.OPENROUTER_API_KEY}}"))
         .add_job("build", build_job)
         .add_job("zsh_rprompt_perf", perf_test_job)
-        .add_job("draft_release", draft_release_job)
         .add_job("draft_release_pr", draft_release_pr_job)
-        .add_job("build_release", build_release_job)
         .add_job("build_release_pr", build_release_pr_job);
 
     Generate::new(workflow).name("ci.yml").generate().unwrap();

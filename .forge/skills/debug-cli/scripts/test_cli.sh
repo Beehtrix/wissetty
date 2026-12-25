@@ -9,27 +9,27 @@ cargo build
 
 echo ""
 echo "=== Step 1: Get latest documentation ==="
-./target/debug/forge --help
+./target/debug/wissetty --help
 
 echo ""
 echo "=== Step 2: Test with -p flag ==="
-./target/debug/forge -p "echo 'CLI test successful'" || echo "Note: -p test may require valid context"
+./target/debug/wissetty -p "echo 'CLI test successful'" || echo "Note: -p test may require valid context"
 
 echo ""
 echo "=== Step 3: Verify subcommand help ==="
-./target/debug/forge list --help
-./target/debug/forge conversation --help
-./target/debug/forge config --help
+./target/debug/wissetty list --help
+./target/debug/wissetty conversation --help
+./target/debug/wissetty config --help
 
 echo ""
 echo "=== Step 4: Test conversation commands ==="
-./target/debug/forge conversation list || echo "No conversations yet (expected)"
+./target/debug/wissetty conversation list || echo "No conversations yet (expected)"
 
 echo ""
 echo "✅ All smoke tests passed!"
 echo ""
 echo "Next steps:"
 echo "  1. Always run --help first to get latest docs"
-echo "  2. Test features with -p flag: ./target/debug/forge -p 'your task'"
-echo "  3. Clone conversations before debugging: forge conversation clone <id>"
+echo "  2. Test features with -p flag: ./target/debug/wissetty -p 'your task'"
+echo "  3. Clone conversations before debugging: wissetty conversation clone <id>"
 echo "  4. Never commit during debugging"
