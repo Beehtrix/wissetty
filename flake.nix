@@ -1,5 +1,5 @@
 {
-  description = "forge: AI enabled pair programmer for Claude, GPT, O Series, Grok, Deepseek, Gemini and 300+ models";
+  description = "Wissetty: AI enabled pair programmer for Claude, GPT, O Series, Grok, Deepseek, Gemini and 300+ models";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -84,9 +84,9 @@
             doCheck = false;
 
             meta = {
-              description = "forge: AI enabled pair programmer for Claude, GPT, O Series, Grok, Deepseek, Gemini and 300+ models";
-              homepage = "https://forgecode.dev";
-              license = lib.licenses.mit;
+              description = "Wissetty: AI enabled pair programmer for Claude, GPT, O Series, Grok, Deepseek, Gemini and 300+ models";
+              homepage = "https://github.com/aigent-ist/wissetty";
+              license = lib.licenses.asl20;
               mainProgram = "forge";
               platforms = lib.platforms.unix;
             };
