@@ -142,8 +142,9 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         Ok(())
     }
 
-    /// Tells the user which providers answered with an empty model list. Written
-    /// to stderr for the same reason as [`Self::warn_provider_failures`].
+    /// Tells the user which providers answered with an empty model list.
+    /// Written to stderr for the same reason as
+    /// [`Self::warn_provider_failures`].
     fn warn_empty_providers(&mut self, providers: &[ProviderModels]) -> anyhow::Result<()> {
         for provider in providers.iter().filter(|pm| pm.models.is_empty()) {
             let title = TitleFormat::warning(provider.provider_id.to_string())
@@ -1854,8 +1855,8 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         Ok(())
     }
 
-    /// Reports that updates are disabled. This build never checks for, downloads
-    /// or installs new versions.
+    /// Reports that updates are disabled. This build never checks for,
+    /// downloads or installs new versions.
     fn on_update(&mut self) -> anyhow::Result<()> {
         self.writeln_title(TitleFormat::info(
             "Updates are disabled in this build. Build a newer version from source to update.",

@@ -305,8 +305,11 @@ pub fn setup_zsh_integration(
                 MarkerState::NotFound
             ) {
                 // Rename the markers so the block is updated in place below
-                lines[start] = START_MARKER.to_string();
-                lines[end] = END_MARKER.to_string();
+                for (index, marker) in [(start, START_MARKER), (end, END_MARKER)] {
+                    if let Some(line) = lines.get_mut(index) {
+                        *line = marker.to_string();
+                    }
+                }
             } else {
                 lines.drain(start..=end);
             }
