@@ -67,7 +67,7 @@ impl ForgeMcpClient {
     }
 
     fn client_info(&self) -> ClientConfig {
-        ClientConfig::new(Default::default(), Implementation::new("Forge", VERSION))
+        ClientConfig::new(Default::default(), Implementation::new("Wissetty", VERSION))
     }
 
     /// Connects to the MCP server. If `force` is true, it will reconnect even
@@ -268,7 +268,7 @@ impl ForgeMcpClient {
             .start_authorization(
                 AuthorizationRequest::new(&redirect_uri)
                     .with_scopes(oauth_config.scopes.iter().map(|s| s.as_str()))
-                    .with_client_name("Forge"),
+                    .with_client_name("Wissetty"),
             )
             .await
             .map_err(|e| anyhow::anyhow!("OAuth authorization flow failed: {}", e))?;
@@ -617,7 +617,7 @@ pub async fn mcp_auth(server_url: &str, env: &Environment) -> anyhow::Result<()>
     let redirect_uri = "http://127.0.0.1:8765/callback";
 
     oauth_state
-        .start_authorization(AuthorizationRequest::new(redirect_uri).with_client_name("Forge"))
+        .start_authorization(AuthorizationRequest::new(redirect_uri).with_client_name("Wissetty"))
         .await
         .map_err(|e| anyhow::anyhow!("OAuth authorization flow failed: {}", e))?;
 

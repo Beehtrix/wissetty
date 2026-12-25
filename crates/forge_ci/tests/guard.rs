@@ -72,6 +72,22 @@ fn test_removed_hosts_stay_out_of_the_sources() {
 }
 
 #[test]
+fn test_original_website_and_email_stay_out_of_the_code() {
+    let mut fixture = read_files(&root().join("crates"), &["rs"]);
+    fixture.retain(|(path, _)| !path.ends_with("forge_ci/tests/guard.rs"));
+    assert!(!fixture.is_empty());
+
+    let actual: Vec<_> = fixture
+        .iter()
+        .filter(|(_, content)| content.contains("forgecode.dev"))
+        .map(|(path, _)| path)
+        .collect();
+
+    let expected: Vec<&PathBuf> = Vec::new();
+    assert_eq!(actual, expected);
+}
+
+#[test]
 fn test_workflows_do_not_use_upstream_repositories() {
     let fixture = workflows();
 
