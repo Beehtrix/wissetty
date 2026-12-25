@@ -19,7 +19,7 @@ use crate::top_k::TopK;
 use crate::top_p::TopP;
 use crate::{
     Attachment, AttachmentContent, ConversationId, EventValue, Image, MessagePhase, ModelId,
-    ReasoningFull, ToolChoice, ToolDefinition, ToolOutput, ToolValue, Usage,
+    ReasoningFull, TOOL_CALL_TAG, ToolChoice, ToolDefinition, ToolOutput, ToolValue, Usage,
 };
 
 /// Response format for structured output
@@ -121,7 +121,7 @@ impl ContextMessage {
                 if let Some(tool_calls) = &message.tool_calls {
                     for call in tool_calls {
                         message_element = message_element.append(
-                            Element::new("forge_tool_call")
+                            Element::new(TOOL_CALL_TAG)
                                 .attr("name", &call.name)
                                 .cdata(call.arguments.clone().into_string()),
                         );

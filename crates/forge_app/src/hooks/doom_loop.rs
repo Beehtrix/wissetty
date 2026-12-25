@@ -236,7 +236,7 @@ impl EventHandle<EventData<RequestPayload>> for DoomLoopDetector {
 
             if let Some(context) = conversation.context.as_mut() {
                 let reminder = TemplateEngine::default().render(
-                    "forge-doom-loop-reminder.md",
+                    "wissetty-doom-loop-reminder.md",
                     &serde_json::json!({"consecutive_calls": consecutive_calls}),
                 )?;
                 let content = Element::new("system_reminder").cdata(reminder);

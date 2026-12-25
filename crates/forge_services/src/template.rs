@@ -180,7 +180,10 @@ mod tests {
 
         // Actual: Render the partial-system-info template
         let actual = service
-            .render_template(Template::new("{{> forge-partial-system-info.md }}"), &data)
+            .render_template(
+                Template::new("{{> wissetty-partial-system-info.md }}"),
+                &data,
+            )
             .await
             .unwrap();
 
@@ -189,6 +192,35 @@ mod tests {
         assert!(actual.contains("<operating_system>test-os</operating_system>"));
         assert!(actual.contains("file1.txt"));
         assert!(actual.contains("file2.txt"));
+    }
+
+    #[tokio::test]
+    async fn test_render_partial_by_legacy_name() {
+        let fixture = ForgeTemplateService::new(Arc::new(MockCompositeService::new()));
+        let data = json!({
+            "env": {
+                "os": "test-os",
+                "cwd": "/test/path",
+                "shell": "/bin/test",
+                "home": "/home/test"
+            },
+            "files": [{"path": "file1.txt", "is_dir": false}]
+        });
+
+        let actual = fixture
+            .render_template(Template::new("{{> forge-partial-system-info.md }}"), &data)
+            .await
+            .unwrap();
+
+        let expected = fixture
+            .render_template(
+                Template::new("{{> wissetty-partial-system-info.md }}"),
+                &data,
+            )
+            .await
+            .unwrap();
+        assert!(actual.contains("test-os"));
+        assert_eq!(actual, expected);
     }
 
     #[test]

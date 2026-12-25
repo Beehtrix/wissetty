@@ -50,7 +50,7 @@ where
         let files = self.services.list_current_directory().await?;
 
         let rendered_system_prompt = TemplateEngine::default().render(
-            "forge-command-generator-prompt.md",
+            "wissetty-command-generator-prompt.md",
             &serde_json::json!({"env": env, "files": files}),
         )?;
 

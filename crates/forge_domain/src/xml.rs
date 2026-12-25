@@ -1,3 +1,11 @@
+/// Tag that wraps a tool call written as text by a model without native tool
+/// support.
+pub const TOOL_CALL_TAG: &str = "wissetty_tool_call";
+
+/// Tag used for the same purpose before the rename. It is still accepted,
+/// because saved conversations and custom prompts contain it.
+pub const LEGACY_TOOL_CALL_TAG: &str = "forge_tool_call";
+
 /// Extracts content between the specified XML-style tags
 ///
 /// # Arguments

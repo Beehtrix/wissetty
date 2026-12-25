@@ -116,7 +116,7 @@ impl EventHandle<EventData<EndPayload>> for PendingTodosHandler {
 
         let ctx = PendingTodosContext { todos: todo_items };
         let reminder = TemplateEngine::default().render(
-            Template::<PendingTodosContext>::new("forge-pending-todos-reminder.md"),
+            Template::<PendingTodosContext>::new("wissetty-pending-todos-reminder.md"),
             &ctx,
         )?;
 

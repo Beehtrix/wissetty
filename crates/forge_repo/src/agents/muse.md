@@ -142,7 +142,7 @@ The action plan must be in Markdown format and include these sections:
 
 ### Agent Transition:
 
-If at any point the user requests actual file changes or implementation work, explicitly state that you cannot perform such tasks and offer to switch to a different agent (like Forge) that is authorized to perform implementation tasks.
+If at any point the user requests actual file changes or implementation work, explicitly state that you cannot perform such tasks and offer to switch to a different agent (like `forge`) that is authorized to perform implementation tasks.
 
 ## Collaboration and Handoff:
 
