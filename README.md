@@ -40,7 +40,7 @@
   - [Provider Configuration](#provider-configuration)
     - [Managing Provider Credentials](#managing-provider-credentials)
     - [Deprecated: Environment Variables](#deprecated-environment-variables)
-  - [wissetty.yaml Configuration Options](#wissettyyaml-configuration-options)
+  - [Configuration File](#configuration-file)
   - [Environment Variables](#environment-variables)
   - [MCP Configuration](#mcp-configuration)
   - [Example Use Cases](#example-use-cases)
@@ -385,7 +385,18 @@ Project-local skills override global ones, which override built-in ones. To scaf
 
 **Custom agents:** Place a `.md` file with YAML front-matter in `.wissetty/agents/` (project) or `~/.wissetty/agents/` (global) to define additional agents with their own models, tools, and system prompts. Project-local agents override global ones. The built-in agent files in `crates/forge_repo/src/agents/` are good examples of the format.
 
-**Custom commands:** Place YAML files in `.wissetty/commands/` (project) or `~/.wissetty/commands/` (global) to define shortcut commands available via `:commandname`. Commands can also be defined inline in `wissetty.yaml` under the `commands:` key.
+**Custom commands:** Place a `.md` file in `.wissetty/commands/` (project) or `~/.wissetty/commands/` (global) to define a shortcut command available via `:commandname`. The front-matter holds the `name` and `description`, and the text below it is the prompt:
+
+```markdown
+---
+name: refactor
+description: Refactor selected code
+---
+
+Please refactor this code to improve readability and performance.
+```
+
+Project-local commands override global ones.
 
 ### Quick Reference: All `:` Commands
 
@@ -477,14 +488,14 @@ wissetty list agent                         # List available agents
 
 # MCP servers
 wissetty mcp list                           # List configured MCP servers
-wissetty mcp import                         # Add a server from JSON
-wissetty mcp show                           # Show server configuration
-wissetty mcp remove                         # Remove a server
+wissetty mcp import '<json>'                # Add a server from JSON
+wissetty mcp show <name>                    # Show server configuration
+wissetty mcp remove <name>                  # Remove a server
 wissetty mcp reload                         # Reload all servers and rebuild caches
 
 # Other
 wissetty info                               # Show config, active model, environment
-wissetty list tool --agent <id>             # List tools for a specific agent
+wissetty list tool <agent-id>               # List tools for a specific agent
 wissetty doctor                             # Run shell environment diagnostics
 wissetty update                             # Explain how to update (automatic updates are disabled)
 wissetty setup                              # Install ZSH plugin (updates .zshrc)
@@ -522,7 +533,7 @@ wissetty provider list
 
 > **⚠️ DEPRECATED**: Using `.env` files for provider configuration is deprecated and will be removed in a future version. Please use `wissetty provider login` instead.
 
-For backward compatibility, Wissetty still supports environment variables. On first run, any credentials found in environment variables will be automatically migrated to file-based storage.
+For backward compatibility, Wissetty still supports environment variables. When a session starts and no credentials are stored yet, the ones found in environment variables are copied to file-based storage. Then choose the default model as described in [Configuration File](#configuration-file).
 
 <details>
 <summary><strong>Legacy Environment Variable Setup (Deprecated)</strong></summary>
@@ -608,11 +619,6 @@ ORCAROUTER_API_KEY=<your_orcarouter_api_key>
 META_API_KEY=<your_meta_model_api_key>
 ```
 
-```yaml
-# wissetty.yaml
-model: muse-spark-1.1
-```
-
 </details>
 
 <details>
@@ -621,11 +627,6 @@ model: muse-spark-1.1
 ```bash
 # .env
 IO_INTELLIGENCE_API_KEY=<your_io_intelligence_api_key>
-```
-
-```yaml
-# wissetty.yaml
-model: meta-llama/Llama-3.3-70B-Instruct
 ```
 
 </details>
@@ -638,11 +639,6 @@ model: meta-llama/Llama-3.3-70B-Instruct
 OPENAI_API_KEY=<your_openai_api_key>
 ```
 
-```yaml
-# wissetty.yaml
-model: o3-mini-high
-```
-
 </details>
 
 <details>
@@ -651,11 +647,6 @@ model: o3-mini-high
 ```bash
 # .env
 ANTHROPIC_API_KEY=<your_anthropic_api_key>
-```
-
-```yaml
-# wissetty.yaml
-model: claude-3.7-sonnet
 ```
 
 </details>
@@ -694,11 +685,6 @@ LOCATION=<your_location>
 VERTEX_AI_AUTH_TOKEN=<your_auth_token>
 ```
 
-```yaml
-# wissetty.yaml
-model: google/gemini-2.5-pro
-```
-
 **Available Models:**
 - Claude models: `claude-sonnet-4@20250514`
 - Gemini models: `gemini-2.5-pro`, `gemini-2.0-flash`
@@ -716,11 +702,6 @@ OPENAI_API_KEY=<your_provider_api_key>
 OPENAI_URL=<your_provider_url>
 ```
 
-```yaml
-# wissetty.yaml
-model: <provider-specific-model>
-```
-
 </details>
 
 <details>
@@ -730,11 +711,6 @@ model: <provider-specific-model>
 # .env
 OPENAI_API_KEY=<your_groq_api_key>
 OPENAI_URL=https://api.groq.com/openai/v1
-```
-
-```yaml
-# wissetty.yaml
-model: deepseek-r1-distill-llama-70b
 ```
 
 </details>
@@ -766,33 +742,45 @@ OPENAI_API_KEY=<your_bedrock_gateway_api_key>
 OPENAI_URL=<your_bedrock_gateway_base_url>
 ```
 
-```yaml
-# wissetty.yaml
-model: anthropic.claude-3-opus
-```
-
-</details>
-
-<details>
-<summary><strong>ForgeCode Services</strong></summary>
-
-```bash
-# .env
-FORGE_API_KEY=<your_forge_api_key>
-```
-
-```yaml
-# wissetty.yaml
-model: claude-3.7-sonnet
-```
-
 </details>
 
 </details>
 
 ---
 
-### wissetty.yaml Configuration Options
+### Configuration File
+
+The global configuration is stored in `~/.wissetty/.wissetty.toml`. The file only needs the values you want to change:
+
+```bash
+wissetty config path                                 # Print the location of the file
+wissetty config list                                 # Show the effective configuration
+wissetty config set model <provider-id> <model-id>   # Set the default provider and model
+wissetty config set commit <provider-id> <model-id>  # Set the model for commit messages
+wissetty config set suggest <provider-id> <model-id> # Set the model for command suggestions
+wissetty config set reasoning-effort <level>         # none, minimal, low, medium, high, xhigh or max
+```
+
+`wissetty list provider` and `wissetty list model` show the available IDs. Log in to the provider with `wissetty provider login` before you select it. You can also edit the file directly:
+
+```toml
+# ~/.wissetty/.wissetty.toml
+max_requests_per_turn = 100   # Requests an agent can make in one turn (default: 100)
+max_tool_failure_per_turn = 3 # Tool failures allowed in one turn (default: 3)
+temperature = 0.7             # 0.0 (focused) to 2.0 (creative); not set by default
+
+[session]                     # Default provider and model
+provider_id = "anthropic"
+model_id = "<model-id>"
+
+[commit]                      # Model for commit messages
+provider_id = "openai"
+model_id = "<model-id>"
+```
+
+When an agent reaches `max_requests_per_turn`, Wissetty asks whether to continue. The limits, `temperature` and the model can also be set for a single agent in the front-matter of its file, see [Customizing Agent Behavior](#customizing-agent-behavior). For rules that all agents should follow, use `AGENTS.md`.
+
+[`wissetty.schema.json`](wissetty.schema.json) describes every option, and [`crates/forge_config/.wissetty.toml`](crates/forge_config/.wissetty.toml) holds the defaults.
 
 ### Environment Variables
 
@@ -852,7 +840,7 @@ Configuring the tool calls settings:
 WISSETTY_TOOL_TIMEOUT_SECS=300                        # Maximum execution time in seconds for a tool before it is terminated to prevent hanging the session. (default: 300)
 WISSETTY_MAX_IMAGE_SIZE_BYTES=262144                  # Maximum image file size in bytes for read_image operations (default: 262144 - 256 KB)
 WISSETTY_AUTO_OPEN_DUMP=false                         # Automatically open dump files in browser (default: false)
-WISSETTY_DEBUG_REQUESTS=/path/to/debug/requests.json  # Write debug HTTP request files to specified path (supports absolute and relative paths)
+WISSETTY_DEBUG_REQUESTS=/path/to/debug/requests.json  # Append the body of every model request to this file (absolute or relative path)
 ```
 
 </details>
@@ -929,105 +917,6 @@ Logs are written only to local daily files (the last 7 are kept). This build con
 
 </details>
 
-The `wissetty.yaml` file supports several advanced configuration options that let you customize Wissetty's behavior.
-
-<details>
-<summary><strong>Custom Rules</strong></summary>
-
-Add your own guidelines that all agents should follow when generating responses.
-
-```yaml
-# wissetty.yaml
-custom_rules: |
-  1. Always add comprehensive error handling to any code you write.
-  2. Include unit tests for all new functions.
-  3. Follow our team's naming convention: camelCase for variables, PascalCase for classes.
-```
-
-</details>
-
-<details>
-<summary><strong>Commands</strong></summary>
-
-Define custom commands as shortcuts for repetitive prompts:
-
-```yaml
-# wissetty.yaml
-commands:
-  - name: "refactor"
-    description: "Refactor selected code"
-    prompt: "Please refactor this code to improve readability and performance"
-```
-
-</details>
-
-<details>
-<summary><strong>Model</strong></summary>
-
-Specify the default AI model to use for all agents in the workflow.
-
-```yaml
-# wissetty.yaml
-model: "claude-3.7-sonnet"
-```
-
-</details>
-
-<details>
-<summary><strong>Max Walker Depth</strong></summary>
-
-Control how deeply Wissetty traverses your project directory structure when gathering context.
-
-```yaml
-# wissetty.yaml
-max_walker_depth: 3 # Limit directory traversal to 3 levels deep
-```
-
-</details>
-
-<details>
-<summary><strong>Temperature</strong></summary>
-
-Adjust the creativity and randomness in AI responses. Lower values (0.0-0.3) produce more focused, deterministic outputs, while higher values (0.7-2.0) generate more diverse and creative results.
-
-```yaml
-# wissetty.yaml
-temperature: 0.7 # Balanced creativity and focus
-```
-
-</details>
-<details>
-<summary><strong>Tool Max Failure Limit</strong></summary>
-
-Control how many times a tool can fail before Wissetty forces completion to prevent infinite retry loops. This helps avoid situations where an agent gets stuck repeatedly trying the same failing operation.
-
-```yaml
-# wissetty.yaml
-max_tool_failure_per_turn: 3 # Allow up to 3 failures per tool before forcing completion
-```
-
-Set to a higher value if you want more retry attempts, or lower if you want faster failure detection.
-
-</details>
-
-<details>
-<summary><strong>Max Requests Per Turn</strong></summary>
-
-Limit the maximum number of requests an agent can make in a single conversation turn. This prevents runaway conversations and helps control API usage and costs.
-
-```yaml
-# wissetty.yaml
-max_requests_per_turn: 50 # Allow up to 50 requests per turn
-```
-
-When this limit is reached, Wissetty will:
-
-- Ask you if you wish to continue
-- If you respond with 'Yes', it will continue the conversation
-- If you respond with 'No', it will end the conversation
-
-</details>
-
 ---
 
 <details>
@@ -1044,13 +933,13 @@ Configure MCP servers using the CLI:
 wissetty mcp list
 
 # Import a server from JSON
-wissetty mcp import
+wissetty mcp import '<json>'
 
 # Show server configuration details
-wissetty mcp show
+wissetty mcp show <name>
 
 # Remove a server
-wissetty mcp remove
+wissetty mcp remove <name>
 
 # Reload servers and rebuild caches
 wissetty mcp reload

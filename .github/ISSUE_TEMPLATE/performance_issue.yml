@@ -110,8 +110,8 @@ body:
     id: config
     attributes:
       label: Configuration
-      description: Share relevant parts of your `wissetty.yaml` (remove sensitive data)
-      render: yaml
+      description: Share relevant parts of your `~/.wissetty/.wissetty.toml` (remove sensitive data)
+      render: toml
 
   - type: textarea
     id: profiling

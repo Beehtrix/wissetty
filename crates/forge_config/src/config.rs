@@ -111,7 +111,7 @@ pub struct ProviderEntry {
     pub auth_methods: Vec<ProviderAuthMethod>,
 }
 
-/// Top-level Forge configuration merged from all sources (defaults, file,
+/// Top-level Wissetty configuration merged from all sources (defaults, file,
 /// environment).
 #[derive(Default, Debug, Setters, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Dummy)]
 #[serde(rename_all = "snake_case")]
@@ -166,7 +166,8 @@ pub struct ForgeConfig {
     /// creation.
     #[serde(default)]
     pub auto_open_dump: bool,
-    /// Directory where debug request files are written; disabled when absent.
+    /// File to which the body of every model request is appended; disabled when
+    /// absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub debug_requests: Option<PathBuf>,
     /// Path to the conversation history file; defaults to the global history
@@ -211,7 +212,7 @@ pub struct ForgeConfig {
     pub suggest: Option<ModelConfig>,
 
     // --- Workflow fields ---
-    /// Configuration for automatic Forge updates. Reserved for future use:
+    /// Configuration for automatic Wissetty updates. Reserved for future use:
     /// updates are disabled in this build and these settings have no effect.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub updates: Option<Update>,
@@ -302,7 +303,7 @@ pub struct ForgeConfig {
     #[serde(default)]
     pub research_subagent: bool,
 
-    /// Enables subagent support via the task tool; when true the forge agent
+    /// Enables subagent support via the task tool; when true the wissetty agent
     /// gains access to the `task` tool for delegating work to specialised
     /// sub-agents, and the `sage` research-only agent tool is removed.
     /// When false the `task` tool is disabled and `sage` is available instead.

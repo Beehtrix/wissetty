@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Percentage;
 
-/// Frequency at which forge checks for updates. Reserved for future use:
+/// Frequency at which Wissetty checks for updates. Reserved for future use:
 /// updates are disabled in this build.
 #[derive(Default, Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, fake::Dummy)]
 #[serde(rename_all = "snake_case")]
@@ -30,14 +30,15 @@ impl From<UpdateFrequency> for Duration {
     }
 }
 
-/// Configuration for automatic forge updates. Reserved for future use: updates
-/// are disabled in this build and these settings have no effect.
+/// Configuration for automatic Wissetty updates. Reserved for future use:
+/// updates are disabled in this build and these settings have no effect.
 #[derive(
     Debug, Clone, Serialize, Deserialize, Default, JsonSchema, Setters, PartialEq, fake::Dummy,
 )]
 #[setters(strip_option, into)]
 pub struct Update {
-    /// How frequently forge checks for updates: daily, weekly, always, or never
+    /// How frequently Wissetty checks for updates: daily, weekly, always, or
+    /// never
     pub frequency: Option<UpdateFrequency>,
     /// Whether to automatically install updates without prompting
     pub auto_update: Option<bool>,
