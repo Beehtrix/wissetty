@@ -7,7 +7,12 @@ use crate::release_matrix::ReleaseMatrix;
 /// Names the binary after its target, then uploads it with its SHA-256 sum
 const UPLOAD_SCRIPT: &str = r#"set -euo pipefail
 cp "$BINARY_PATH" "$BINARY_NAME"
-shasum -a 256 "$BINARY_NAME" > "$BINARY_NAME.sha256"
+# The Windows runners have no shasum, and older macOS has no sha256sum
+if command -v sha256sum > /dev/null; then
+  sha256sum "$BINARY_NAME" > "$BINARY_NAME.sha256"
+else
+  shasum -a 256 "$BINARY_NAME" > "$BINARY_NAME.sha256"
+fi
 gh release upload "$RELEASE_TAG" "$BINARY_NAME" "$BINARY_NAME.sha256" --clobber"#;
 
 /// Starts the binary and checks that it reports the version it was built for
@@ -158,6 +163,47 @@ mod tests {
         let actual = fixture.map(launch);
 
         let expected = [true, false, false];
+        assert_eq!(actual, expected);
+    }
+
+    /// Runs the upload script on a machine where only this checksum tool
+    /// exists, and returns the checksum file it uploads
+    fn checksum(tool: &str) -> String {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("bin");
+        fs::create_dir(&bin).unwrap();
+        for (name, body) in [
+            (tool, "echo \"${0##*/} $*\""),
+            ("cp", "exec /bin/cp \"$@\""),
+            ("gh", "exec /bin/cat \"$5\""),
+        ] {
+            let path = bin.join(name);
+            fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        fs::write(dir.path().join("built"), "binary").unwrap();
+        let output = Command::new("/bin/bash")
+            .args(["-c", UPLOAD_SCRIPT])
+            .current_dir(dir.path())
+            .env("PATH", &bin)
+            .env("RELEASE_TAG", "v3.0.0")
+            .env("BINARY_PATH", "built")
+            .env("BINARY_NAME", "wissetty-target")
+            .output()
+            .unwrap();
+        String::from_utf8(output.stdout).unwrap()
+    }
+
+    #[test]
+    fn test_upload_uses_the_checksum_tool_of_the_machine() {
+        let fixture = ["sha256sum", "shasum"];
+
+        let actual = fixture.map(checksum);
+
+        let expected = [
+            "sha256sum wissetty-target\n",
+            "shasum -a 256 wissetty-target\n",
+        ];
         assert_eq!(actual, expected);
     }
 }
