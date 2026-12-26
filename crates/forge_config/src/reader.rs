@@ -6,8 +6,8 @@ use config::ConfigBuilder;
 use config::builder::DefaultState;
 use forge_domain::{env_var, prefer_existing};
 
-use crate::ForgeConfig;
 use crate::legacy::LegacyConfig;
+use crate::{ForgeConfig, dotenv};
 
 /// Name of the TOML config file inside the base directory.
 const CONFIG_FILE: &str = ".wissetty.toml";
@@ -29,8 +29,9 @@ const ENV_ONLY_SETTINGS: [&str; 4] = ["CONFIG", "EDITOR", "BANNER", "LOG"];
 
 /// Loads all `.env` files found while walking up from the current working
 /// directory to the root, with priority given to closer (lower) directories.
-/// Executed at most once per process.
-static LOAD_DOT_ENV: LazyLock<()> = LazyLock::new(|| {
+/// Executed at most once per process. Holds the names of the variables that
+/// were left out because a file is not allowed to set them.
+static LOAD_DOT_ENV: LazyLock<Vec<String>> = LazyLock::new(|| {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let mut paths = vec![];
     let mut current = PathBuf::new();
@@ -42,12 +43,14 @@ static LOAD_DOT_ENV: LazyLock<()> = LazyLock::new(|| {
 
     paths.reverse();
 
+    let mut ignored = BTreeSet::new();
     for path in paths {
         let env_file = path.join(".env");
         if env_file.is_file() {
-            dotenvy::from_path(&env_file).ok();
+            ignored.extend(dotenv::load(&env_file));
         }
     }
+    ignored.into_iter().collect()
 });
 
 /// Caches base-path resolution for the process lifetime.
@@ -135,11 +138,17 @@ impl ConfigReader {
     /// Only names the application reads are reported, so unrelated variables
     /// starting with `FORGE_` are left out.
     pub fn deprecated_env_vars() -> Vec<String> {
-        *LOAD_DOT_ENV;
+        LazyLock::force(&LOAD_DOT_ENV);
         let names = std::env::vars_os()
             .filter_map(|(name, _)| name.into_string().ok())
             .collect();
         Self::deprecated_names(names)
+    }
+
+    /// Returns the names of the variables found in `.env` files that were not
+    /// set, because they could run code or weaken the user's own protection.
+    pub fn ignored_dotenv_vars() -> &'static [String] {
+        &LOAD_DOT_ENV
     }
 
     fn deprecated_names(names: BTreeSet<String>) -> Vec<String> {
@@ -206,7 +215,7 @@ impl ConfigReader {
     ///
     /// Returns an error if the configuration cannot be built or deserialized.
     pub fn build(self) -> crate::Result<ForgeConfig> {
-        *LOAD_DOT_ENV;
+        LazyLock::force(&LOAD_DOT_ENV);
         let config = self.builder.build()?;
         Ok(config.try_deserialize::<ForgeConfig>()?)
     }

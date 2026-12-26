@@ -2,6 +2,7 @@ mod auto_dump;
 mod compact;
 mod config;
 mod decimal;
+mod dotenv;
 mod error;
 mod http;
 mod legacy;
