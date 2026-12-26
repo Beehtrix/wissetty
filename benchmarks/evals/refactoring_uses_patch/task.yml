@@ -20,7 +20,7 @@ run:
         }
     }
     RUSTEOF
-  - WISSETTY_DEBUG_REQUESTS='{{dir}}/context.json' forgee --provider zai_coding --model {{model}} -p '{{task}}'
+  - WISSETTY_DEBUG_REQUESTS='{{dir}}/context.json' WISSETTY_SESSION__PROVIDER_ID=zai_coding WISSETTY_SESSION__MODEL_ID={{model}} wissetty-dev -p '{{task}}'
 
 parallelism: 5
 timeout: 120

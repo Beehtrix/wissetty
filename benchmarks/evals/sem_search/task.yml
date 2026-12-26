@@ -1,9 +1,9 @@
 run:
   # Clone into `tmp/task` dir
   - git clone --depth=1 --branch main https://github.com/tailcallhq/forgecode .
-  - forge workspace init --yes
-  - forge workspace sync
-  - WISSETTY_DEBUG_REQUESTS='{{dir}}/context.jsonl' WISSETTY_SESSION__PROVIDER_ID=open_router WISSETTY_SESSION__MODEL_ID={{model}} forge -p '{{task}}'
+  - wissetty-dev workspace init --yes
+  - wissetty-dev workspace sync
+  - WISSETTY_DEBUG_REQUESTS='{{dir}}/context.jsonl' WISSETTY_SESSION__PROVIDER_ID=open_router WISSETTY_SESSION__MODEL_ID={{model}} wissetty-dev -p '{{task}}'
 parallelism: 8
 timeout: 60
 early_exit: true

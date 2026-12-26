@@ -1,7 +1,7 @@
 # Evaluation for checking appropriate todo_write tool usage
 run:
   - git clone --depth=1 --branch main https://github.com/tailcallhq/forgecode .
-  - WISSETTY_OVERRIDE_PROVIDER=open_router WISSETTY_OVERRIDE_MODEL={{model}} WISSETTY_DEBUG_REQUESTS='{{dir}}/context.json' forgee -p '{{task}}'
+  - WISSETTY_DEBUG_REQUESTS='{{dir}}/context.json' WISSETTY_SESSION__PROVIDER_ID=open_router WISSETTY_SESSION__MODEL_ID={{model}} wissetty-dev -p '{{task}}'
 parallelism: 3
 timeout: 240
 early_exit: true

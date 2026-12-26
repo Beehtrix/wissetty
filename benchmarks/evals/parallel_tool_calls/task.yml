@@ -2,7 +2,7 @@
 run:
   - # Clone into `tmp/task` dir
   - git clone --depth=1 --branch main https://github.com/tailcallhq/forgecode .
-  - WISSETTY_DEBUG_REQUESTS='{{dir}}/context.json' forgee --provider open_router --model {{model}} -p '{{task}}'
+  - WISSETTY_DEBUG_REQUESTS='{{dir}}/context.json' WISSETTY_SESSION__PROVIDER_ID=open_router WISSETTY_SESSION__MODEL_ID={{model}} wissetty-dev -p '{{task}}'
 parallelism: 5
 timeout: 120
 early_exit: true
