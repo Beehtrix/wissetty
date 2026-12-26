@@ -2001,7 +2001,6 @@ dependencies = [
  "forge_stream",
  "futures",
  "serde_json",
- "tokio",
  "url",
 ]
 
@@ -2036,7 +2035,6 @@ dependencies = [
  "hex",
  "include_dir",
  "insta",
- "lazy_static",
  "merge",
  "pretty_assertions",
  "regex",
@@ -2046,7 +2044,6 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "strum",
- "strum_macros",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -2131,9 +2128,7 @@ dependencies = [
  "forge_test_kit",
  "forge_tool_macros",
  "glob",
- "indexmap 2.15.0",
  "insta",
- "is_ci",
  "merge",
  "nom",
  "pretty_assertions",
@@ -2166,7 +2161,6 @@ name = "forge_eventsource"
 version = "0.1.0"
 dependencies = [
  "forge_eventsource_stream",
- "futures",
  "futures-core",
  "futures-timer",
  "mime",
@@ -2174,7 +2168,6 @@ dependencies = [
  "pin-project-lite",
  "reqwest 0.13.5",
  "thiserror 2.0.21",
- "tokio",
 ]
 
 [[package]]
@@ -2188,7 +2181,6 @@ dependencies = [
  "pin-project-lite",
  "pretty_assertions",
  "tokio",
- "url",
 ]
 
 [[package]]
@@ -2221,10 +2213,7 @@ dependencies = [
  "bytes",
  "cacache",
  "chrono",
- "diesel",
- "diesel_migrations",
  "dirs",
- "dotenvy",
  "fake",
  "forge_app",
  "forge_config",
@@ -2232,8 +2221,6 @@ dependencies = [
  "forge_eventsource",
  "forge_fs",
  "forge_select",
- "forge_services",
- "forge_snaps",
  "forge_walker",
  "futures",
  "glob",
@@ -2249,7 +2236,6 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_urlencoded",
- "serial_test",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -2305,21 +2291,14 @@ dependencies = [
  "include_dir",
  "indexmap 2.15.0",
  "insta",
- "lazy_static",
- "libc",
- "merge",
  "nu-ansi-term",
- "nucleo",
- "nucleo-picker",
  "num-format",
  "open",
  "pretty_assertions",
- "regex",
  "rustls",
  "rustyline",
  "serde",
  "serde_json",
- "serial_test",
  "strip-ansi-escapes",
  "strum",
  "strum_macros",
@@ -2360,11 +2339,9 @@ dependencies = [
  "async-openai",
  "async-trait",
  "aws-config",
- "aws-credential-types",
  "aws-sdk-bedrockruntime",
  "aws-smithy-async",
  "aws-smithy-runtime",
- "aws-smithy-runtime-api",
  "aws-smithy-types",
  "backon",
  "base64 0.23.1",
@@ -2374,23 +2351,18 @@ dependencies = [
  "derive_setters",
  "diesel",
  "diesel_migrations",
- "dirs",
  "fake",
  "forge_app",
  "forge_config",
  "forge_domain",
  "forge_eventsource",
  "forge_eventsource_stream",
- "forge_fs",
  "forge_infra",
- "forge_json_repair",
  "forge_snaps",
- "forge_template",
  "forge_test_kit",
  "futures",
  "google-cloud-auth",
  "gray_matter",
- "handlebars",
  "insta",
  "lazy_static",
  "merge",
@@ -2401,10 +2373,8 @@ dependencies = [
  "schemars 1.2.3",
  "serde",
  "serde_json",
- "serial_test",
  "strum",
  "tempfile",
- "thiserror 2.0.21",
  "tokio",
  "tokio-stream",
  "tracing",
@@ -2459,19 +2429,15 @@ dependencies = [
  "anyhow",
  "async-recursion",
  "async-trait",
- "backon",
  "base64 0.23.1",
  "bstr",
  "bytes",
  "chrono",
  "dashmap 7.0.0-rc2",
- "derive_more",
- "derive_setters",
  "fake",
  "forge_app",
  "forge_config",
  "forge_domain",
- "forge_eventsource",
  "forge_fs",
  "forge_test_kit",
  "futures",
@@ -2484,7 +2450,6 @@ dependencies = [
  "http",
  "ignore",
  "infer",
- "lazy_static",
  "merge",
  "pretty_assertions",
  "regex",
@@ -2492,7 +2457,6 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_norway",
- "serde_urlencoded",
  "strip-ansi-escapes",
  "strum",
  "strum_macros",
@@ -2502,7 +2466,6 @@ dependencies = [
  "tokio-stream",
  "tracing",
  "url",
- "uuid",
 ]
 
 [[package]]
@@ -2510,13 +2473,10 @@ name = "forge_snaps"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "chrono",
  "forge_domain",
  "forge_fs",
- "serde",
  "tempfile",
  "tokio",
- "uuid",
 ]
 
 [[package]]
@@ -2527,12 +2487,10 @@ dependencies = [
  "colored",
  "console",
  "forge_domain",
- "indicatif",
  "pretty_assertions",
  "rand 0.10.5",
  "terminal_size",
  "tokio",
- "unicode-width 0.2.3",
 ]
 
 [[package]]
@@ -4516,19 +4474,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "indicatif"
-version = "0.18.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9433806cd6b4ec1aba79c021c7e4c58fb4c3b9977c085062e611ac929998fb0c"
-dependencies = [
- "console",
- "portable-atomic",
- "unicode-width 0.2.3",
- "unit-prefix",
- "web-time",
-]
-
-[[package]]
 name = "infer"
 version = "0.22.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5161,28 +5106,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ncp-engine"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2550888c72a8a6f7a800e51b82d9f31231419f1b1e0734b4051c7ed0fcf2b29a"
-dependencies = [
- "ncp-matcher",
- "parking_lot 0.12.5",
- "rayon",
-]
-
-[[package]]
-name = "ncp-matcher"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a2e6aa4bc41a66ec0cfe0b1665e62f1834b3d1e9079a8fc2c1284e4892daf9c1"
-dependencies = [
- "memchr",
- "unicode-normalization",
- "unicode-segmentation",
-]
-
-[[package]]
 name = "ndk-context"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5258,20 +5181,6 @@ checksum = "bf33f538733d1a5a3494b836ba913207f14d9d4a1d3cd67030c5061bdd2cac85"
 dependencies = [
  "memchr",
  "unicode-segmentation",
-]
-
-[[package]]
-name = "nucleo-picker"
-version = "0.12.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5b6287f5340a5d08d7153120d8975ba7cbd4f28ccb7f5f1fbf44fb999db1f62a"
-dependencies = [
- "crossterm 0.29.0",
- "memchr",
- "ncp-engine",
- "parking_lot 0.12.5",
- "unicode-segmentation",
- "unicode-width 0.2.3",
 ]
 
 [[package]]
@@ -6713,31 +6622,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "serial_test"
-version = "4.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a6df5ed973ad8d834e09f824f9e9f449af6b9a3745f78dec7cc752770bd3bf11"
-dependencies = [
- "futures-executor",
- "futures-util",
- "log",
- "once_cell",
- "parking_lot 0.12.5",
- "serial_test_derive",
-]
-
-[[package]]
-name = "serial_test_derive"
-version = "4.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a22144e767da4ddd8416dbf383700542ffd8a5dc493dfecedfe1fe3ad03c98ae"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
 name = "sha-1"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7988,12 +7872,6 @@ name = "unicode-xid"
 version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853"
-
-[[package]]
-name = "unit-prefix"
-version = "0.5.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "81e544489bf3d8ef66c953931f56617f423cd4b5494be343d9b9d3dda037b9a3"
 
 [[package]]
 name = "unsafe-libyaml-norway"

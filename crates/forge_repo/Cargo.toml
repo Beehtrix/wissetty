@@ -11,9 +11,6 @@ forge_config.workspace = true
 forge_domain.workspace = true
 forge_infra.workspace = true
 forge_snaps.workspace = true
-forge_fs.workspace = true
-forge_template.workspace = true
-forge_json_repair.workspace = true
 anyhow.workspace = true
 backon.workspace = true
 futures.workspace = true
@@ -29,13 +26,12 @@ bytes.workspace = true
 strum.workspace = true
 forge_eventsource.workspace = true
 forge_eventsource_stream.workspace = true
-handlebars.workspace = true
 merge.workspace = true
 aws-config.workspace = true
 aws-sdk-bedrockruntime.workspace = true
-aws-credential-types.workspace = true
 aws-smithy-types.workspace = true
-aws-smithy-runtime-api.workspace = true
+# Not used in code: these two turn on the Tokio runtime and the default HTTPS
+# client of the AWS SDK.
 aws-smithy-async.workspace = true
 aws-smithy-runtime.workspace = true
 lazy_static.workspace = true
@@ -45,10 +41,8 @@ schemars.workspace = true
 chrono = { version = "0.4", features = ["serde"] }
 diesel = { version = "2.4.1", features = ["sqlite", "r2d2", "chrono"] }
 diesel_migrations = "2.2.0"
-thiserror.workspace = true
 derive_more.workspace = true
 gray_matter = { workspace = true }
-dirs.workspace = true
 async-openai.workspace = true
 regex.workspace = true
 tempfile.workspace = true
@@ -86,8 +80,5 @@ forge_test_kit.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "time", "test-util"] }
 pretty_assertions = { workspace = true }
 insta = { workspace = true }
-serial_test = "4.0"
 fake = { version = "5.1.0", features = ["derive"] }
-derive_setters.workspace = true
 mockito = { workspace = true }
-regex = { workspace = true }

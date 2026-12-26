@@ -13,7 +13,6 @@ async-trait.workspace = true
 async-recursion.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-derive_setters.workspace = true
 tokio-stream.workspace = true
 handlebars.workspace = true
 forge_fs.workspace = true
@@ -21,9 +20,7 @@ dashmap.workspace = true
 anyhow.workspace = true
 futures.workspace = true
 reqwest.workspace = true
-derive_more.workspace = true
 regex.workspace = true
-backon.workspace = true
 thiserror.workspace = true
 htmd.workspace = true
 glob.workspace = true
@@ -41,14 +38,10 @@ strip-ansi-escapes.workspace = true
 bstr.workspace = true
 forge_app.workspace = true
 url.workspace = true
-forge_eventsource.workspace = true
-lazy_static = "1.5.0"
 forge_domain.workspace = true
 forge_config.workspace = true
-serde_urlencoded = "0.7.1"
 http.workspace = true
 infer.workspace = true
-uuid.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "time", "test-util"] }
@@ -56,5 +49,3 @@ pretty_assertions.workspace = true
 tempfile.workspace = true
 fake = { version = "5.1.0", features = ["derive"] }
 forge_test_kit.workspace = true
-
-

@@ -9,10 +9,6 @@ use colored::Colorize;
 use forge_domain::ConsoleWriter;
 use rand::RngExt;
 
-mod progress_bar;
-
-pub use progress_bar::*;
-
 const TICK_DURATION_MS: u64 = 60;
 const TICKS: &[&str; 10] = &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const MIN_TERMINAL_WIDTH: usize = 12;

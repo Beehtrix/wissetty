@@ -1,4 +1,4 @@
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 
 use anyhow::{Context as _, Result};
 use forge_app::domain::{
@@ -254,66 +254,57 @@ impl<H: HttpInfra> OpenAIProvider<H> {
     }
 
     async fn inner_models(&self) -> Result<Vec<forge_app::domain::Model>> {
-        // For Vertex AI, load models from static JSON file using VertexProvider
-        // logic
-        if self.provider.id == ProviderId::VERTEX_AI {
-            debug!("Loading Vertex AI models from static JSON file");
-            Ok(self.inner_vertex_models())
-        } else {
-            let models = self
-                .provider
-                .models()
-                .ok_or_else(|| anyhow::anyhow!("Provider models configuration is required"))?;
+        let models = self
+            .provider
+            .models()
+            .ok_or_else(|| anyhow::anyhow!("Provider models configuration is required"))?;
 
-            match models {
-                forge_domain::ModelSource::Url(url) => {
-                    debug!(url = %url, "Fetching models");
-                    match self.fetch_models(url.as_str()).await {
-                        Err(error) => {
-                            tracing::error!(error = ?error, "Failed to fetch models");
-                            anyhow::bail!(error)
-                        }
-                        Ok(response) => {
-                            // GitHub Copilot's /models endpoint uses a
-                            // different schema
-                            // (capabilities, limits, policy) than the standard
-                            // OpenAI
-                            // models response and includes models the account
-                            // cannot actually use
-                            if self.provider.id == ProviderId::GITHUB_COPILOT {
-                                let data: CopilotListModelResponse = serde_json::from_str(
-                                    &response,
-                                )
+        match models {
+            forge_domain::ModelSource::Url(url) => {
+                debug!(url = %url, "Fetching models");
+                match self.fetch_models(url.as_str()).await {
+                    Err(error) => {
+                        tracing::error!(error = ?error, "Failed to fetch models");
+                        anyhow::bail!(error)
+                    }
+                    Ok(response) => {
+                        // GitHub Copilot's /models endpoint uses a
+                        // different schema
+                        // (capabilities, limits, policy) than the standard
+                        // OpenAI
+                        // models response and includes models the account
+                        // cannot actually use
+                        if self.provider.id == ProviderId::GITHUB_COPILOT {
+                            let data: CopilotListModelResponse = serde_json::from_str(&response)
                                 .with_context(|| format_http_context(None, "GET", url))
                                 .with_context(
                                     || "Failed to deserialize GitHub Copilot models response",
                                 )?;
-                                // Offer the synthetic "auto" model first; it
-                                // lets the
-                                // service pick the model and is the included
-                                // option on
-                                // plans with limited premium requests
-                                let models = std::iter::once(copilot_auto_model())
-                                    .chain(
-                                        data.data
-                                            .into_iter()
-                                            .filter(|model| model.is_usable())
-                                            .map(Into::into),
-                                    )
-                                    .collect();
-                                return Ok(models);
-                            }
-                            let data: ListModelResponse = serde_json::from_str(&response)
-                                .with_context(|| format_http_context(None, "GET", url))
-                                .with_context(|| "Failed to deserialize models response")?;
-                            Ok(data.data.into_iter().map(Into::into).collect())
+                            // Offer the synthetic "auto" model first; it
+                            // lets the
+                            // service pick the model and is the included
+                            // option on
+                            // plans with limited premium requests
+                            let models = std::iter::once(copilot_auto_model())
+                                .chain(
+                                    data.data
+                                        .into_iter()
+                                        .filter(|model| model.is_usable())
+                                        .map(Into::into),
+                                )
+                                .collect();
+                            return Ok(models);
                         }
+                        let data: ListModelResponse = serde_json::from_str(&response)
+                            .with_context(|| format_http_context(None, "GET", url))
+                            .with_context(|| "Failed to deserialize models response")?;
+                        Ok(data.data.into_iter().map(Into::into).collect())
                     }
                 }
-                forge_domain::ModelSource::Hardcoded(models) => {
-                    debug!("Using hardcoded models");
-                    Ok(models.clone())
-                }
+            }
+            forge_domain::ModelSource::Hardcoded(models) => {
+                debug!("Using hardcoded models");
+                Ok(models.clone())
             }
         }
     }
@@ -346,15 +337,6 @@ impl<H: HttpInfra> OpenAIProvider<H> {
                 .with_context(|| ctx_message)
                 .with_context(|| "Failed to fetch the models")
         }
-    }
-
-    /// Load Vertex AI models from static JSON file
-    fn inner_vertex_models(&self) -> Vec<forge_app::domain::Model> {
-        static VERTEX_MODELS: LazyLock<Vec<forge_app::domain::Model>> = LazyLock::new(|| {
-            let models = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../vertex.json"));
-            serde_json::from_str(models).unwrap()
-        });
-        VERTEX_MODELS.clone()
     }
 }
 
@@ -623,6 +605,38 @@ mod tests {
 
     fn create_empty_response() -> serde_json::Value {
         serde_json::json!({ "data": [] })
+    }
+
+    fn create_vertex_provider(
+        models: Option<forge_domain::ModelSource<reqwest::Url>>,
+    ) -> anyhow::Result<OpenAIProvider<MockHttpClient>> {
+        let mut fixture = create_provider("https://vertex.example.com/")?;
+        fixture.provider.id = ProviderId::VERTEX_AI;
+        fixture.provider.models = models;
+        Ok(fixture)
+    }
+
+    #[tokio::test]
+    async fn test_vertex_override_uses_configured_models() {
+        let models = vec![forge_app::domain::Model::new("google/my-model")];
+        let fixture =
+            create_vertex_provider(Some(forge_domain::ModelSource::Hardcoded(models.clone())))
+                .unwrap();
+
+        let actual = fixture.inner_models().await.unwrap();
+
+        let expected = models;
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_vertex_override_without_models_is_an_error() {
+        let fixture = create_vertex_provider(None).unwrap();
+
+        let actual = fixture.inner_models().await.unwrap_err().to_string();
+
+        let expected = "Provider models configuration is required";
+        assert_eq!(actual, expected);
     }
 
     #[tokio::test]

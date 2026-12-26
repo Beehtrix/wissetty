@@ -1,7 +1,6 @@
 mod agent_registry;
 mod app_config;
 mod attachment;
-mod clipper;
 mod command;
 mod conversation;
 mod discovery;
@@ -19,7 +18,6 @@ mod tool_services;
 mod utils;
 
 pub use app_config::*;
-pub use clipper::*;
 pub use command::*;
 pub use discovery::*;
 pub use error::*;

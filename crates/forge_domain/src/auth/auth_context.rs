@@ -30,10 +30,6 @@ pub struct ApiKeyResponse {
 
 // Authorization Code Flow
 
-/// Authorization code OAuth authentication flow
-#[derive(Debug, Clone)]
-pub struct CodeAuthFlow;
-
 /// Request parameters for authorization code flow
 #[derive(Debug, Clone)]
 pub struct CodeRequest {
@@ -50,10 +46,6 @@ pub struct CodeResponse {
 }
 
 // Device Code Flow
-
-/// Device code OAuth authentication flow
-#[derive(Debug, Clone)]
-pub struct DeviceCodeAuthFlow;
 
 /// Request parameters for device code flow
 #[derive(Debug, Clone)]

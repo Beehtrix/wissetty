@@ -148,19 +148,6 @@ pub struct TitleFormat {
     pub timestamp: chrono::DateTime<chrono::Utc>,
 }
 
-pub trait TitleExt {
-    fn title_fmt(&self) -> TitleFormat;
-}
-
-impl<T> TitleExt for T
-where
-    T: Into<TitleFormat> + Clone,
-{
-    fn title_fmt(&self) -> TitleFormat {
-        self.clone().into()
-    }
-}
-
 impl TitleFormat {
     /// Create a status for executing a tool
     pub fn info(message: impl Into<String>) -> Self {
