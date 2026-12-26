@@ -1900,7 +1900,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         println!(
             "{} {} {}",
             "󱙺".bold(),
-            "FORGE 33.0k".bold(),
+            "WISSETTY 33.0k".bold(),
             " tonic-1.0".cyan()
         );
 
