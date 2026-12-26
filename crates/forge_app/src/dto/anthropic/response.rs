@@ -84,8 +84,20 @@ fn get_context_length(model_id: &str) -> Option<u64> {
         return Some(1_000_000);
     }
 
-    // Claude Sonnet 5 and Opus 5 / Opus 5.5 (1M context)
-    if model_id.starts_with("claude-sonnet-5") || model_id.starts_with("claude-opus-5") {
+    // Claude Sonnet 5, Opus 5 and Haiku 5 lines (1M context)
+    if model_id.starts_with("claude-sonnet-5")
+        || model_id.starts_with("claude-opus-5")
+        || model_id.starts_with("claude-haiku-5")
+    {
+        return Some(1_000_000);
+    }
+
+    // Claude Opus 4.6 - 4.8 and Sonnet 4.6 (1M context)
+    if model_id.starts_with("claude-opus-4-8")
+        || model_id.starts_with("claude-opus-4-7")
+        || model_id.starts_with("claude-opus-4-6")
+        || model_id.starts_with("claude-sonnet-4-6")
+    {
         return Some(1_000_000);
     }
 
@@ -718,6 +730,24 @@ mod tests {
         let actual = get_context_length("claude-sonnet-5-5");
         let expected = Some(1_000_000);
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_get_context_length_one_million_models() {
+        for model in [
+            "claude-fable-5-2",
+            "claude-opus-5-6",
+            "claude-sonnet-5-6",
+            "claude-haiku-5-5",
+            "claude-opus-4-8",
+            "claude-opus-4-7",
+            "claude-opus-4-6",
+            "claude-sonnet-4-6",
+        ] {
+            let actual = get_context_length(model);
+            let expected = Some(1_000_000);
+            assert_eq!(actual, expected, "model {}", model);
+        }
     }
 
     #[test]

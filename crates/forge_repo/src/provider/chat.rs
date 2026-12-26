@@ -112,8 +112,8 @@ impl<F: HttpInfra + EnvironmentInfra<Config = forge_config::ForgeConfig> + Sync>
     ) -> ResultStream<ChatCompletionMessage, anyhow::Error> {
         match provider.response {
             Some(ProviderResponse::OpenAI) => {
-                // Check if model is a Codex model
-                if model_id.as_str().contains("gpt-5")
+                // GPT-5 and GPT-6 models use the Responses API
+                if is_responses_model(model_id)
                     && (provider.id == ProviderId::OPENAI
                         || provider.id == ProviderId::GITHUB_COPILOT
                         || provider.id == ProviderId::CODEX)
@@ -163,5 +163,35 @@ impl<F: HttpInfra + EnvironmentInfra<Config = forge_config::ForgeConfig> + Sync>
                 provider.id
             )),
         }
+    }
+}
+
+/// Returns true for GPT models that are only fully supported by the Responses
+/// API (tool calls are not available for them in Chat Completions).
+fn is_responses_model(model_id: &ModelId) -> bool {
+    let id = model_id.as_str();
+    id.contains("gpt-5") || id.contains("gpt-6")
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn test_gpt_5_and_gpt_6_use_responses_api() {
+        let fixture = [
+            "gpt-6.3-astra",
+            "gpt-6-luna",
+            "gpt-5.6-sol",
+            "gpt-4.1",
+            "o3",
+        ];
+
+        let actual = fixture.map(|id| is_responses_model(&ModelId::new(id)));
+
+        let expected = [true, true, true, false, false];
+        assert_eq!(actual, expected);
     }
 }

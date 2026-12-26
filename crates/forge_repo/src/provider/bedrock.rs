@@ -169,6 +169,7 @@ impl BedrockProvider {
             && !model_id.starts_with("eu.")
             && !model_id.starts_with("apac.")
             && !model_id.starts_with("au.")
+            && !model_id.starts_with("jp.")
         {
             format!("{}{}", prefix, model_id)
         } else {
@@ -1247,6 +1248,14 @@ mod tests {
         let fixture = bedrock_provider_fixture("us-east-1");
         let actual = fixture.transform_model_id("us.anthropic.claude-3-5-sonnet-20241022-v2:0");
         let expected = "us.anthropic.claude-3-5-sonnet-20241022-v2:0";
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_transform_model_id_keeps_jp_prefix() {
+        let fixture = bedrock_provider_fixture("ap-northeast-1");
+        let actual = fixture.transform_model_id("jp.anthropic.claude-opus-5-5");
+        let expected = "jp.anthropic.claude-opus-5-5";
         assert_eq!(actual, expected);
     }
 

@@ -55,7 +55,7 @@ impl<T: HttpInfra> Google<T> {
         model: &ModelId,
         context: Context,
     ) -> ResultStream<ChatCompletionMessage, anyhow::Error> {
-        let request = Request::from(context);
+        let request = Request::for_model(model.as_str(), context);
 
         // Google models are specified in the URL path, not the request body
         // URL format: {base_url}/models/{model}:streamGenerateContent?alt=sse
