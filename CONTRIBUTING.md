@@ -4,6 +4,7 @@
 
 - Open an issue before a larger change, so the approach can be agreed first.
 - Read `AGENTS.md`. Its code, test and documentation rules apply to everyone.
+- Read the [tool guidelines](contributing/tool-guidelines.md) before you add or change a tool of the agent.
 - Follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Setup
@@ -24,6 +25,7 @@ Review snapshot changes with `cargo insta review` before you commit them.
 - Branch from `main` and name the branch `feat/...` or `fix/...`.
 - Use [Conventional Commits](https://www.conventionalcommits.org/) for titles.
 - Keep one topic per pull request and add tests for behaviour changes.
+- Update the matching page in `docs/` in the same pull request when users can see the change. `AGENTS.md` lists which page covers what.
 - The files in `.github/workflows` that start with a generated-file warning come from `crates/forge_ci`. Change the generator, not the YAML.
 
 ## Dependencies
