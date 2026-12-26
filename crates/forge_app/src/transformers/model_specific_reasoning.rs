@@ -28,7 +28,8 @@ impl ModelSpecificReasoning {
     fn family(&self) -> AnthropicModelFamily {
         let id = self.model_id.to_lowercase();
         if id.contains("opus-5")
-            || id.contains("sonnet-5-5")
+            || id.contains("sonnet-5")
+            || id.contains("haiku-5")
             || id.contains("opus-4-8")
             || id.contains("48-opus")
             || id.contains("opus-4-7")
@@ -36,16 +37,13 @@ impl ModelSpecificReasoning {
             || id.contains("mythos")
             || id.contains("fable")
         {
-            // Opus 5.5, Sonnet 5.5, Opus 5 and Opus 4.8 share Opus 4.7's API
-            // contract: adaptive thinking only (legacy `budget_tokens`
-            // returns 400) and non-default sampling params (`temperature`/
-            // `top_p`/`top_k`) return 400. Sonnet 5.5 must be matched here,
-            // before the broader `sonnet-5` check below, since it also
-            // supports `xhigh` natively and must not be rewritten to `max`.
+            // Every Claude 5 model, Opus 4.8 and Opus 4.7 share one API
+            // contract: adaptive thinking only (legacy `budget_tokens` returns
+            // 400), non-default sampling params (`temperature`/`top_p`/`top_k`)
+            // return 400, and `xhigh` is supported natively.
             AnthropicModelFamily::AdaptiveOnly
         } else if id.contains("opus-4-6")
             || id.contains("46-opus")
-            || id.contains("sonnet-5")
             || id.contains("sonnet-4-6")
             || id.contains("46-sonnet")
         {
@@ -97,7 +95,7 @@ impl Transformer for ModelSpecificReasoning {
                     warn!(
                         model = %self.model_id,
                         dropped_max_tokens = max_tokens,
-                        "Dropping `reasoning.max_tokens` for Opus 4.7/4.8: extended thinking budgets are unsupported. Use `reasoning.effort` to control thinking depth instead."
+                        "Dropping `reasoning.max_tokens` for this model: extended thinking budgets are unsupported. Use `reasoning.effort` to control thinking depth instead."
                     );
                 }
                 context.temperature = None;
@@ -267,26 +265,33 @@ mod tests {
     }
 
     #[test]
-    fn test_sonnet_5_remains_adaptive_friendly() {
-        // Guards the ordering of the family predicates: matching Sonnet 5.5
-        // as AdaptiveOnly must not pull plain Sonnet 5 along with it.
-        let fixture = Context::default().reasoning(ReasoningConfig {
-            enabled: Some(true),
-            max_tokens: None,
-            effort: Some(Effort::XHigh),
-            exclude: None,
-        });
+    fn test_claude_5_models_drop_max_tokens_and_sampling_params() {
+        for model in [
+            "claude-fable-5-2",
+            "claude-opus-5-6",
+            "claude-sonnet-5",
+            "claude-sonnet-5-6",
+            "claude-haiku-5-5",
+            "global.anthropic.claude-haiku-5-5",
+        ] {
+            let fixture = fixture_context_with_sampling().reasoning(ReasoningConfig {
+                enabled: Some(true),
+                max_tokens: Some(8000),
+                effort: Some(Effort::XHigh),
+                exclude: None,
+            });
 
-        let actual = ModelSpecificReasoning::new("claude-sonnet-5").transform(fixture);
+            let actual = ModelSpecificReasoning::new(model).transform(fixture);
 
-        let expected = Context::default().reasoning(ReasoningConfig {
-            enabled: Some(true),
-            max_tokens: None,
-            effort: Some(Effort::Max),
-            exclude: None,
-        });
+            let expected = Context::default().reasoning(ReasoningConfig {
+                enabled: Some(true),
+                max_tokens: None,
+                effort: Some(Effort::XHigh),
+                exclude: None,
+            });
 
-        assert_eq!(actual, expected);
+            assert_eq!(actual, expected, "model {}", model);
+        }
     }
 
     #[test]
