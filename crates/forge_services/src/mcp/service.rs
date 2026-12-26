@@ -120,18 +120,16 @@ where
         }
 
         // Apply the trust gate. The prompt was already shown at startup via
-        // init_mcp, so on first tool use the user's decision is re-applied by
-        // calling filter_trusted again.
-        let trusted_mcp = self.manager.filter_trusted(raw_mcp).await?;
+        // init_mcp, so on first tool use the user's saved decision is applied.
+        let trusted_mcp = self.manager.read_trusted_mcp_config().await?;
 
-        self.update_mcp(trusted_mcp).await
+        // Remember the hash of the raw config, because is_config_modified
+        // compares against it. With the trusted one, every call would
+        // reconnect all servers after a project config was rejected.
+        self.update_mcp(trusted_mcp, raw_mcp.cache_key()).await
     }
 
-    async fn update_mcp(&self, mcp: McpConfig) -> Result<(), anyhow::Error> {
-        // Use the raw config hash (pre-trust-gate) so that is_config_modified
-        // always compares against the original file hash, preventing
-        // infinite re-prompt loops when some servers are rejected.
-        let new_hash = mcp.cache_key();
+    async fn update_mcp(&self, mcp: McpConfig, new_hash: u64) -> Result<(), anyhow::Error> {
         self.clear_tools().await;
 
         // Clear failed servers map before attempting new connections
@@ -245,10 +243,9 @@ where
         // Apply the trust gate before computing the cache key so that rejected
         // servers are excluded. Using the raw config hash would allow a stale
         // KV cache entry (populated before a rejection) to be returned,
-        // bypassing filter_trusted entirely and leaking rejected tools
+        // bypassing the trust gate entirely and leaking rejected tools
         // into requests.
-        let raw_mcp = self.manager.read_mcp_config(None).await?;
-        let trusted_mcp = self.manager.filter_trusted(raw_mcp).await?;
+        let trusted_mcp = self.manager.read_trusted_mcp_config().await?;
         let config_hash = trusted_mcp.cache_key();
 
         // Check if cache is valid (exists and not expired)
@@ -275,8 +272,7 @@ where
         // discarded — servers are NOT connected here. Connections
         // remain lazy and happen on first tool use
         // via ensure_mcp_initialized.
-        let raw_mcp = self.manager.read_mcp_config(None).await?;
-        let _ = self.manager.filter_trusted(raw_mcp).await?;
+        let _ = self.manager.read_trusted_mcp_config().await?;
         Ok(())
     }
 }
@@ -285,6 +281,7 @@ where
 mod tests {
     use std::collections::BTreeMap;
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use fake::{Fake, Faker};
     use forge_app::domain::{
@@ -322,7 +319,12 @@ mod tests {
 
     // ── Mock config manager ──────────────────────────────────────────────────
 
-    struct MockMcpManager;
+    /// Has one trusted server, and optionally one rejected server that only
+    /// the raw config contains.
+    #[derive(Default)]
+    struct MockMcpManager {
+        rejected: bool,
+    }
 
     #[async_trait::async_trait]
     impl McpConfigManager for MockMcpManager {
@@ -332,6 +334,12 @@ mod tests {
                 ServerName::from("test-server".to_string()),
                 McpServerConfig::new_stdio("echo", vec![], None),
             );
+            if self.rejected {
+                servers.insert(
+                    ServerName::from("rejected-server".to_string()),
+                    McpServerConfig::new_stdio("false", vec![], None),
+                );
+            }
             Ok(McpConfig { mcp_servers: servers })
         }
 
@@ -343,16 +351,17 @@ mod tests {
             Ok(())
         }
 
-        async fn filter_trusted(&self, raw: McpConfig) -> anyhow::Result<McpConfig> {
-            // In tests all configs are implicitly trusted.
-            Ok(raw)
+        async fn read_trusted_mcp_config(&self) -> anyhow::Result<McpConfig> {
+            Self::default().read_mcp_config(None).await
         }
     }
 
     // ── Mock infrastructure ──────────────────────────────────────────────────
 
-    #[derive(Clone)]
-    struct MockInfra;
+    #[derive(Clone, Default)]
+    struct MockInfra {
+        connections: Arc<AtomicUsize>,
+    }
 
     #[async_trait::async_trait]
     impl McpServerInfra for MockInfra {
@@ -364,6 +373,7 @@ mod tests {
             _env_vars: &BTreeMap<String, String>,
             _environment: &Environment,
         ) -> anyhow::Result<MockMcpClient> {
+            self.connections.fetch_add(1, Ordering::SeqCst);
             Ok(MockMcpClient)
         }
     }
@@ -418,7 +428,10 @@ mod tests {
     // ── Fixture ──────────────────────────────────────────────────────────────
 
     fn fixture() -> ForgeMcpService<MockMcpManager, MockInfra, MockMcpClient> {
-        ForgeMcpService::new(Arc::new(MockMcpManager), Arc::new(MockInfra))
+        ForgeMcpService::new(
+            Arc::new(MockMcpManager::default()),
+            Arc::new(MockInfra::default()),
+        )
     }
 
     #[test]
@@ -462,6 +475,23 @@ mod tests {
         // Already in legacy format — should not double-convert
         let actual = ToolName::new("mcp_github_tool_create_issue").to_legacy_mcp_name();
         assert_eq!(actual, None);
+    }
+
+    #[tokio::test]
+    async fn test_rejected_server_does_not_cause_reconnects() {
+        let infra = MockInfra::default();
+        let fixture: ForgeMcpService<_, _, MockMcpClient> = ForgeMcpService::new(
+            Arc::new(MockMcpManager { rejected: true }),
+            Arc::new(infra.clone()),
+        );
+        let call = ToolCallFull::new(ToolName::new("mcp_test_server_tool_test_tool"));
+
+        fixture.execute_mcp(call.clone()).await.unwrap();
+        fixture.execute_mcp(call).await.unwrap();
+
+        let actual = infra.connections.load(Ordering::SeqCst);
+        let expected = 1;
+        assert_eq!(actual, expected);
     }
 
     // ── Concurrent initialisation test ──────────────────────────────────────

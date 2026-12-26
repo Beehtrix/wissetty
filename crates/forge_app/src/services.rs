@@ -218,10 +218,16 @@ pub trait McpConfigManager: Send + Sync {
     /// Responsible for writing the McpConfig on disk.
     async fn write_mcp_config(&self, config: &McpConfig, scope: &Scope) -> anyhow::Result<()>;
 
-    /// Returns the trusted subset of MCP servers, prompting interactively for
-    /// any project-local config file not yet approved. Must be called once at
-    /// the startup boundary, never on pure config-read paths.
-    async fn filter_trusted(&self, raw: McpConfig) -> anyhow::Result<McpConfig>;
+    /// Loads the MCP servers that may be connected to, prompting interactively
+    /// for a project-local config file that isn't approved yet. The user's own
+    /// servers are always trusted. A rejected project-local file contributes
+    /// nothing, so it can't replace a user's server of the same name. Never
+    /// call this on pure config-read paths.
+    ///
+    /// # Errors
+    /// Returns an error if a config or the trust store can't be read or
+    /// written, or if the prompt fails.
+    async fn read_trusted_mcp_config(&self) -> anyhow::Result<McpConfig>;
 }
 
 #[async_trait::async_trait]
@@ -643,8 +649,8 @@ impl<I: Services> McpConfigManager for I {
             .await
     }
 
-    async fn filter_trusted(&self, raw: McpConfig) -> anyhow::Result<McpConfig> {
-        self.mcp_config_manager().filter_trusted(raw).await
+    async fn read_trusted_mcp_config(&self) -> anyhow::Result<McpConfig> {
+        self.mcp_config_manager().read_trusted_mcp_config().await
     }
 }
 

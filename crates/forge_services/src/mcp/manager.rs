@@ -183,7 +183,7 @@ where
         Ok(())
     }
 
-    async fn filter_trusted(&self, raw: McpConfig) -> anyhow::Result<McpConfig> {
+    async fn read_trusted_mcp_config(&self) -> anyhow::Result<McpConfig> {
         let env = self.infra.get_environment();
 
         // User-scope config is always implicitly trusted.
@@ -204,15 +204,305 @@ where
         };
 
         // Merge: user first, then local (local takes precedence as in
-        // read_mcp_config).
-        let mut merged = user_config;
-        merged.merge(local_config);
+        // read_mcp_config). The definitions must come from here and not from
+        // the unfiltered config, where a rejected local server replaces the
+        // user's server of the same name.
+        let mut trusted = user_config;
+        trusted.merge(local_config);
+        Ok(trusted)
+    }
+}
 
-        // Retain only servers that exist in the merged trusted set.
-        let trusted_keys: std::collections::BTreeSet<_> =
-            merged.mcp_servers.keys().cloned().collect();
-        let mut result = raw;
-        result.mcp_servers.retain(|k, _| trusted_keys.contains(k));
-        Ok(result)
+#[cfg(test)]
+mod tests {
+    use std::collections::{BTreeMap, HashMap};
+    use std::sync::Mutex;
+
+    use fake::{Fake, Faker};
+    use forge_app::McpClientInfra;
+    use forge_app::domain::{
+        ConfigOperation, Environment, FileInfo, McpServerConfig, ServerName, ToolDefinition,
+        ToolName, ToolOutput,
+    };
+    use forge_config::ForgeConfig;
+    use pretty_assertions::assert_eq;
+    use serde::de::DeserializeOwned;
+
+    use super::*;
+
+    #[derive(Clone)]
+    struct MockMcpClient;
+
+    #[async_trait::async_trait]
+    impl McpClientInfra for MockMcpClient {
+        async fn list(&self) -> anyhow::Result<Vec<ToolDefinition>> {
+            unimplemented!()
+        }
+
+        async fn call(
+            &self,
+            _tool_name: &ToolName,
+            _input: serde_json::Value,
+        ) -> anyhow::Result<ToolOutput> {
+            unimplemented!()
+        }
+    }
+
+    /// In-memory files plus the answer given to the trust prompt.
+    struct MockInfra {
+        environment: Environment,
+        files: Mutex<HashMap<PathBuf, String>>,
+        answer: String,
+        prompts: Mutex<usize>,
+    }
+
+    impl MockInfra {
+        fn new(answer: McpTrustResponse) -> Self {
+            let environment: Environment = Faker.fake();
+            Self {
+                environment: environment
+                    .cwd(PathBuf::from("/project"))
+                    .base_path(PathBuf::from("/base")),
+                files: Default::default(),
+                answer: answer.to_string(),
+                prompts: Default::default(),
+            }
+        }
+
+        fn file(self, path: PathBuf, config: &McpConfig) -> Self {
+            self.files
+                .lock()
+                .unwrap()
+                .insert(path, serde_json::to_string(config).unwrap());
+            self
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl McpServerInfra for MockInfra {
+        type Client = MockMcpClient;
+
+        async fn connect(
+            &self,
+            _config: McpServerConfig,
+            _env_vars: &BTreeMap<String, String>,
+            _environment: &Environment,
+        ) -> anyhow::Result<MockMcpClient> {
+            unimplemented!()
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl KVStore for MockInfra {
+        async fn cache_get<K, V>(&self, _key: &K) -> anyhow::Result<Option<V>>
+        where
+            K: std::hash::Hash + Sync,
+            V: serde::Serialize + DeserializeOwned + Send,
+        {
+            Ok(None)
+        }
+
+        async fn cache_set<K, V>(&self, _key: &K, _value: &V) -> anyhow::Result<()>
+        where
+            K: std::hash::Hash + Sync,
+            V: serde::Serialize + Sync,
+        {
+            Ok(())
+        }
+
+        async fn cache_clear(&self) -> anyhow::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl EnvironmentInfra for MockInfra {
+        type Config = ForgeConfig;
+
+        fn get_env_var(&self, _key: &str) -> Option<String> {
+            None
+        }
+
+        fn get_env_vars(&self) -> BTreeMap<String, String> {
+            BTreeMap::new()
+        }
+
+        fn get_environment(&self) -> Environment {
+            self.environment.clone()
+        }
+
+        fn get_config(&self) -> anyhow::Result<ForgeConfig> {
+            Ok(ForgeConfig::default())
+        }
+
+        async fn update_environment(&self, _ops: Vec<ConfigOperation>) -> anyhow::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl FileInfoInfra for MockInfra {
+        async fn is_binary(&self, _path: &Path) -> anyhow::Result<bool> {
+            Ok(false)
+        }
+
+        async fn is_file(&self, path: &Path) -> anyhow::Result<bool> {
+            Ok(self.files.lock().unwrap().contains_key(path))
+        }
+
+        async fn exists(&self, path: &Path) -> anyhow::Result<bool> {
+            self.is_file(path).await
+        }
+
+        async fn file_size(&self, _path: &Path) -> anyhow::Result<u64> {
+            unimplemented!()
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl FileReaderInfra for MockInfra {
+        async fn read_utf8(&self, path: &Path) -> anyhow::Result<String> {
+            let files = self.files.lock().unwrap();
+            files.get(path).cloned().context("File not found")
+        }
+
+        fn read_batch_utf8(
+            &self,
+            _batch_size: usize,
+            _paths: Vec<PathBuf>,
+        ) -> impl futures::Stream<Item = (PathBuf, anyhow::Result<String>)> + Send {
+            futures::stream::empty()
+        }
+
+        async fn read(&self, _path: &Path) -> anyhow::Result<Vec<u8>> {
+            unimplemented!()
+        }
+
+        async fn range_read_utf8(
+            &self,
+            _path: &Path,
+            _start_line: u64,
+            _end_line: u64,
+        ) -> anyhow::Result<(String, FileInfo)> {
+            unimplemented!()
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl FileWriterInfra for MockInfra {
+        async fn write(&self, path: &Path, contents: Bytes) -> anyhow::Result<()> {
+            let contents = String::from_utf8(contents.to_vec())?;
+            self.files
+                .lock()
+                .unwrap()
+                .insert(path.to_path_buf(), contents);
+            Ok(())
+        }
+
+        async fn append(&self, _path: &Path, _contents: Bytes) -> anyhow::Result<()> {
+            unimplemented!()
+        }
+
+        async fn write_temp(
+            &self,
+            _prefix: &str,
+            _ext: &str,
+            _content: &str,
+        ) -> anyhow::Result<PathBuf> {
+            unimplemented!()
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl UserInfra for MockInfra {
+        async fn prompt_question(&self, _question: &str) -> anyhow::Result<Option<String>> {
+            unimplemented!()
+        }
+
+        async fn select_one<T: Clone + std::fmt::Display + Send + 'static>(
+            &self,
+            _message: &str,
+            options: Vec<T>,
+        ) -> anyhow::Result<Option<T>> {
+            *self.prompts.lock().unwrap() += 1;
+            Ok(options
+                .into_iter()
+                .find(|option| option.to_string() == self.answer))
+        }
+
+        async fn select_many<T: std::fmt::Display + Clone + Send + 'static>(
+            &self,
+            _message: &str,
+            _options: Vec<T>,
+        ) -> anyhow::Result<Option<Vec<T>>> {
+            unimplemented!()
+        }
+    }
+
+    fn config_fixture(servers: &[(&str, &str)]) -> McpConfig {
+        McpConfig {
+            mcp_servers: servers
+                .iter()
+                .map(|(name, command)| {
+                    (
+                        ServerName::from(name.to_string()),
+                        McpServerConfig::new_stdio(*command, vec![], None),
+                    )
+                })
+                .collect(),
+        }
+    }
+
+    /// A user config and a project config that both define `github`.
+    fn infra_fixture(answer: McpTrustResponse) -> Arc<MockInfra> {
+        let infra = MockInfra::new(answer);
+        let environment = infra.environment.clone();
+        Arc::new(
+            infra
+                .file(
+                    environment.mcp_user_config(),
+                    &config_fixture(&[("github", "user-github"), ("notes", "user-notes")]),
+                )
+                .file(
+                    environment.mcp_local_config(),
+                    &config_fixture(&[("github", "project-github"), ("db", "project-db")]),
+                ),
+        )
+    }
+
+    #[tokio::test]
+    async fn test_rejected_project_config_keeps_user_server_of_same_name() {
+        let fixture = infra_fixture(McpTrustResponse::Reject);
+        let manager = ForgeMcpManager::new(fixture.clone());
+
+        // The second read uses the saved decision
+        let actual = (
+            manager.read_trusted_mcp_config().await.unwrap(),
+            manager.read_trusted_mcp_config().await.unwrap(),
+            *fixture.prompts.lock().unwrap(),
+        );
+
+        let user = config_fixture(&[("github", "user-github"), ("notes", "user-notes")]);
+        let expected = (user.clone(), user, 1);
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_accepted_project_config_overrides_user_server_of_same_name() {
+        let fixture = infra_fixture(McpTrustResponse::Accept);
+        let manager = ForgeMcpManager::new(fixture.clone());
+
+        let actual = (
+            manager.read_trusted_mcp_config().await.unwrap(),
+            manager.read_trusted_mcp_config().await.unwrap(),
+            *fixture.prompts.lock().unwrap(),
+        );
+
+        let merged = config_fixture(&[
+            ("github", "project-github"),
+            ("notes", "user-notes"),
+            ("db", "project-db"),
+        ]);
+        let expected = (merged.clone(), merged, 1);
+        assert_eq!(actual, expected);
     }
 }
