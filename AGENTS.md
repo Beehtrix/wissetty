@@ -137,7 +137,6 @@ A change that users can see must update the matching page in `docs/` in the same
 - Describe each topic on one page and link to it from the others.
 - Start each page with one `# ` title and use relative links between pages.
 - Add changes that users notice to the notes of the next release in `docs/releases/`, if that file exists. The draft release on GitHub shows this file after the merge.
-- The website renders these files. A new, renamed or removed page also needs a change to `site/build.mjs` in the `wissetty-web` repository.
 
 ## Plans
 
