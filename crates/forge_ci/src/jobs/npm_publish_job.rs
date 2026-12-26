@@ -10,7 +10,7 @@ fail() { echo "::error::$1"; exit 1; }
 draft=$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft) || fail "there is no release $RELEASE_TAG"
 [ "$draft" = false ] || fail "$RELEASE_TAG is not published yet"
 gh release download "$RELEASE_TAG" --dir files
-node npm/build.mjs "$RELEASE_TAG" files packages"#;
+node packaging/npm/build.mjs "$RELEASE_TAG" files packages"#;
 
 /// Starts the binary through the packages for the runner
 const START_SCRIPT: &str = r#"set -euo pipefail
@@ -52,5 +52,5 @@ pub fn npm_publish_job(release_tag: &str) -> Job {
                 .run(START_SCRIPT)
                 .add_env(("RELEASE_TAG", release_tag)),
         )
-        .add_step(Step::new("Publish Packages").run("npm/publish.sh packages"))
+        .add_step(Step::new("Publish Packages").run("packaging/npm/publish.sh packages"))
 }

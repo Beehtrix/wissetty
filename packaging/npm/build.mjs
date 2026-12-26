@@ -13,7 +13,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const root = join(here, "..");
+const root = join(here, "../..");
 
 // <process.platform>-<process.arch>: release file. The Linux binaries are
 // statically linked, so they work with every libc.

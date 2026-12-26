@@ -4,7 +4,7 @@
 
 - Open an issue before a larger change, so the approach can be agreed first.
 - Read `AGENTS.md`. Its code, test and documentation rules apply to everyone.
-- Read the [tool guidelines](contributing/tool-guidelines.md) before you add or change a tool of the agent.
+- Read the [tool guidelines](crates/forge_domain/TOOL_GUIDELINES.md) before you add or change a tool of the agent.
 - Follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Setup
@@ -54,19 +54,19 @@ There is no npm token in this repository. Each of the eight packages has the wor
 
 ```bash
 gh release download v1.0.0 --repo aigent-ist/wissetty --dir files
-node npm/build.mjs v1.0.0 files packages
+node packaging/npm/build.mjs v1.0.0 files packages
 npm login
-npm/publish.sh packages
+packaging/npm/publish.sh packages
 ```
 
 ### Homebrew
 
-`homebrew/formula.sh` prints the formula for a published release. The formula belongs in `Formula/wissetty.rb` in the `aigent-ist/homebrew-tap` repository. To update it, run this in a clone of that repository, with the path to this one:
+`packaging/homebrew/formula.sh` prints the formula for a published release. The formula belongs in `Formula/wissetty.rb` in the `aigent-ist/homebrew-tap` repository. To update it, run this in a clone of that repository, with the path to this one:
 
 ```bash
 gh release download v1.0.0 --repo aigent-ist/wissetty --pattern '*.sha256' --dir /tmp/wissetty-sums
 mkdir -p Formula
-../wissetty/homebrew/formula.sh v1.0.0 /tmp/wissetty-sums > Formula/wissetty.rb
+../wissetty/packaging/homebrew/formula.sh v1.0.0 /tmp/wissetty-sums > Formula/wissetty.rb
 ```
 
 Then run `brew install` and `brew test` with the new formula before you push it.
