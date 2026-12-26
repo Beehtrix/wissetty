@@ -2,13 +2,18 @@
 //! Follows the design specifications of Claude's [.mcp.json](https://docs.anthropic.com/en/docs/claude-code/tutorials#set-up-model-context-protocol-mcp)
 
 use std::collections::BTreeMap;
+use std::hash::{Hash, Hasher};
 use std::ops::Deref;
 
 use derive_more::{Deref, Display, From};
 use derive_setters::Setters;
 use merge::Merge;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use strum::IntoEnumIterator;
 use strum_macros::{Display as StrumDisplay, EnumIter, EnumString};
+
+use crate::Error;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Scope {
@@ -36,6 +41,7 @@ impl McpServerConfig {
             env: env.unwrap_or_default(),
             timeout: None,
             disable: false,
+            protocol_version: McpProtocolVersionSetting::Unset,
         })
     }
 
@@ -47,6 +53,7 @@ impl McpServerConfig {
             timeout: None,
             disable: false,
             oauth: McpOAuthSetting::AutoDetect,
+            protocol_version: McpProtocolVersionSetting::Unset,
         })
     }
 
@@ -62,6 +69,93 @@ impl McpServerConfig {
         match self {
             McpServerConfig::Stdio(_) => "STDIO",
             McpServerConfig::Http(_) => "HTTP",
+        }
+    }
+
+    /// Returns the protocol version to use for this server.
+    ///
+    /// # Errors
+    /// Returns `Error::InvalidMcpProtocolVersion` if the configured value is
+    /// not a supported version.
+    pub fn protocol_version(&self) -> Result<McpProtocolVersion, Error> {
+        match self {
+            McpServerConfig::Stdio(v) => v.protocol_version.version(),
+            McpServerConfig::Http(v) => v.protocol_version.version(),
+        }
+    }
+}
+
+/// MCP protocol versions that can be set for a server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, StrumDisplay, EnumIter, EnumString)]
+pub enum McpProtocolVersion {
+    #[strum(serialize = "2024-11-05")]
+    V2024_11_05,
+    #[strum(serialize = "2025-03-26")]
+    V2025_03_26,
+    #[strum(serialize = "2025-06-18")]
+    V2025_06_18,
+    /// Newest version with the `initialize` handshake, used when none is set.
+    #[strum(serialize = "2025-11-25")]
+    V2025_11_25,
+    /// Version without a handshake, which starts with `server/discover`.
+    #[strum(serialize = "2026-07-28")]
+    V2026_07_28,
+}
+
+impl McpProtocolVersion {
+    /// Returns all versions as a comma-separated list for messages.
+    pub fn allowed_values() -> String {
+        Self::iter()
+            .map(|version| version.to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+}
+
+/// The `protocolVersion` of a server as written in the configuration.
+///
+/// The JSON value is kept without a check, so that an invalid one fails only
+/// its own server and not the whole file.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, From)]
+#[serde(untagged)]
+pub enum McpProtocolVersionSetting {
+    /// The field is absent. An explicit `null` is a value and not absent.
+    #[default]
+    #[serde(skip_deserializing)]
+    Unset,
+    /// The value from the file, valid or not.
+    Set(Value),
+}
+
+impl McpProtocolVersionSetting {
+    /// Returns true if the field is absent.
+    pub fn is_unset(&self) -> bool {
+        matches!(self, Self::Unset)
+    }
+
+    /// Returns the version to use, `2025-11-25` if the field is absent.
+    ///
+    /// # Errors
+    /// Returns `Error::InvalidMcpProtocolVersion` if the value is not a
+    /// supported version.
+    pub fn version(&self) -> Result<McpProtocolVersion, Error> {
+        match self {
+            Self::Unset => Ok(McpProtocolVersion::V2025_11_25),
+            Self::Set(value) => value
+                .as_str()
+                .and_then(|version| version.parse().ok())
+                .ok_or_else(|| Error::InvalidMcpProtocolVersion(value.clone())),
+        }
+    }
+}
+
+/// Adds nothing for an absent field, because trust decisions are saved by the
+/// hash of the configuration and must stay valid.
+impl Hash for McpProtocolVersionSetting {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        if let Self::Set(value) = self {
+            state.write_u8(0xFF);
+            value.hash(state);
         }
     }
 }
@@ -90,9 +184,18 @@ pub struct McpStdioServer {
     /// remove it from the config.
     #[serde(default)]
     pub disable: bool,
+
+    /// MCP protocol version to use with this server, `2025-11-25` by default.
+    #[serde(
+        rename = "protocolVersion",
+        default,
+        skip_serializing_if = "McpProtocolVersionSetting::is_unset"
+    )]
+    pub protocol_version: McpProtocolVersionSetting,
 }
 
-#[derive(Default, Debug, Clone, Serialize, Deserialize, PartialEq, Hash)]
+#[derive(Default, Debug, Clone, Serialize, Deserialize, Setters, PartialEq, Hash)]
+#[setters(strip_option, into)]
 pub struct McpHttpServer {
     /// Url of the MCP server (auto-detects HTTP vs SSE transport)
     #[serde(skip_serializing_if = "String::is_empty", alias = "serverUrl")]
@@ -125,6 +228,14 @@ pub struct McpHttpServer {
         serialize_with = "McpOAuthSetting::serialize_flexible"
     )]
     pub oauth: McpOAuthSetting,
+
+    /// MCP protocol version to use with this server, `2025-11-25` by default.
+    #[serde(
+        rename = "protocolVersion",
+        default,
+        skip_serializing_if = "McpProtocolVersionSetting::is_unset"
+    )]
+    pub protocol_version: McpProtocolVersionSetting,
 }
 
 impl McpHttpServer {
@@ -301,8 +412,6 @@ impl McpConfig {
     /// `BTreeMap` ensures consistent field ordering regardless of insertion
     /// order.
     pub fn cache_key(&self) -> u64 {
-        use std::hash::{Hash, Hasher};
-
         let mut hasher = fnv::FnvHasher::default();
         Hash::hash(self, &mut hasher);
         hasher.finish()
@@ -426,6 +535,161 @@ mod tests {
         let actual = fixture.cache_key();
 
         let expected = 14622380200696748212;
+        assert_eq!(actual, expected);
+    }
+
+    /// Parses a configuration with one server, local or remote, that has the
+    /// given `protocolVersion`.
+    fn version_fixture(server: &str, version: Value) -> anyhow::Result<McpConfig> {
+        let mut server: Value = serde_json::from_str(server)?;
+        server["protocolVersion"] = version;
+        Ok(serde_json::from_value(
+            serde_json::json!({"mcpServers": {"server": server}}),
+        )?)
+    }
+
+    fn versions(config: &McpConfig) -> Vec<Result<McpProtocolVersion, String>> {
+        config
+            .mcp_servers
+            .values()
+            .map(|server| server.protocol_version().map_err(|error| error.to_string()))
+            .collect()
+    }
+
+    const LOCAL: &str = r#"{"command":"node"}"#;
+    const REMOTE: &str = r#"{"url":"https://example.com/mcp"}"#;
+
+    #[test]
+    fn test_mcp_config_hash_without_protocol_version() {
+        use pretty_assertions::assert_eq;
+
+        // The expected values were computed before `protocolVersion` existed
+        let fixture = [
+            r#"{"mcpServers":{"local":{"command":"node","args":["index.js"],"env":{"KEY":"value"},"timeout":30}}}"#,
+            r#"{"mcpServers":{"remote":{"url":"https://example.com/mcp","headers":{"X-Key":"value"},"timeout":30,"oauth":{"clientId":"client"}}}}"#,
+            r#"{"mcpServers":{"remote":{"url":"https://example.com/mcp"}}}"#,
+        ];
+
+        let actual =
+            fixture.map(|json| serde_json::from_str::<McpConfig>(json).unwrap().cache_key());
+
+        let expected = [
+            1416617860180293622,
+            5301660165695730552,
+            4874868726060661366,
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_mcp_config_hash_depends_on_protocol_version() {
+        use pretty_assertions::assert_eq;
+
+        for server in [LOCAL, REMOTE] {
+            let unset = format!(r#"{{"mcpServers":{{"server":{server}}}}}"#);
+            let fixture = [
+                serde_json::from_str(&unset).unwrap(),
+                version_fixture(server, "2025-11-25".into()).unwrap(),
+                version_fixture(server, "2026-07-28".into()).unwrap(),
+                version_fixture(server, Value::Null).unwrap(),
+            ];
+
+            let actual = fixture
+                .iter()
+                .map(McpConfig::cache_key)
+                .collect::<std::collections::BTreeSet<_>>()
+                .len();
+
+            let expected = fixture.len();
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[test]
+    fn test_protocol_version_allowed_values() {
+        use pretty_assertions::assert_eq;
+
+        for server in [LOCAL, REMOTE] {
+            let fixture = [
+                "2024-11-05",
+                "2025-03-26",
+                "2025-06-18",
+                "2025-11-25",
+                "2026-07-28",
+            ];
+
+            let actual =
+                fixture.map(|version| versions(&version_fixture(server, version.into()).unwrap()));
+
+            let expected = [
+                vec![Ok(McpProtocolVersion::V2024_11_05)],
+                vec![Ok(McpProtocolVersion::V2025_03_26)],
+                vec![Ok(McpProtocolVersion::V2025_06_18)],
+                vec![Ok(McpProtocolVersion::V2025_11_25)],
+                vec![Ok(McpProtocolVersion::V2026_07_28)],
+            ];
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[test]
+    fn test_protocol_version_default() {
+        use pretty_assertions::assert_eq;
+
+        let fixture = format!(r#"{{"mcpServers":{{"a":{LOCAL},"b":{REMOTE}}}}}"#);
+
+        let actual = versions(&serde_json::from_str(&fixture).unwrap());
+
+        let expected = vec![Ok(McpProtocolVersion::V2025_11_25); 2];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_protocol_version_invalid_value_fails_only_its_server() {
+        use pretty_assertions::assert_eq;
+
+        for value in ["\"2025-01-01\"", "null", "20251125", "{\"a\":1}"] {
+            let fixture = format!(
+                r#"{{"mcpServers":{{
+                    "a":{{"command":"node","protocolVersion":{value}}},
+                    "b":{{"url":"https://example.com/mcp","protocolVersion":{value}}},
+                    "c":{LOCAL}
+                }}}}"#
+            );
+
+            let actual = versions(&serde_json::from_str(&fixture).unwrap());
+
+            let error = format!(
+                "Invalid protocolVersion {value}. Allowed values: \
+                 2024-11-05, 2025-03-26, 2025-06-18, 2025-11-25, 2026-07-28"
+            );
+            let expected = vec![
+                Err(error.clone()),
+                Err(error),
+                Ok(McpProtocolVersion::V2025_11_25),
+            ];
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[test]
+    fn test_protocol_version_round_trip() {
+        use pretty_assertions::assert_eq;
+
+        // `disable` is always written
+        let fixture = serde_json::json!({"mcpServers": {
+            "a": {"command": "node", "disable": false, "protocolVersion": "2026-07-28"},
+            "b": {"url": "https://example.com", "disable": false, "protocolVersion": "2024-11-05"},
+            "c": {"command": "node", "disable": false, "protocolVersion": null},
+            "d": {"url": "https://example.com", "disable": false, "protocolVersion": 5},
+            "e": {"command": "node", "disable": false},
+            "f": {"url": "https://example.com", "disable": false},
+        }});
+
+        let config: McpConfig = serde_json::from_value(fixture.clone()).unwrap();
+        let actual = serde_json::to_value(config).unwrap();
+
+        let expected = fixture;
         assert_eq!(actual, expected);
     }
 
