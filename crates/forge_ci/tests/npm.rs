@@ -65,7 +65,7 @@ impl Release {
     /// Creates the packages where Node.js finds them
     fn build(&self, tag: &str) -> Output {
         Command::new("node")
-            .arg(root().join("npm/build.mjs"))
+            .arg(root().join("packaging/npm/build.mjs"))
             .args([tag, "files", "node_modules/@wissetty"])
             .current_dir(self.0.path())
             .output()

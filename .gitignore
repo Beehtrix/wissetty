@@ -53,4 +53,4 @@ bench/__pycache__
 !crates/forge_repo/src/fixtures/syntax/javascript/*.js
 
 # The command of the npm package
-!npm/cli/bin/wissetty.js
+!packaging/npm/cli/bin/wissetty.js

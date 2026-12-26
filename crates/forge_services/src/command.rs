@@ -28,7 +28,7 @@ impl<F> CommandLoaderService<F> {
         parse_command_iter(
             [(
                 "github-pr-description",
-                include_str!("../../../commands/github-pr-description.md"),
+                include_str!("commands/github-pr-description.md"),
             )]
             .into_iter()
             .map(|(name, content)| (name.to_string(), content.to_string())),

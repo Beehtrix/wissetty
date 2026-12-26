@@ -34,7 +34,7 @@ jobs:
         draft=$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft) || fail "there is no release $RELEASE_TAG"
         [ "$draft" = false ] || fail "$RELEASE_TAG is not published yet"
         gh release download "$RELEASE_TAG" --dir files
-        node npm/build.mjs "$RELEASE_TAG" files packages
+        node packaging/npm/build.mjs "$RELEASE_TAG" files packages
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         GH_REPO: ${{ github.repository }}
@@ -53,6 +53,6 @@ jobs:
       env:
         RELEASE_TAG: ${{ inputs.tag }}
     - name: Publish Packages
-      run: npm/publish.sh packages
+      run: packaging/npm/publish.sh packages
 concurrency:
   group: npm

@@ -38,7 +38,7 @@ fn release() -> TempDir {
 
 fn formula(tag: &str, release: &TempDir) -> Output {
     Command::new("sh")
-        .arg(root().join("homebrew/formula.sh"))
+        .arg(root().join("packaging/homebrew/formula.sh"))
         .arg(tag)
         .arg(release.path())
         .output()
