@@ -779,6 +779,7 @@ mod tests {
             timeout: None,
             disable: false,
             oauth: Default::default(),
+            protocol_version: Default::default(),
         };
 
         let resolved = resolve_http_templates(http, &env_vars).unwrap();
@@ -810,6 +811,7 @@ mod tests {
                     .client_id("my-client")
                     .client_secret("{{env.SECRET}}"),
             ),
+            protocol_version: Default::default(),
         };
 
         let actual = resolve_http_templates(fixture, &env_vars).unwrap().oauth;
@@ -1114,6 +1116,7 @@ mod tests {
             timeout: None,
             disable: false,
             oauth: Default::default(),
+            protocol_version: Default::default(),
         };
 
         let resolved = resolve_http_templates(http, &env_vars).unwrap();
@@ -1135,6 +1138,7 @@ mod tests {
             timeout: None,
             disable: true,
             oauth: Default::default(),
+            protocol_version: Default::default(),
         };
 
         let resolved = resolve_http_templates(http, &env_vars).unwrap();

@@ -23,16 +23,16 @@ Out of scope: automatic detection, HTTP+SSE, sampling, roots, tasks, prompts, re
 
 ## Status
 
-- Done: code and rmcp 3.12.0 source read; plan written, reduced to the core of the issue (Decision 8) and approved in review round 15.
-- Next: task 1. Later commits update this section together with the code.
+- Done: code and rmcp 3.12.0 source read; plan written, reduced to the core of the issue (Decision 8) and approved in review round 15; tasks 1–4, the field in the configuration with its tests.
+- Next: task 5.
 - Open questions: none.
 
 ## Implementation Plan
 
-- [ ] 1. Create a domain type for the setting in `crates/forge_domain/src/mcp.rs`, with rustdoc: unset, or the JSON value from the file. See Decision 1.
-- [ ] 2. Give it an accessor that returns the version to use, `2025-11-25` when unset, or a `thiserror` domain error that names the field and lists the five allowed values. Document the error in its rustdoc.
-- [ ] 3. Write its hash by hand, so that an unset field adds nothing. See Decision 2.
-- [ ] 4. Put the field last in `McpStdioServer` (`crates/forge_domain/src/mcp.rs:71`) and `McpHttpServer` (`crates/forge_domain/src/mcp.rs:96`), named `protocolVersion` in JSON and skipped when unset. Derive the same setters for both, and adapt the two constructors and the tests that build these types.
+- [x] 1. Create a domain type for the setting in `crates/forge_domain/src/mcp.rs`, with rustdoc: unset, or the JSON value from the file. See Decision 1.
+- [x] 2. Give it an accessor that returns the version to use, `2025-11-25` when unset, or a `thiserror` domain error that names the field and lists the five allowed values. Document the error in its rustdoc.
+- [x] 3. Write its hash by hand, so that an unset field adds nothing. See Decision 2.
+- [x] 4. Put the field last in `McpStdioServer` (`crates/forge_domain/src/mcp.rs:71`) and `McpHttpServer` (`crates/forge_domain/src/mcp.rs:96`), named `protocolVersion` in JSON and skipped when unset. Derive the same setters for both, and adapt the two constructors and the tests that build these types.
 - [ ] 5. Validate the version first in `create_connection` (`crates/forge_infra/src/mcp_client.rs:105`), before a process starts or a request is sent.
 - [ ] 6. Introduce one private handshake function that maps the version to the rmcp lifecycle and the client info, and use it at all three connection points: stdio (`crates/forge_infra/src/mcp_client.rs:132`), standard HTTP (`crates/forge_infra/src/mcp_client.rs:186`) and HTTP with a token (`crates/forge_infra/src/mcp_client.rs:231`). See Decision 3.
 - [ ] 7. Keep typed version errors away from the OAuth check at `crates/forge_infra/src/mcp_client.rs:149`, and attach the hint to failed handshakes. See Decision 4.
