@@ -402,4 +402,7 @@ pub trait AgentRepository: Send + Sync {
     /// Load lightweight metadata for all agents without requiring a configured
     /// provider or model.
     async fn get_agent_infos(&self) -> anyhow::Result<Vec<forge_domain::AgentInfo>>;
+
+    /// List the agent files that could not be parsed, sorted by path.
+    async fn get_invalid_agents(&self) -> anyhow::Result<Vec<forge_domain::InvalidDefinition>>;
 }

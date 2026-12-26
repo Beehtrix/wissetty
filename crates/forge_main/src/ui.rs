@@ -17,8 +17,8 @@ use forge_app::{AllProviderModels, CommitResult, ToolResolver, summarize_provide
 use forge_config::{ConfigReader, ForgeConfig};
 use forge_display::MarkdownFormat;
 use forge_domain::{
-    AuthMethod, ChatResponseContent, ConsoleWriter, ContextMessage, ProviderModels, Role,
-    TitleFormat, UserCommand, env_var,
+    AuthMethod, ChatResponseContent, ConsoleWriter, ContextMessage, InvalidDefinition,
+    ProviderModels, Role, TitleFormat, UserCommand, env_var,
 };
 use forge_fs::ForgeFS;
 use forge_select::{ForgeWidget, SelectRow};
@@ -68,6 +68,20 @@ fn filter_skills(skills: Vec<forge_domain::Skill>, custom: bool) -> Vec<forge_do
         .into_iter()
         .filter(|skill| !custom || !skill.builtin)
         .collect()
+}
+
+/// Replaces control characters with their escape sequences. The name and the
+/// content of a copied file could otherwise change what the terminal shows.
+fn escape_control_characters(text: &str) -> String {
+    let mut escaped = String::new();
+    for c in text.chars() {
+        if c.is_control() {
+            escaped.extend(c.escape_default());
+        } else {
+            escaped.push(c);
+        }
+    }
+    escaped
 }
 
 /// Formats an MCP server config for display, redacting sensitive information.
@@ -148,6 +162,42 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         for (provider_id, error) in failures {
             let title = TitleFormat::warning(format!("Skipped {provider_id}"))
                 .sub_title(summarize_provider_failure(error));
+            self.writeln_to_stderr(title.display().to_string())?;
+        }
+        Ok(())
+    }
+
+    /// Warns about agent files that were left out because they could not be
+    /// parsed. Written to stderr so that lists on stdout can still be parsed.
+    async fn warn_invalid_agents(&mut self) -> anyhow::Result<()> {
+        let files = self.api.get_invalid_agents().await;
+        self.warn_invalid_definitions("agent", files)
+    }
+
+    /// Warns about command files that were left out because they could not be
+    /// parsed. Written to stderr so that lists on stdout can still be parsed.
+    async fn warn_invalid_commands(&mut self) -> anyhow::Result<()> {
+        let files = self.api.get_invalid_commands().await;
+        self.warn_invalid_definitions("command", files)
+    }
+
+    fn warn_invalid_definitions(
+        &mut self,
+        kind: &str,
+        files: anyhow::Result<Vec<InvalidDefinition>>,
+    ) -> anyhow::Result<()> {
+        let files = match files {
+            Ok(files) => files,
+            Err(error) => {
+                // The caller loads the same files and reports this error itself
+                tracing::warn!(error = ?error, "Failed to look for invalid {kind} files");
+                return Ok(());
+            }
+        };
+        for file in files {
+            let path = escape_control_characters(&file.path.display().to_string());
+            let title = TitleFormat::warning(format!("Skipped {kind} file {path}"))
+                .sub_title(escape_control_characters(&file.reason));
             self.writeln_to_stderr(title.display().to_string())?;
         }
         Ok(())
@@ -1317,6 +1367,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
 
     async fn on_show_agents(&mut self, porcelain: bool, custom: bool) -> anyhow::Result<()> {
         let agents = self.api.get_agent_infos().await?;
+        self.warn_invalid_agents().await?;
 
         if agents.is_empty() {
             return Ok(());
@@ -1524,6 +1575,8 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
     /// Lists all the commands
     async fn on_show_commands(&mut self, porcelain: bool) -> anyhow::Result<()> {
         let custom_commands = self.api.get_commands().await?;
+        self.warn_invalid_agents().await?;
+        self.warn_invalid_commands().await?;
 
         if porcelain {
             self.writeln(self.commands_porcelain().await?)?;
@@ -1542,6 +1595,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
     /// Lists only custom commands (used by `forge run`)
     async fn on_show_custom_commands(&mut self, porcelain: bool) -> anyhow::Result<()> {
         let custom_commands = self.api.get_commands().await?;
+        self.warn_invalid_commands().await?;
         let mut info = Info::new();
 
         for command in custom_commands {
@@ -3863,6 +3917,10 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
             }
         }
 
+        // Before the commands, whose error would end this function
+        self.warn_invalid_agents().await?;
+        self.warn_invalid_commands().await?;
+
         // Register all the commands
         self.command.register_all(commands_result?);
 
@@ -4590,6 +4648,16 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn test_escape_control_characters_gives_one_plain_line() {
+        let fixture = "a\u{1b}[2Jb\nc żółw";
+
+        let actual = escape_control_characters(fixture);
+
+        let expected = "a\\u{1b}[2Jb\\nc żółw";
+        assert_eq!(actual, expected);
+    }
+
     // Note: Tests for confirm_delete_conversation are disabled because
     // ForgeSelect::confirm is not easily mockable in the current
     // architecture. The functionality is tested through integration tests
