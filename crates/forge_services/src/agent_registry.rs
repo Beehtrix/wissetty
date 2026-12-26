@@ -3,7 +3,7 @@ use std::sync::Arc;
 use dashmap::DashMap;
 use forge_app::domain::AgentId;
 use forge_app::{AgentRepository, EnvironmentInfra};
-use forge_domain::{Agent, AgentInfo};
+use forge_domain::{Agent, AgentInfo, InvalidDefinition};
 use tokio::sync::RwLock;
 
 /// AgentRegistryService manages the active-agent ID and a registry of runtime
@@ -104,6 +104,10 @@ impl<R: AgentRepository + EnvironmentInfra<Config = forge_config::ForgeConfig> +
 
     async fn get_agent_infos(&self) -> anyhow::Result<Vec<AgentInfo>> {
         self.repository.get_agent_infos().await
+    }
+
+    async fn get_invalid_agents(&self) -> anyhow::Result<Vec<InvalidDefinition>> {
+        self.repository.get_invalid_agents().await
     }
 
     async fn get_agent(&self, agent_id: &AgentId) -> anyhow::Result<Option<Agent>> {
