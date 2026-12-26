@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 use std::ops::Deref;
+use std::time::Duration;
 
 use derive_more::{Deref, Display, From};
 use derive_setters::Setters;
@@ -42,6 +43,7 @@ impl McpServerConfig {
             timeout: None,
             disable: false,
             protocol_version: McpProtocolVersionSetting::Unset,
+            connect_timeout: McpConnectTimeout::default(),
         })
     }
 
@@ -54,6 +56,7 @@ impl McpServerConfig {
             disable: false,
             oauth: McpOAuthSetting::AutoDetect,
             protocol_version: McpProtocolVersionSetting::Unset,
+            connect_timeout: McpConnectTimeout::default(),
         })
     }
 
@@ -82,6 +85,26 @@ impl McpServerConfig {
             McpServerConfig::Stdio(v) => v.protocol_version.version(),
             McpServerConfig::Http(v) => v.protocol_version.version(),
         }
+    }
+
+    /// Returns the time limit for connecting to this server and reading its
+    /// tools.
+    pub fn connect_timeout(&self) -> Duration {
+        match self {
+            McpServerConfig::Stdio(v) => v.connect_timeout.duration(),
+            McpServerConfig::Http(v) => v.connect_timeout.duration(),
+        }
+    }
+
+    /// Returns the time limit for a tool call, or `None` if this server uses
+    /// the general limit. The value 0 counts as not set.
+    pub fn call_timeout(&self) -> Option<Duration> {
+        match self {
+            McpServerConfig::Stdio(v) => v.timeout,
+            McpServerConfig::Http(v) => v.timeout,
+        }
+        .filter(|seconds| *seconds > 0)
+        .map(Duration::from_secs)
     }
 }
 
@@ -160,6 +183,41 @@ impl Hash for McpProtocolVersionSetting {
     }
 }
 
+/// The `connectTimeout` of a server in seconds, as written in the
+/// configuration.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, From)]
+#[from(u64)]
+#[serde(transparent)]
+pub struct McpConnectTimeout(Option<u64>);
+
+impl McpConnectTimeout {
+    const DEFAULT: Duration = Duration::from_secs(30);
+
+    /// Returns true if the field is absent.
+    pub fn is_unset(&self) -> bool {
+        self.0.is_none()
+    }
+
+    /// Returns the limit to use, 30 seconds if the field is absent or 0.
+    pub fn duration(&self) -> Duration {
+        match self.0 {
+            None | Some(0) => Self::DEFAULT,
+            Some(seconds) => Duration::from_secs(seconds),
+        }
+    }
+}
+
+/// Adds nothing for an absent field, like [`McpProtocolVersionSetting`]. The
+/// first byte differs from the one there, so the two fields cannot be confused.
+impl Hash for McpConnectTimeout {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        if let Some(seconds) = self.0 {
+            state.write_u8(0xFE);
+            seconds.hash(state);
+        }
+    }
+}
+
 #[derive(Default, Debug, Clone, Serialize, Deserialize, Setters, PartialEq, Hash)]
 #[setters(strip_option, into)]
 pub struct McpStdioServer {
@@ -192,6 +250,15 @@ pub struct McpStdioServer {
         skip_serializing_if = "McpProtocolVersionSetting::is_unset"
     )]
     pub protocol_version: McpProtocolVersionSetting,
+
+    /// Time limit in seconds for connecting and reading the tools, 30 by
+    /// default.
+    #[serde(
+        rename = "connectTimeout",
+        default,
+        skip_serializing_if = "McpConnectTimeout::is_unset"
+    )]
+    pub connect_timeout: McpConnectTimeout,
 }
 
 #[derive(Default, Debug, Clone, Serialize, Deserialize, Setters, PartialEq, Hash)]
@@ -236,6 +303,15 @@ pub struct McpHttpServer {
         skip_serializing_if = "McpProtocolVersionSetting::is_unset"
     )]
     pub protocol_version: McpProtocolVersionSetting,
+
+    /// Time limit in seconds for connecting and reading the tools, 30 by
+    /// default.
+    #[serde(
+        rename = "connectTimeout",
+        default,
+        skip_serializing_if = "McpConnectTimeout::is_unset"
+    )]
+    pub connect_timeout: McpConnectTimeout,
 }
 
 impl McpHttpServer {
@@ -601,6 +677,54 @@ mod tests {
                 .len();
 
             let expected = fixture.len();
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[test]
+    fn test_mcp_config_hash_depends_on_connect_timeout() {
+        use pretty_assertions::assert_eq;
+
+        for server in [LOCAL, REMOTE] {
+            let fixture = ["", r#","connectTimeout":5"#, r#","connectTimeout":60"#].map(|field| {
+                let server = server.replace('}', &format!("{field}}}"));
+                let json = format!(r#"{{"mcpServers":{{"server":{server}}}}}"#);
+                serde_json::from_str::<McpConfig>(&json).unwrap()
+            });
+
+            let actual = fixture
+                .iter()
+                .map(McpConfig::cache_key)
+                .collect::<std::collections::BTreeSet<_>>()
+                .len();
+
+            let expected = fixture.len();
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[test]
+    fn test_timeouts_of_a_server() {
+        use pretty_assertions::assert_eq;
+
+        for server in [LOCAL, REMOTE] {
+            let fixture = [
+                "",
+                r#","connectTimeout":0,"timeout":0"#,
+                r#","connectTimeout":5,"timeout":7"#,
+            ]
+            .map(|fields| {
+                let json = server.replace('}', &format!("{fields}}}"));
+                serde_json::from_str::<McpServerConfig>(&json).unwrap()
+            });
+
+            let actual = fixture.map(|config| (config.connect_timeout(), config.call_timeout()));
+
+            let expected = [
+                (Duration::from_secs(30), None),
+                (Duration::from_secs(30), None),
+                (Duration::from_secs(5), Some(Duration::from_secs(7))),
+            ];
             assert_eq!(actual, expected);
         }
     }

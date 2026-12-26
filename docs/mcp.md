@@ -56,6 +56,7 @@ A server with `command` is a program that Wissetty starts. A server with `url` i
 | `headers` | remote | HTTP headers |
 | `oauth` | remote | [OAuth settings](#authenticate-with-oauth) |
 | `timeout` | both | Time limit for a call in seconds, default `tool_timeout_secs` (300) |
+| `connectTimeout` | both | Time limit in seconds for connecting and reading the tools, default 30 |
 | `disable` | both | `true` turns the server off |
 | `protocolVersion` | both | [MCP protocol version](#set-the-protocol-version), default `2025-11-25` |
 
@@ -117,7 +118,16 @@ Most servers need no settings. For a server that requires a registered client, u
 | `authUrl`, `tokenUrl` | Addresses, if the server does not announce them |
 | `redirectUri` | Local callback address, default `http://127.0.0.1:8765/callback` |
 
+The `headers` of the server are sent with OAuth too, except `Authorization`, because the token of the login takes its place.
+
 Set `"oauth": false` to turn OAuth off for a server. Tokens are saved in `.mcp-credentials.json` in the data directory.
+
+## What the agent gets from a tool
+
+- **Text** and the text of resources are passed on. A link to a resource is passed on as its name and address.
+- **Images** are passed on as images, after the text.
+- **Audio** and binary resources are replaced by a short note with their type and size.
+- **Structured data** is passed on as JSON if the result has no other content.
 
 ## Inspect, reload, and remove servers
 

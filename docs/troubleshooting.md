@@ -61,7 +61,8 @@ wissetty mcp reload
 - **A local server does not start:** run its `command` with its `args` in the terminal and read the error.
 - **A remote server refuses access:** sign in again with `wissetty mcp logout <name>` and `wissetty mcp login <name>`. If a header uses `{{env.NAME}}`, check that the variable is set.
 - **`MCP handshake with protocol version … failed`:** the server may need another version. Set its [`protocolVersion`](mcp.md#set-the-protocol-version), then run `wissetty mcp reload`.
-- **A server is slow:** raise its `timeout`.
+- **`Connecting to the MCP server took longer than …`:** the server starts slowly, for example because it is downloaded first. Raise its [`connectTimeout`](mcp.md#connect-local-and-remote-servers).
+- **A tool needs a long time:** raise the `timeout` of its server.
 
 ## Collect and redact logs
 
