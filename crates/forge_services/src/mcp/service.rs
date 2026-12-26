@@ -318,17 +318,17 @@ where
         }
     }
 
-    /// Cuts a text that is longer than `limit` characters and saves all of it to
-    /// a file, which the text then names.
+    /// Cuts a text that is longer than `limit` characters and saves all of it
+    /// to a file, which the text then names.
     async fn shorten(&self, text: String, limit: usize) -> String {
-        let Some((end, _)) = text.char_indices().nth(limit) else {
+        if text.chars().nth(limit).is_none() {
             return text;
-        };
+        }
         match self.infra.write_temp("forge_mcp_", ".txt", &text).await {
             Ok(path) => format!(
                 "{}\n\n[Cut after {limit} characters. The full text is in {}. If its lines are \
                  very long, use the shell to search it, because the read tool cuts them.]",
-                &text[..end],
+                text.chars().take(limit).collect::<String>(),
                 path.display()
             ),
             Err(error) => {
@@ -453,7 +453,6 @@ mod tests {
     use std::time::Duration;
 
     use bytes::Bytes;
-
     use fake::{Fake, Faker};
     use forge_app::domain::{
         ConfigOperation, Environment, Image, McpConfig, McpServerConfig, McpServers, Scope,

@@ -94,7 +94,8 @@ fn describe_mcp_call(input: &ToolCallFull) -> String {
     format!("{} {shown}", input.name)
 }
 
-/// Returns the time limit for calls to an MCP server: its own one, or `default`.
+/// Returns the time limit for calls to an MCP server: its own one, or
+/// `default`.
 fn mcp_call_limit(config: &McpConfig, server: &ServerName, default: Duration) -> Duration {
     let server = config.mcp_servers.get(server);
     server.and_then(|s| s.call_timeout()).unwrap_or(default)
