@@ -141,6 +141,8 @@ Wissetty builds the summary itself from the messages and tool calls, without ano
 
 ### `[http]`: network connections
 
+These settings apply to requests to model providers, except Amazon Bedrock. They do not apply to signing in with OAuth, to web pages read by the `fetch` tool, or to MCP servers.
+
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `connect_timeout_secs` | `30` | Time to connect |
