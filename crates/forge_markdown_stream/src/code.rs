@@ -1,6 +1,5 @@
 //! Code block rendering with syntax highlighting and line wrapping.
 
-use streamdown_render::code::code_wrap;
 use syntect::easy::HighlightLines;
 use syntect::highlighting::ThemeSet;
 use syntect::parsing::SyntaxSet;
@@ -9,6 +8,42 @@ use syntect::util::as_24_bit_terminal_escaped;
 use crate::utils::{ThemeMode, detect_theme_mode};
 
 const RESET: &str = "\x1b[0m";
+
+/// Columns kept free next to the code
+const RESERVED_WIDTH: usize = 4;
+
+/// Splits a line of code that is wider than the available width.
+///
+/// Lines are split between characters and not at word boundaries. Only the
+/// first part keeps the indentation.
+///
+/// # Arguments
+/// * `text` - The line of code
+/// * `width` - The width in characters, including the indentation
+///
+/// Returns the number of indentation characters and the parts of the line.
+fn code_wrap(text: &str, width: usize) -> (usize, Vec<String>) {
+    let indent = text.chars().take_while(|c| c.is_whitespace()).count();
+    let content: Vec<char> = text.chars().skip(indent).collect();
+    let available = width.saturating_sub(RESERVED_WIDTH + indent);
+
+    if available == 0 || content.len() <= available {
+        return (indent, vec![text.to_string()]);
+    }
+
+    let mut lines: Vec<String> = content
+        .chunks(available)
+        .map(|part| part.iter().collect())
+        .collect();
+    while lines.last().is_some_and(|line| line.trim().is_empty()) {
+        lines.pop();
+    }
+    if let Some(first) = lines.first_mut() {
+        first.insert_str(0, &" ".repeat(indent));
+    }
+
+    (indent, lines)
+}
 
 /// Code block highlighter using syntect.
 pub struct CodeHighlighter {
@@ -63,8 +98,7 @@ impl CodeHighlighter {
         margin: &str,
         width: usize,
     ) -> Vec<String> {
-        // Use code_wrap with pretty_broken=true for line wrapping
-        let (indent, wrapped_lines) = code_wrap(line, width, true);
+        let (indent, wrapped_lines) = code_wrap(line, width);
 
         let mut result = Vec::new();
 
@@ -91,34 +125,45 @@ impl CodeHighlighter {
 
 #[cfg(test)]
 mod tests {
-    use streamdown_render::code::code_wrap;
+    use pretty_assertions::assert_eq;
+
+    use super::code_wrap;
 
     #[test]
     fn test_code_wrap_short_line() {
-        let (indent, lines) = code_wrap("let x = 1;", 80, true);
-        assert_eq!(indent, 0);
-        assert_eq!(lines.len(), 1);
-        assert_eq!(lines[0], "let x = 1;");
-    }
-
-    #[test]
-    fn test_code_wrap_with_indent() {
-        let (indent, lines) = code_wrap("    let x = 1;", 80, true);
-        assert_eq!(indent, 4);
-        assert_eq!(lines.len(), 1);
+        let actual = code_wrap("    let x = 1;", 80);
+        let expected = (4, vec!["    let x = 1;".to_string()]);
+        assert_eq!(actual, expected);
     }
 
     #[test]
     fn test_code_wrap_long_line() {
-        let long_line = "x".repeat(100);
-        let (_, lines) = code_wrap(&long_line, 40, true);
-        assert!(lines.len() > 1);
+        let actual = code_wrap("  żółw界abcdef", 10);
+        let expected = (
+            2,
+            vec!["  żółw".to_string(), "界abc".to_string(), "def".to_string()],
+        );
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_code_wrap_drops_trailing_whitespace_lines() {
+        let actual = code_wrap("abcd        ", 8);
+        let expected = (0, vec!["abcd".to_string()]);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_code_wrap_keeps_line_without_room() {
+        let actual = code_wrap("abcdef", 4);
+        let expected = (0, vec!["abcdef".to_string()]);
+        assert_eq!(actual, expected);
     }
 
     #[test]
     fn test_code_wrap_empty() {
-        let (indent, lines) = code_wrap("", 80, true);
-        assert_eq!(indent, 0);
-        assert_eq!(lines.len(), 1);
+        let actual = code_wrap("", 80);
+        let expected = (0, vec![String::new()]);
+        assert_eq!(actual, expected);
     }
 }

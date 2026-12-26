@@ -13,7 +13,6 @@ path = "src/lib.rs"
 streamdown-parser = "0.1.4"
 streamdown-core = "0.1.4"
 streamdown-ansi = "0.1.4"
-streamdown-render = "0.1.4"
 syntect.workspace = true
 colored.workspace = true
 unicode-width = "0.2"
