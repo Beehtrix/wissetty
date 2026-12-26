@@ -3,6 +3,11 @@
 //! This crate provides common utilities for testing, including fixture loading
 //! helpers that reduce boilerplate in test code.
 
+#[cfg(feature = "tls")]
+mod tls;
+#[cfg(feature = "tls")]
+pub use tls::TlsServer;
+
 /// Loads a fixture file from the calling crate's directory
 ///
 /// # Arguments

@@ -1,4 +1,5 @@
 use forge_app::OAuthHttpProvider;
+use forge_config::HttpConfig;
 use forge_domain::{AuthCodeParams, OAuthConfig, OAuthTokenResponse};
 use oauth2::{CsrfToken, PkceCodeChallenge, Scope};
 use serde::Serialize;
@@ -6,7 +7,16 @@ use serde::Serialize;
 use crate::auth::util::*;
 
 /// Standard RFC-compliant OAuth provider
-pub struct StandardHttpProvider;
+pub struct StandardHttpProvider {
+    http: Option<HttpConfig>,
+}
+
+impl StandardHttpProvider {
+    /// Creates the provider with the network settings of the application.
+    pub fn new(http: Option<HttpConfig>) -> Self {
+        Self { http }
+    }
+}
 
 #[derive(Debug, Serialize)]
 struct StandardTokenRequest<'a> {
@@ -99,7 +109,7 @@ impl OAuthHttpProvider for StandardHttpProvider {
 
     /// Create HTTP client with provider-specific headers/behavior
     fn build_http_client(&self, config: &OAuthConfig) -> anyhow::Result<reqwest::Client> {
-        build_http_client(config.custom_headers.as_ref())
+        build_http_client(self.http.as_ref(), config.custom_headers.as_ref())
     }
 }
 
@@ -126,7 +136,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_standard_provider_build_auth_url() {
-        let provider = StandardHttpProvider;
+        let provider = StandardHttpProvider::new(None);
         let config = test_oauth_config();
 
         let result = provider.build_auth_url(&config).await.unwrap();

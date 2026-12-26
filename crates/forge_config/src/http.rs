@@ -54,6 +54,29 @@ pub struct HttpConfig {
     pub root_cert_paths: Option<Vec<String>>,
 }
 
+/// Settings used when the configuration has no `[http]` section.
+impl Default for HttpConfig {
+    fn default() -> Self {
+        Self {
+            connect_timeout_secs: 30,
+            read_timeout_secs: 900,
+            pool_idle_timeout_secs: 90,
+            pool_max_idle_per_host: 5,
+            max_redirects: 10,
+            hickory: false,
+            tls_backend: TlsBackend::Default,
+            min_tls_version: None,
+            max_tls_version: None,
+            adaptive_window: true,
+            keep_alive_interval_secs: Some(60),
+            keep_alive_timeout_secs: 10,
+            keep_alive_while_idle: true,
+            accept_invalid_certs: false,
+            root_cert_paths: None,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;

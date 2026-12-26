@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use forge_app::{AuthStrategy, OAuthHttpProvider, StrategyFactory};
+use forge_config::HttpConfig;
 use forge_domain::{
     ApiKey, ApiKeyRequest, AuthContextRequest, AuthContextResponse, AuthCredential, CodeRequest,
     DeviceCodeRequest, OAuthConfig, OAuthTokenResponse, OAuthTokens, ProviderId, URLParam,
@@ -130,11 +131,17 @@ pub struct OAuthCodeStrategy<T> {
     provider_id: ProviderId,
     config: OAuthConfig,
     adapter: T,
+    http: Option<HttpConfig>,
 }
 
 impl<T> OAuthCodeStrategy<T> {
-    pub fn new(adapter: T, provider_id: ProviderId, config: OAuthConfig) -> Self {
-        Self { config, provider_id, adapter }
+    pub fn new(
+        adapter: T,
+        provider_id: ProviderId,
+        config: OAuthConfig,
+        http: Option<HttpConfig>,
+    ) -> Self {
+        Self { config, provider_id, adapter, http }
     }
 }
 
@@ -197,6 +204,7 @@ impl<T: OAuthHttpProvider> AuthStrategy for OAuthCodeStrategy<T> {
 
     async fn refresh(&self, credential: &AuthCredential) -> anyhow::Result<AuthCredential> {
         refresh_oauth_credential(
+            self.http.as_ref(),
             credential,
             &self.config,
             chrono::Duration::hours(1),
@@ -210,11 +218,12 @@ impl<T: OAuthHttpProvider> AuthStrategy for OAuthCodeStrategy<T> {
 pub struct OAuthDeviceStrategy {
     provider_id: ProviderId,
     config: OAuthConfig,
+    http: Option<HttpConfig>,
 }
 
 impl OAuthDeviceStrategy {
-    pub fn new(provider_id: ProviderId, config: OAuthConfig) -> Self {
-        Self { provider_id, config }
+    pub fn new(provider_id: ProviderId, config: OAuthConfig, http: Option<HttpConfig>) -> Self {
+        Self { provider_id, config, http }
     }
 }
 
@@ -239,9 +248,10 @@ impl AuthStrategy for OAuthDeviceStrategy {
         }
 
         // Build HTTP client with custom headers
-        let http_client = build_http_client(self.config.custom_headers.as_ref()).map_err(|e| {
-            AuthError::InitiationFailed(format!("Failed to build HTTP client: {e}"))
-        })?;
+        let http_client =
+            build_http_client(self.http.as_ref(), self.config.custom_headers.as_ref()).map_err(
+                |e| AuthError::InitiationFailed(format!("Failed to build HTTP client: {e}")),
+            )?;
 
         let http_fn = |req| github_compliant_http_request(http_client.clone(), req);
 
@@ -275,6 +285,7 @@ impl AuthStrategy for OAuthDeviceStrategy {
         match context_response {
             AuthContextResponse::DeviceCode(ctx) => {
                 let token_response = poll_for_tokens(
+                    self.http.as_ref(),
                     &ctx.request.device_code,
                     &self.config,
                     Duration::from_secs(600),
@@ -295,6 +306,7 @@ impl AuthStrategy for OAuthDeviceStrategy {
 
     async fn refresh(&self, credential: &AuthCredential) -> anyhow::Result<AuthCredential> {
         refresh_oauth_credential(
+            self.http.as_ref(),
             credential,
             &self.config,
             chrono::Duration::days(30),
@@ -309,16 +321,21 @@ pub struct OAuthWithApiKeyStrategy {
     provider_id: ProviderId,
     oauth_config: OAuthConfig,
     api_key_exchange_url: Url,
+    http: Option<HttpConfig>,
 }
 
 impl OAuthWithApiKeyStrategy {
-    pub fn new(provider_id: ProviderId, oauth_config: OAuthConfig) -> anyhow::Result<Self> {
+    pub fn new(
+        provider_id: ProviderId,
+        oauth_config: OAuthConfig,
+        http: Option<HttpConfig>,
+    ) -> anyhow::Result<Self> {
         let api_key_exchange_url = oauth_config
             .token_refresh_url
             .clone()
             .ok_or_else(|| AuthError::InitiationFailed("Missing token_refresh_url".to_string()))?;
 
-        Ok(Self { provider_id, oauth_config, api_key_exchange_url })
+        Ok(Self { provider_id, oauth_config, api_key_exchange_url, http })
     }
 }
 
@@ -341,10 +358,11 @@ impl AuthStrategy for OAuthWithApiKeyStrategy {
             request = request.add_scope(Scope::new(scope.clone()));
         }
 
-        let http_client =
-            build_http_client(self.oauth_config.custom_headers.as_ref()).map_err(|e| {
-                AuthError::InitiationFailed(format!("Failed to build HTTP client: {e}"))
-            })?;
+        let http_client = build_http_client(
+            self.http.as_ref(),
+            self.oauth_config.custom_headers.as_ref(),
+        )
+        .map_err(|e| AuthError::InitiationFailed(format!("Failed to build HTTP client: {e}")))?;
 
         let http_fn = |req| github_compliant_http_request(http_client.clone(), req);
 
@@ -378,6 +396,7 @@ impl AuthStrategy for OAuthWithApiKeyStrategy {
             AuthContextResponse::DeviceCode(ctx) => {
                 // Poll for OAuth tokens (GitHub-compatible)
                 let token_response = poll_for_tokens(
+                    self.http.as_ref(),
                     &ctx.request.device_code,
                     &self.oauth_config,
                     Duration::from_secs(600),
@@ -387,6 +406,7 @@ impl AuthStrategy for OAuthWithApiKeyStrategy {
 
                 // Exchange for API key
                 let (api_key, expires_at) = exchange_oauth_for_api_key(
+                    self.http.as_ref(),
                     &token_response.access_token,
                     &self.api_key_exchange_url,
                     &self.oauth_config,
@@ -412,6 +432,7 @@ impl AuthStrategy for OAuthWithApiKeyStrategy {
 
     async fn refresh(&self, credential: &AuthCredential) -> anyhow::Result<AuthCredential> {
         refresh_oauth_credential(
+            self.http.as_ref(),
             credential,
             &self.oauth_config,
             chrono::Duration::hours(1), // Unused for API key flow
@@ -621,11 +642,12 @@ impl AuthStrategy for AwsProfileStrategy {
 pub struct CodexDeviceStrategy {
     provider_id: ProviderId,
     config: OAuthConfig,
+    http: Option<HttpConfig>,
 }
 
 impl CodexDeviceStrategy {
-    pub fn new(provider_id: ProviderId, config: OAuthConfig) -> Self {
-        Self { provider_id, config }
+    pub fn new(provider_id: ProviderId, config: OAuthConfig, http: Option<HttpConfig>) -> Self {
+        Self { provider_id, config, http }
     }
 }
 
@@ -647,9 +669,10 @@ struct CodexDeviceTokenResponse {
 #[async_trait::async_trait]
 impl AuthStrategy for CodexDeviceStrategy {
     async fn init(&self) -> anyhow::Result<AuthContextRequest> {
-        let http_client = build_http_client(self.config.custom_headers.as_ref()).map_err(|e| {
-            AuthError::InitiationFailed(format!("Failed to build HTTP client: {e}"))
-        })?;
+        let http_client =
+            build_http_client(self.http.as_ref(), self.config.custom_headers.as_ref()).map_err(
+                |e| AuthError::InitiationFailed(format!("Failed to build HTTP client: {e}")),
+            )?;
 
         // Step 1: Request device authorization from OpenAI's custom endpoint
         let response = http_client
@@ -698,7 +721,8 @@ impl AuthStrategy for CodexDeviceStrategy {
         match context_response {
             AuthContextResponse::DeviceCode(ctx) => {
                 // Poll for authorization code using the custom OpenAI endpoint
-                let token_response = codex_poll_for_tokens(&ctx.request, &self.config).await?;
+                let token_response =
+                    codex_poll_for_tokens(self.http.as_ref(), &ctx.request, &self.config).await?;
 
                 let access_token = token_response.access_token.clone();
                 let id_token = token_response.id_token.clone();
@@ -725,12 +749,20 @@ impl AuthStrategy for CodexDeviceStrategy {
     }
 
     async fn refresh(&self, credential: &AuthCredential) -> anyhow::Result<AuthCredential> {
-        refresh_oauth_credential(credential, &self.config, chrono::Duration::hours(1), false).await
+        refresh_oauth_credential(
+            self.http.as_ref(),
+            credential,
+            &self.config,
+            chrono::Duration::hours(1),
+            false,
+        )
+        .await
     }
 }
 
 /// Refresh OAuth credential - handles all OAuth flows
 async fn refresh_oauth_credential(
+    http: Option<&HttpConfig>,
     credential: &AuthCredential,
     config: &OAuthConfig,
     expiry_duration: chrono::Duration,
@@ -744,7 +776,7 @@ async fn refresh_oauth_credential(
         if let Some(refresh_token) = &tokens.refresh_token {
             // If we have a refresh token, refresh the OAuth access token first
             tracing::debug!("Refreshing OAuth access token using refresh token");
-            let token_response = refresh_access_token(config, refresh_token.as_str()).await?;
+            let token_response = refresh_access_token(http, config, refresh_token.as_str()).await?;
             (
                 token_response.access_token.clone(),
                 token_response.refresh_token,
@@ -765,7 +797,8 @@ async fn refresh_oauth_credential(
         let url = config.token_refresh_url.as_ref().ok_or_else(|| {
             AuthError::RefreshFailed("Missing token_refresh_url for API key exchange".to_string())
         })?;
-        let (key, expiry) = exchange_oauth_for_api_key(&oauth_access_token, url, config).await?;
+        let (key, expiry) =
+            exchange_oauth_for_api_key(http, &oauth_access_token, url, config).await?;
         (Some(key), expiry)
     } else {
         let expiry = calculate_token_expiry(None, expiry_duration);
@@ -792,12 +825,13 @@ async fn refresh_oauth_credential(
 
 /// Poll for OAuth tokens during device flow
 async fn poll_for_tokens(
+    http: Option<&HttpConfig>,
     device_code: &forge_domain::DeviceCode,
     config: &OAuthConfig,
     timeout: Duration,
     github_compatible: bool,
 ) -> anyhow::Result<OAuthTokenResponse> {
-    let http_client = build_http_client(config.custom_headers.as_ref())
+    let http_client = build_http_client(http, config.custom_headers.as_ref())
         .map_err(|e| AuthError::PollFailed(format!("Failed to build HTTP client: {e}")))?;
 
     let start_time = tokio::time::Instant::now();
@@ -908,10 +942,11 @@ async fn poll_for_tokens(
 /// 3. Exchanges the authorization code for OAuth tokens via standard token
 ///    endpoint
 async fn codex_poll_for_tokens(
+    http: Option<&HttpConfig>,
     request: &DeviceCodeRequest,
     config: &OAuthConfig,
 ) -> anyhow::Result<OAuthTokenResponse> {
-    let http_client = build_http_client(config.custom_headers.as_ref())
+    let http_client = build_http_client(http, config.custom_headers.as_ref())
         .map_err(|e| AuthError::PollFailed(format!("Failed to build HTTP client: {e}")))?;
 
     let timeout = Duration::from_secs(request.expires_in);
@@ -958,9 +993,7 @@ async fn codex_poll_for_tokens(
             // endpoint. Use a clean HTTP client without custom headers since
             // the standard OAuth token endpoint rejects unknown
             // headers.
-            let clean_client = forge_app::http_client_builder()
-                .redirect(reqwest::redirect::Policy::none())
-                .build()
+            let clean_client = build_http_client(http, None)
                 .map_err(|e| AuthError::PollFailed(format!("Failed to build HTTP client: {e}")))?;
 
             let token_response = clean_client
@@ -1017,6 +1050,7 @@ async fn codex_poll_for_tokens(
 
 /// Exchange OAuth token for API key (GitHub Copilot pattern)
 async fn exchange_oauth_for_api_key(
+    http: Option<&HttpConfig>,
     oauth_token: &str,
     api_key_exchange_url: &Url,
     config: &OAuthConfig,
@@ -1033,7 +1067,7 @@ async fn exchange_oauth_for_api_key(
     // Add custom headers from config
     inject_custom_headers(&mut headers, &config.custom_headers);
 
-    let response = build_http_client(config.custom_headers.as_ref())
+    let response = build_http_client(http, config.custom_headers.as_ref())
         .map_err(|e| AuthError::CompletionFailed(format!("Failed to build HTTP client: {e}")))?
         .get(api_key_exchange_url.as_str())
         .headers(headers)
@@ -1134,17 +1168,19 @@ impl AuthStrategy for AnyAuthStrategy {
 }
 
 /// Factory for creating authentication strategies
-pub struct ForgeAuthStrategyFactory;
-
-impl Default for ForgeAuthStrategyFactory {
-    fn default() -> Self {
-        Self
-    }
+#[derive(Default)]
+pub struct ForgeAuthStrategyFactory {
+    http: Option<HttpConfig>,
 }
 
 impl ForgeAuthStrategyFactory {
-    pub fn new(_environment: forge_domain::Environment) -> Self {
-        Self
+    /// Creates a factory whose strategies use the network settings of the
+    /// application.
+    ///
+    /// # Arguments
+    /// * `http` - The `[http]` settings, or `None` for the defaults
+    pub fn new(http: Option<HttpConfig>) -> Self {
+        Self { http }
     }
 }
 
@@ -1157,6 +1193,7 @@ impl StrategyFactory for ForgeAuthStrategyFactory {
         auth_method: forge_domain::AuthMethod,
         required_params: Vec<URLParamSpec>,
     ) -> anyhow::Result<Self::Strategy> {
+        let http = self.http.clone();
         match auth_method {
             forge_domain::AuthMethod::ApiKey => Ok(AnyAuthStrategy::ApiKey(ApiKeyStrategy::new(
                 provider_id,
@@ -1165,24 +1202,27 @@ impl StrategyFactory for ForgeAuthStrategyFactory {
             forge_domain::AuthMethod::OAuthCode(config) => {
                 if provider_id == ProviderId::CLAUDE_CODE {
                     return Ok(AnyAuthStrategy::OAuthCodeAnthropic(OAuthCodeStrategy::new(
-                        AnthropicHttpProvider,
+                        AnthropicHttpProvider::new(http.clone()),
                         provider_id,
                         config,
+                        http,
                     )));
                 }
 
                 if provider_id == ProviderId::GITHUB_COPILOT {
                     return Ok(AnyAuthStrategy::OAuthCodeGithub(OAuthCodeStrategy::new(
-                        GithubHttpProvider,
+                        GithubHttpProvider::new(http.clone()),
                         provider_id,
                         config,
+                        http,
                     )));
                 }
 
                 Ok(AnyAuthStrategy::OAuthCodeStandard(OAuthCodeStrategy::new(
-                    StandardHttpProvider,
+                    StandardHttpProvider::new(http.clone()),
                     provider_id,
                     config,
+                    http,
                 )))
             }
             forge_domain::AuthMethod::OAuthDevice(config) => {
@@ -1190,12 +1230,13 @@ impl StrategyFactory for ForgeAuthStrategyFactory {
                 // pattern)
                 if config.token_refresh_url.is_some() {
                     Ok(AnyAuthStrategy::OAuthWithApiKey(
-                        OAuthWithApiKeyStrategy::new(provider_id, config)?,
+                        OAuthWithApiKeyStrategy::new(provider_id, config, http)?,
                     ))
                 } else {
                     Ok(AnyAuthStrategy::OAuthDevice(OAuthDeviceStrategy::new(
                         provider_id,
                         config,
+                        http,
                     )))
                 }
             }
@@ -1206,7 +1247,7 @@ impl StrategyFactory for ForgeAuthStrategyFactory {
                 AwsProfileStrategy::new(provider_id, required_params),
             )),
             forge_domain::AuthMethod::CodexDevice(config) => Ok(AnyAuthStrategy::CodexDevice(
-                CodexDeviceStrategy::new(provider_id, config),
+                CodexDeviceStrategy::new(provider_id, config, http),
             )),
         }
     }
@@ -1216,14 +1257,214 @@ impl StrategyFactory for ForgeAuthStrategyFactory {
 mod tests {
     use std::collections::HashMap;
 
-    use forge_domain::URLParam;
+    use forge_domain::{AuthMethod, CodeResponse, DeviceCodeResponse, URLParam};
+    use forge_test_kit::TlsServer;
     use pretty_assertions::assert_eq;
 
     use super::*;
 
+    const TOKEN: &str = r#"{"access_token":"new-token","token_type":"bearer","expires_in":3600}"#;
+
+    /// Sign-in configuration whose addresses all lead to the server.
+    fn fixture_oauth(server: &TlsServer) -> OAuthConfig {
+        OAuthConfig {
+            client_id: "test".to_string().into(),
+            auth_url: Url::parse(&server.url("/auth")).unwrap(),
+            token_url: Url::parse(&server.url("/token")).unwrap(),
+            scopes: vec![],
+            redirect_uri: None,
+            use_pkce: false,
+            token_refresh_url: None,
+            extra_auth_params: None,
+            custom_headers: None,
+        }
+    }
+
+    /// Strategy of a factory whose settings trust the authorities of the
+    /// servers. The directory holds the certificate file, which is read when a
+    /// client is built.
+    fn fixture_strategy(
+        trusted: &[&TlsServer],
+        provider_id: ProviderId,
+        method: AuthMethod,
+    ) -> (tempfile::TempDir, AnyAuthStrategy) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("company.crt");
+        let content: String = trusted
+            .iter()
+            .map(|server| server.authority_pem())
+            .collect();
+        std::fs::write(&path, content).unwrap();
+        let http = HttpConfig {
+            root_cert_paths: Some(vec![path.display().to_string()]),
+            ..HttpConfig::default()
+        };
+        let strategy = ForgeAuthStrategyFactory::new(Some(http))
+            .create_auth_strategy(provider_id, method, vec![])
+            .unwrap();
+        (dir, strategy)
+    }
+
+    fn fixture_code(config: &OAuthConfig) -> AuthContextResponse {
+        AuthContextResponse::Code(forge_domain::AuthContext {
+            request: CodeRequest {
+                authorization_url: config.auth_url.clone(),
+                state: "state".to_string().into(),
+                pkce_verifier: Some("verifier".to_string().into()),
+                oauth_config: config.clone(),
+            },
+            response: CodeResponse { code: "code".to_string().into() },
+        })
+    }
+
+    fn fixture_credential(provider_id: ProviderId, config: &OAuthConfig) -> AuthCredential {
+        let tokens = OAuthTokens::new("old-token", Some("refresh"), chrono::Utc::now());
+        AuthCredential::new_oauth(provider_id, tokens, config.clone())
+    }
+
+    fn access_token(credential: &AuthCredential) -> String {
+        extract_oauth_tokens(credential)
+            .unwrap()
+            .access_token
+            .to_string()
+    }
+
+    #[tokio::test]
+    async fn test_code_exchange_uses_the_configured_certificate() {
+        let server = TlsServer::start("application/json", TOKEN);
+        let config = fixture_oauth(&server);
+        let mut actual = Vec::new();
+
+        for id in [
+            ProviderId::OPENAI,
+            ProviderId::CLAUDE_CODE,
+            ProviderId::GITHUB_COPILOT,
+        ] {
+            let (_dir, fixture) =
+                fixture_strategy(&[&server], id, AuthMethod::OAuthCode(config.clone()));
+            let credential = fixture.complete(fixture_code(&config)).await.unwrap();
+            actual.push(access_token(&credential));
+        }
+
+        let expected = vec!["new-token"; 3];
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_code_exchange_rejects_an_unknown_authority() {
+        let server = TlsServer::start("application/json", TOKEN);
+        let config = fixture_oauth(&server);
+        let (_dir, fixture) = fixture_strategy(
+            &[],
+            ProviderId::OPENAI,
+            AuthMethod::OAuthCode(config.clone()),
+        );
+
+        let actual = fixture.complete(fixture_code(&config)).await;
+
+        assert!(actual.is_err());
+    }
+
+    #[tokio::test]
+    async fn test_code_exchange_does_not_follow_a_redirect() {
+        let target = TlsServer::start("application/json", TOKEN);
+        let server = TlsServer::redirect(&target.url("/token"));
+        let config = fixture_oauth(&server);
+        let (_dir, fixture) = fixture_strategy(
+            &[&server, &target],
+            ProviderId::OPENAI,
+            AuthMethod::OAuthCode(config.clone()),
+        );
+
+        let actual = fixture
+            .complete(fixture_code(&config))
+            .await
+            .unwrap_err()
+            .to_string();
+
+        assert!(actual.contains("307"), "{actual}");
+    }
+
+    #[tokio::test]
+    async fn test_device_sign_in_uses_the_configured_certificate() {
+        let device = TlsServer::start(
+            "application/json",
+            r#"{"device_code":"device","user_code":"user","verification_uri":"https://example.com/","expires_in":600}"#,
+        );
+        let token = TlsServer::start("application/json", TOKEN);
+        let config = OAuthConfig {
+            token_url: Url::parse(&token.url("/token")).unwrap(),
+            ..fixture_oauth(&device)
+        };
+        let (_dir, fixture) = fixture_strategy(
+            &[&device, &token],
+            ProviderId::OPENAI,
+            AuthMethod::OAuthDevice(config),
+        );
+
+        let AuthContextRequest::DeviceCode(request) = fixture.init().await.unwrap() else {
+            unreachable!("Device sign-in should start with a device code")
+        };
+        let response = AuthContextResponse::DeviceCode(forge_domain::AuthContext {
+            request,
+            response: DeviceCodeResponse,
+        });
+        let actual = access_token(&fixture.complete(response).await.unwrap());
+
+        let expected = "new-token";
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_codex_sign_in_starts_with_the_configured_certificate() {
+        let server = TlsServer::start(
+            "application/json",
+            r#"{"device_auth_id":"device","user_code":"user","interval":"5"}"#,
+        );
+        let (_dir, fixture) = fixture_strategy(
+            &[&server],
+            ProviderId::CODEX,
+            AuthMethod::CodexDevice(fixture_oauth(&server)),
+        );
+
+        let actual = fixture.init().await;
+
+        assert!(actual.is_ok(), "{actual:?}");
+    }
+
+    #[tokio::test]
+    async fn test_token_refresh_uses_the_configured_certificate() {
+        let server = TlsServer::start("application/json", TOKEN);
+        let config = fixture_oauth(&server);
+        // With an exchange address the refresh also asks for an API key.
+        let exchange = OAuthConfig {
+            token_refresh_url: Some(Url::parse(&server.url("/key")).unwrap()),
+            ..config.clone()
+        };
+        let fixture = [
+            (ProviderId::OPENAI, AuthMethod::OAuthCode(config.clone())),
+            (ProviderId::OPENAI, AuthMethod::OAuthDevice(config.clone())),
+            (
+                ProviderId::GITHUB_COPILOT,
+                AuthMethod::OAuthDevice(exchange),
+            ),
+            (ProviderId::CODEX, AuthMethod::CodexDevice(config.clone())),
+        ];
+        let mut actual = Vec::new();
+
+        for (id, method) in fixture {
+            let (_dir, strategy) = fixture_strategy(&[&server], id.clone(), method);
+            let credential = fixture_credential(id, &config);
+            actual.push(access_token(&strategy.refresh(&credential).await.unwrap()));
+        }
+
+        let expected = vec!["new-token"; 4];
+        assert_eq!(actual, expected);
+    }
+
     #[test]
     fn test_create_auth_strategy_api_key() {
-        let factory = ForgeAuthStrategyFactory;
+        let factory = ForgeAuthStrategyFactory::default();
         let strategy = factory.create_auth_strategy(
             ProviderId::OPENAI,
             forge_domain::AuthMethod::ApiKey,
@@ -1246,7 +1487,7 @@ mod tests {
             custom_headers: None,
         };
 
-        let factory = ForgeAuthStrategyFactory;
+        let factory = ForgeAuthStrategyFactory::default();
         let strategy = factory.create_auth_strategy(
             ProviderId::OPENAI,
             forge_domain::AuthMethod::OAuthCode(config),
@@ -1269,7 +1510,7 @@ mod tests {
             custom_headers: None,
         };
 
-        let factory = ForgeAuthStrategyFactory;
+        let factory = ForgeAuthStrategyFactory::default();
         let strategy = factory.create_auth_strategy(
             ProviderId::OPENAI,
             forge_domain::AuthMethod::OAuthDevice(config),
@@ -1292,7 +1533,7 @@ mod tests {
             custom_headers: None,
         };
 
-        let factory = ForgeAuthStrategyFactory;
+        let factory = ForgeAuthStrategyFactory::default();
         let strategy = factory.create_auth_strategy(
             ProviderId::GITHUB_COPILOT,
             forge_domain::AuthMethod::OAuthDevice(config),
@@ -1316,7 +1557,7 @@ mod tests {
             custom_headers: None,
         };
 
-        let factory = ForgeAuthStrategyFactory;
+        let factory = ForgeAuthStrategyFactory::default();
         let actual = factory.create_auth_strategy(
             ProviderId::CODEX,
             forge_domain::AuthMethod::CodexDevice(config),
@@ -1482,6 +1723,7 @@ mod tests {
                 .url_params(fixture_url_params.clone());
 
         let actual = refresh_oauth_credential(
+            None,
             &fixture_credential,
             &fixture_config,
             chrono::Duration::hours(1),

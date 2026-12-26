@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use chrono::Utc;
+use forge_config::HttpConfig;
 use forge_domain::{
     AuthCredential, AuthDetails, OAuthConfig, OAuthTokenResponse, OAuthTokens, ProviderId,
 };
@@ -40,11 +41,13 @@ pub(crate) fn into_domain<T: oauth2::TokenResponse>(token: T) -> OAuthTokenRespo
     }
 }
 
-/// Build HTTP client with custom headers
+/// Build the HTTP client for sign-in with the network settings of the
+/// application and custom headers
 pub(crate) fn build_http_client(
+    http: Option<&HttpConfig>,
     custom_headers: Option<&HashMap<String, String>>,
 ) -> anyhow::Result<reqwest::Client> {
-    let mut builder = forge_app::http_client_builder()
+    let mut builder = forge_app::http_client_builder(http)
         // Disable redirects to prevent SSRF vulnerabilities
         .redirect(reqwest::redirect::Policy::none());
 
@@ -99,6 +102,7 @@ pub(crate) fn extract_oauth_tokens(credential: &AuthCredential) -> anyhow::Resul
 
 /// Refresh OAuth access token using refresh token
 pub(crate) async fn refresh_access_token(
+    http: Option<&HttpConfig>,
     config: &OAuthConfig,
     refresh_token: &str,
 ) -> anyhow::Result<OAuthTokenResponse> {
@@ -107,7 +111,7 @@ pub(crate) async fn refresh_access_token(
         .set_token_uri(TokenUrl::new(config.token_url.to_string())?);
 
     // Build HTTP client with custom headers
-    let http_client = build_http_client(config.custom_headers.as_ref())?;
+    let http_client = build_http_client(http, config.custom_headers.as_ref())?;
 
     let refresh_token = RefreshToken::new(refresh_token.to_string());
 

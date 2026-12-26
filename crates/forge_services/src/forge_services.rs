@@ -118,7 +118,8 @@ impl<
         let file_patch_service = Arc::new(ForgeFsPatch::new(infra.clone()));
         let file_undo_service = Arc::new(ForgeFsUndo::new(infra.clone()));
         let shell_service = Arc::new(ForgeShell::new(infra.clone()));
-        let fetch_service = Arc::new(ForgeFetch::new());
+        let http_config = infra.get_config().ok().and_then(|config| config.http);
+        let fetch_service = Arc::new(ForgeFetch::new(http_config.as_ref()));
         let followup_service = Arc::new(ForgeFollowup::new(infra.clone()));
         let custom_instructions_service =
             Arc::new(ForgeCustomInstructionsService::new(infra.clone()));
