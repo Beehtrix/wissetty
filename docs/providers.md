@@ -158,6 +158,7 @@ If `OPENAI_URL` is set, `OPENAI_API_KEY` is imported for the OpenAI-compatible p
 - **`Provider … is not available`:** you are not signed in to the provider of your default model, or it no longer exists. Sign in, or choose another model.
 - **`No default provider and model configured.`:** run `wissetty config set model <provider> <model-id>`.
 - **401 or 403 from the provider:** the key is wrong, expired or has no access to the model. Run `wissetty provider login <provider>` again.
+- **The provider does not know the model:** providers switch old models off. Choose another one from `wissetty list model`.
 - **A new model is missing from the list:** the provider probably answered slowly and Wissetty showed the remembered list. Run `wissetty list model` again.
 - **A local server does not answer:** check the scheme, host and port with `wissetty provider list`.
 
