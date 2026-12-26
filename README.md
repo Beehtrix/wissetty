@@ -28,12 +28,12 @@ Use it to write software and scripts, set up systems and tools, debug problems, 
 
 ## What sets it apart
 
+- **AI at your normal shell prompt, in [ZSH](docs/zsh.md) and [Bash](docs/bash.md).** This changes how you work: you do not leave the shell or copy text between windows. Type `:` and a question between two ordinary commands, and the agent answers or does the work right there. It knows your last commands and whether they failed, so `: why did that not work?` is enough. The conversation continues with every `:` line. Choose files with `@` and Tab, or press Alt+: to send what you have already typed. You can also pipe output into Wissetty or call it from scripts.
 - **A native program written in Rust.** Wissetty is a single file that starts in a fraction of a second. It runs without Node.js or Python, on your laptop as well as on a server you reach over SSH.
 - **Your choice of model.** Anthropic, OpenAI, Google, GitHub Copilot, OpenRouter, Ollama and others: see the [list of more than 40 providers](docs/providers.md#supported-providers), or add your own compatible endpoint. You can change the model in the middle of a conversation.
 - **Agents for different work.** `wissetty` does the work, `sage` researches without changing anything, and `muse` writes a plan. You can [define your own](docs/customization.md) with their own instructions, model and tools.
 - **Work in parallel.** An agent can hand parts of a task to several other agents that run at the same time. Separate Git worktrees keep experiments away from your working copy.
 - **Skills, commands and project instructions** are Markdown files that you can share in your repository. Skills for planning, pull request descriptions and writing your own agents are built in.
-- **Part of your shell.** Ask from the normal ZSH or [Bash](docs/bash.md) prompt with `:`, pipe output into it, or call it from scripts.
 - **[MCP servers](docs/mcp.md)** connect external tools.
 - **Your data stays under your control.** No telemetry; conversations are stored on your computer, and prompts go directly to the provider you choose.
 

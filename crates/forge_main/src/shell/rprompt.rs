@@ -18,7 +18,8 @@ use forge_domain::{AgentId, Effort, ModelId, TokenCount};
 use super::style::{PromptColor, PromptStyle};
 use crate::utils::humanize_number;
 
-/// Shell prompt status displaying agent, model, token count and reasoning effort.
+/// Shell prompt status displaying agent, model, token count and reasoning
+/// effort.
 ///
 /// Formats shell prompt information with appropriate colors:
 /// - Inactive state (no tokens): dimmed colors

@@ -886,8 +886,9 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                     SelectCommand::File { query } => {
                         let files = crate::completer::list_workspace_files(&self.state.cwd);
                         if files.is_empty() {
-                            // The shell plugin reads the choice from stdout. The blank lines
-                            // keep the message clear of the prompt that is drawn again.
+                            // The shell plugin reads the choice from stdout.
+                            // The blank lines keep the message clear of the
+                            // prompt that is drawn again.
                             let title = TitleFormat::info(
                                 "No files found. Files ignored by Git are left out.",
                             );

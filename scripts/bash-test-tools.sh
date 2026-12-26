@@ -34,8 +34,9 @@ case "$tool" in
         echo "$hash  bash.tar.gz" | sha256sum -c -
         tar -xzf bash.tar.gz
         cd "bash-$version"
-        # The older versions do not compile as current C
-        export CFLAGS="-O1 -std=gnu89 -w"
+        # The older versions do not compile as current C. The build tools of Bash
+        # ignore CFLAGS, so the compiler gets the standard too.
+        export CC="gcc -std=gnu89" CFLAGS="-O1 -std=gnu89 -w"
         if ! { ./configure --without-bash-malloc && make -j2; } >build.log 2>&1; then
             tail -n 40 build.log >&2
             exit 1

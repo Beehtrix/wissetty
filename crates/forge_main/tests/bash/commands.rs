@@ -72,9 +72,19 @@ fn test_doctor_finds_a_missing_plugin() {
 fn test_setup_changes_the_file_once() {
     let fixture = home(&[(".bashrc", "export A=1\n")]);
     let bashrc = || std::fs::read_to_string(fixture.path().join(".bashrc")).unwrap();
-    let files = || std::fs::read_dir(fixture.path()).unwrap().count();
+    // Other programs of the machine may write to the home directory as well
+    let files = || {
+        let mut names: Vec<String> = std::fs::read_dir(fixture.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.starts_with(".bashrc"))
+            .collect();
+        names.sort();
+        names
+    };
     run(&fixture, &["bash", "setup"]);
     let first = (bashrc(), files());
+    assert_eq!(first.1.len(), 2, "the file and one backup");
     run(&fixture, &["bash", "setup"]);
     let actual = (
         first.0.matches("# >>> wissetty initialize >>>").count(),
