@@ -23,8 +23,8 @@ Out of scope: automatic detection, HTTP+SSE, sampling, roots, tasks, prompts, re
 
 ## Status
 
-- Done: code and rmcp 3.12.0 source read; plan written, reduced to the core of the issue (Decision 8) and approved in review round 15; tasks 1–4, the field in the configuration with its tests.
-- Next: task 5.
+- Done: code and rmcp 3.12.0 source read; plan written, reduced to the core of the issue (Decision 8) and approved in review round 15; tasks 1–8, the field, the handshake and the errors with their tests.
+- Next: task 9.
 - Open questions: none.
 
 ## Implementation Plan
@@ -33,10 +33,10 @@ Out of scope: automatic detection, HTTP+SSE, sampling, roots, tasks, prompts, re
 - [x] 2. Give it an accessor that returns the version to use, `2025-11-25` when unset, or a `thiserror` domain error that names the field and lists the five allowed values. Document the error in its rustdoc.
 - [x] 3. Write its hash by hand, so that an unset field adds nothing. See Decision 2.
 - [x] 4. Put the field last in `McpStdioServer` (`crates/forge_domain/src/mcp.rs:71`) and `McpHttpServer` (`crates/forge_domain/src/mcp.rs:96`), named `protocolVersion` in JSON and skipped when unset. Derive the same setters for both, and adapt the two constructors and the tests that build these types.
-- [ ] 5. Validate the version first in `create_connection` (`crates/forge_infra/src/mcp_client.rs:105`), before a process starts or a request is sent.
-- [ ] 6. Introduce one private handshake function that maps the version to the rmcp lifecycle and the client info, and use it at all three connection points: stdio (`crates/forge_infra/src/mcp_client.rs:132`), standard HTTP (`crates/forge_infra/src/mcp_client.rs:186`) and HTTP with a token (`crates/forge_infra/src/mcp_client.rs:231`). See Decision 3.
-- [ ] 7. Keep typed version errors away from the OAuth check at `crates/forge_infra/src/mcp_client.rs:149`, and attach the hint to failed handshakes. See Decision 4.
-- [ ] 8. Add the tests listed under Verification Criteria, each in the file of the code it covers. Connection tests use a recording HTTP server and a child process for stdio, both with a time limit.
+- [x] 5. Validate the version first in `create_connection` (`crates/forge_infra/src/mcp_client.rs:105`), before a process starts or a request is sent.
+- [x] 6. Introduce one private handshake function that maps the version to the rmcp lifecycle and the client info, and use it at all three connection points: stdio (`crates/forge_infra/src/mcp_client.rs:132`), standard HTTP (`crates/forge_infra/src/mcp_client.rs:186`) and HTTP with a token (`crates/forge_infra/src/mcp_client.rs:231`). See Decision 3.
+- [x] 7. Keep typed version errors away from the OAuth check at `crates/forge_infra/src/mcp_client.rs:149`, and attach the hint to failed handshakes. See Decision 4.
+- [x] 8. Add the tests listed under Verification Criteria, each in the file of the code it covers. Connection tests use a recording HTTP server and a child process for stdio, both with a time limit.
 - [ ] 9. Describe the field in `docs/mcp.md` with a row in the table at `docs/mcp.md:51` and a short section on the values, which also says to remove a custom `MCP-Protocol-Version` header. Extend the MCP list at `docs/troubleshooting.md:51` with a server that rejects the version, and mention `wissetty mcp reload`.
 - [ ] 10. Run the tests of the changed crates, review snapshots with `cargo insta review`, then `cargo insta test --accept` and the four checks from `CONTRIBUTING.md:14`. No release build.
 - [ ] 11. Before the merge, move lasting decisions to `docs/decisions/`, behaviour to `docs/mcp.md` and open work to an issue, then remove this plan in the last commit (`CONTRIBUTING.md:37`).
@@ -78,6 +78,7 @@ Errors:
     - an own JSON type with rules for unusual input
     - rewriting a configured `MCP-Protocol-Version` header
     - a new key for stored results
+9. **The login tests take a port outside the system's range.** The new tests open many local connections and start processes, and `redirect_uri_fixture` in `crates/forge_infra/src/mcp_client.rs` chose a port by opening and closing a listener. The login tests then failed in some runs with "Address already in use". The fixture now checks a port below that range without a listener.
 
 ## Potential Risks and Mitigations
 

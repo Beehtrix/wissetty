@@ -8,19 +8,24 @@ use backon::{ExponentialBuilder, Retryable};
 use bstr::ByteSlice;
 use forge_app::McpClientInfra;
 use forge_domain::{
-    Environment, Image, McpHttpServer, McpOAuthConfig, McpOAuthSetting, McpServerConfig,
-    ToolDefinition, ToolName, ToolOutput,
+    Environment, Image, McpHttpServer, McpOAuthConfig, McpOAuthSetting, McpProtocolVersion,
+    McpServerConfig, ToolDefinition, ToolName, ToolOutput,
 };
 use http::{HeaderName, HeaderValue};
-use rmcp::model::{CallToolRequestParams, ClientConfig, Implementation, InitializeRequestParams};
-use rmcp::service::RunningService;
+use rmcp::RoleClient;
+use rmcp::model::{
+    CallToolRequestParams, ClientConfig, ErrorCode, Implementation, InitializeRequestParams,
+    ProtocolVersion,
+};
+use rmcp::service::{ClientInitializeError, ClientLifecycleMode, ClientServiceExt, RunningService};
 use rmcp::transport::auth::{
     AuthorizationManager, AuthorizationMetadata, AuthorizationSession, CredentialStore,
     OAuthClientConfig, StoredCredentials,
 };
 use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
-use rmcp::transport::{AuthorizationRequest, StreamableHttpClientTransport, TokioChildProcess};
-use rmcp::{RoleClient, ServiceExt};
+use rmcp::transport::{
+    AuthorizationRequest, IntoTransport, StreamableHttpClientTransport, TokioChildProcess,
+};
 use schemars::Schema;
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -80,6 +85,51 @@ impl ForgeMcpClient {
         ClientConfig::new(Default::default(), Implementation::new("Wissetty", VERSION))
     }
 
+    /// Starts the MCP session with the protocol version of this server.
+    ///
+    /// # Errors
+    /// Returns an error if the version is invalid or the server rejects the
+    /// handshake. Unless the server asks for a login, the error then suggests
+    /// setting `protocolVersion`.
+    async fn handshake<T, E, A>(&self, transport: T) -> anyhow::Result<RmcpClient>
+    where
+        T: IntoTransport<RoleClient, E, A>,
+        E: std::error::Error + Send + Sync + 'static,
+    {
+        let version = self.config.protocol_version()?;
+        let protocol_version = match version {
+            McpProtocolVersion::V2024_11_05 => ProtocolVersion::V_2024_11_05,
+            McpProtocolVersion::V2025_03_26 => ProtocolVersion::V_2025_03_26,
+            McpProtocolVersion::V2025_06_18 => ProtocolVersion::V_2025_06_18,
+            McpProtocolVersion::V2025_11_25 => ProtocolVersion::V_2025_11_25,
+            McpProtocolVersion::V2026_07_28 => ProtocolVersion::V_2026_07_28,
+        };
+        let lifecycle = match version {
+            McpProtocolVersion::V2026_07_28 => {
+                ClientLifecycleMode::Discover { preferred_versions: vec![protocol_version.clone()] }
+            }
+            _ => ClientLifecycleMode::Initialize,
+        };
+
+        self.client_info()
+            .with_protocol_version(protocol_version)
+            .serve_with_lifecycle(transport, lifecycle)
+            .await
+            .map_err(|error| {
+                let is_auth_error = is_auth_error(&error);
+                let error = anyhow::Error::new(error);
+                if is_auth_error {
+                    return error;
+                }
+                error.context(format!(
+                    "MCP handshake with protocol version {version} failed. If the server does \
+                     not support this version, set 'protocolVersion' for it in .mcp.json to one \
+                     of: {}",
+                    McpProtocolVersion::allowed_values()
+                ))
+            })
+    }
+
     /// Connects to the MCP server. If `force` is true, it will reconnect even
     /// if already connected.
     async fn connect(&self) -> anyhow::Result<Arc<RmcpClient>> {
@@ -104,6 +154,9 @@ impl ForgeMcpClient {
 
     async fn create_connection(&self) -> anyhow::Result<Arc<RmcpClient>> {
         let config = self.get_resolved_config()?;
+        // An invalid version must fail before a process starts or a request is
+        // sent
+        config.protocol_version()?;
         let client = match config {
             McpServerConfig::Stdio(stdio) => {
                 let mut cmd = Command::new(stdio.command.clone());
@@ -129,7 +182,7 @@ impl ForgeMcpClient {
                         }
                     });
                 }
-                Arc::new(self.client_info().serve(transport).await?)
+                Arc::new(self.handshake(transport).await?)
             }
             McpServerConfig::Http(http) => {
                 // Check if OAuth is explicitly disabled
@@ -146,13 +199,7 @@ impl ForgeMcpClient {
                     match self.create_standard_http_connection(http).await {
                         Ok(client) => Arc::new(client),
                         Err(e) => {
-                            let error_str = e.to_string().to_lowercase();
-                            if error_str.contains("401")
-                                || error_str.contains("unauthorized")
-                                || error_str.contains("authentication required")
-                                || error_str.contains("auth required")
-                                || error_str.contains("oauth")
-                            {
+                            if e.downcast_ref().is_some_and(is_auth_error) {
                                 tracing::info!(
                                     "Standard connection failed with auth error for: {}, trying stored credentials",
                                     http.url
@@ -183,7 +230,7 @@ impl ForgeMcpClient {
         let config = StreamableHttpClientTransportConfig::with_uri(http.url.clone())
             .custom_headers(build_header_map(&http.headers));
         let transport = StreamableHttpClientTransport::from_config(config);
-        Ok(self.client_info().serve(transport).await?)
+        self.handshake(transport).await
     }
 
     /// Connects with the OAuth credentials stored by `mcp login`, refreshing
@@ -228,7 +275,7 @@ impl ForgeMcpClient {
         let config =
             StreamableHttpClientTransportConfig::with_uri(http.url.clone()).auth_header(token);
         let transport = StreamableHttpClientTransport::from_config(config);
-        Ok(Arc::new(self.client_info().serve(transport).await?))
+        Ok(Arc::new(self.handshake(transport).await?))
     }
 
     async fn list(&self) -> anyhow::Result<Vec<ToolDefinition>> {
@@ -331,6 +378,27 @@ impl McpClientInfra for ForgeMcpClient {
         self.attempt_with_retry(|| self.call(tool_name, &input))
             .await
     }
+}
+
+/// Returns true if the server refused the handshake because a login is needed.
+/// A rejected protocol version is never such an error, whatever its text says.
+fn is_auth_error(error: &ClientInitializeError) -> bool {
+    match error {
+        ClientInitializeError::NoCompatibleProtocolVersion { .. } => return false,
+        ClientInitializeError::JsonRpcError(data)
+            if data.code == ErrorCode::UNSUPPORTED_PROTOCOL_VERSION =>
+        {
+            return false;
+        }
+        _ => {}
+    }
+
+    let text = error.to_string().to_lowercase();
+    text.contains("401")
+        || text.contains("unauthorized")
+        || text.contains("authentication required")
+        || text.contains("auth required")
+        || text.contains("oauth")
 }
 
 /// Resolves mustache templates in McpHttpServer headers and in the OAuth client
@@ -707,11 +775,15 @@ pub async fn mcp_auth_status(server_url: &str, env: &Environment) -> String {
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
+    use std::sync::atomic::{AtomicU16, Ordering};
 
+    use forge_domain::McpConfig;
+    #[cfg(unix)]
+    use forge_domain::McpStdioServer;
     use pretty_assertions::assert_eq;
     use tempfile::TempDir;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    use tokio::net::TcpListener;
+    use tokio::net::{TcpListener, TcpStream};
 
     use super::*;
     use crate::auth::{
@@ -858,16 +930,36 @@ mod tests {
         }
     }
 
-    /// Returns a redirect URI with a port that is currently free.
-    async fn redirect_uri_fixture() -> anyhow::Result<String> {
-        let listener = TcpListener::bind("127.0.0.1:0").await?;
-        Ok(format!("http://{}/cb", listener.local_addr()?))
+    /// Returns a redirect URI with a port that is currently free. The port is
+    /// below the range that the system uses for the connections of other tests.
+    /// It is checked without a listener, because a process started by another
+    /// test at that moment would inherit it and keep the port in use.
+    async fn redirect_uri_fixture() -> String {
+        static OFFSET: AtomicU16 = AtomicU16::new(0);
+        let start = 20000 + (std::process::id() % 10000) as u16;
+        loop {
+            let port = start + OFFSET.fetch_add(1, Ordering::Relaxed);
+            if TcpStream::connect(("127.0.0.1", port)).await.is_err() {
+                return format!("http://127.0.0.1:{port}/cb");
+            }
+        }
     }
 
-    /// Starts an OAuth server that accepts every client and records the
-    /// requests it gets. Its metadata names `/authorize` and `/token`, and
-    /// tokens are also issued at `/custom/token`.
-    async fn oauth_server_fixture() -> anyhow::Result<(String, Arc<Mutex<Vec<String>>>)> {
+    /// Status line with extra headers, and the body of an HTTP response.
+    type HttpAnswer = (String, String);
+
+    fn json_answer(status: &str, body: Value) -> HttpAnswer {
+        (
+            format!("{status}\r\nContent-Type: application/json"),
+            body.to_string(),
+        )
+    }
+
+    /// Starts an HTTP server that records the requests it gets. `answer` gets
+    /// the address of the server and the request.
+    async fn http_server_fixture(
+        answer: impl Fn(&str, &str) -> HttpAnswer + Send + 'static,
+    ) -> anyhow::Result<(String, Arc<Mutex<Vec<String>>>)> {
         let listener = TcpListener::bind("127.0.0.1:0").await?;
         let base = format!("http://{}", listener.local_addr()?);
         let requests = Arc::new(Mutex::new(Vec::new()));
@@ -894,46 +986,55 @@ mod tests {
                         break;
                     }
                 }
-                let path = request.split_whitespace().nth(1).unwrap_or("").to_string();
-                let (status, body) = match path.as_str() {
-                    "/.well-known/oauth-authorization-server" => (
-                        "200 OK",
-                        serde_json::json!({
-                            "issuer": url,
-                            "authorization_endpoint": format!("{url}/authorize"),
-                            "token_endpoint": format!("{url}/token"),
-                            "registration_endpoint": format!("{url}/register"),
-                            "response_types_supported": ["code"],
-                            "code_challenge_methods_supported": ["S256"],
-                        }),
-                    ),
-                    "/register" => (
-                        "201 Created",
-                        serde_json::json!({
-                            "client_id": "registered-client",
-                            "redirect_uris": [],
-                        }),
-                    ),
-                    "/token" | "/custom/token" => (
-                        "200 OK",
-                        serde_json::json!({
-                            "access_token": "new-access",
-                            "token_type": "Bearer",
-                            "expires_in": 3600,
-                        }),
-                    ),
-                    _ => ("404 Not Found", serde_json::json!({})),
-                };
+                let (head, body) = answer(&url, &request);
                 log.lock().unwrap().push(request);
-                let body = body.to_string();
                 let response = format!(
-                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    "HTTP/1.1 {head}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                     body.len()
                 );
                 let _ = stream.write_all(response.as_bytes()).await;
             }
         });
         Ok((base, requests))
+    }
+
+    /// Answers like an OAuth server that accepts every client. Its metadata
+    /// names `/authorize` and `/token`, and tokens are also issued at
+    /// `/custom/token`.
+    fn oauth_answer(url: &str, request: &str) -> HttpAnswer {
+        match request.split_whitespace().nth(1).unwrap_or("") {
+            "/.well-known/oauth-authorization-server" => json_answer(
+                "200 OK",
+                serde_json::json!({
+                    "issuer": url,
+                    "authorization_endpoint": format!("{url}/authorize"),
+                    "token_endpoint": format!("{url}/token"),
+                    "registration_endpoint": format!("{url}/register"),
+                    "response_types_supported": ["code"],
+                    "code_challenge_methods_supported": ["S256"],
+                }),
+            ),
+            "/register" => json_answer(
+                "201 Created",
+                serde_json::json!({
+                    "client_id": "registered-client",
+                    "redirect_uris": [],
+                }),
+            ),
+            "/token" | "/custom/token" => json_answer(
+                "200 OK",
+                serde_json::json!({
+                    "access_token": "new-access",
+                    "token_type": "Bearer",
+                    "expires_in": 3600,
+                }),
+            ),
+            _ => json_answer("404 Not Found", serde_json::json!({})),
+        }
+    }
+
+    async fn oauth_server_fixture() -> anyhow::Result<(String, Arc<Mutex<Vec<String>>>)> {
+        http_server_fixture(oauth_answer).await
     }
 
     /// Logs in with a browser that approves at once. Returns the path and the
@@ -982,6 +1083,31 @@ mod tests {
             .collect()
     }
 
+    /// Saves the token `old-access` for the server.
+    async fn save_token_fixture(
+        url: &str,
+        expires_at: Option<u64>,
+        env: &Environment,
+    ) -> anyhow::Result<()> {
+        let mut store = McpCredentialStore::default();
+        store.set(McpCredentialEntry {
+            server_url: url.to_string(),
+            tokens: McpOAuthTokens {
+                access_token: "old-access".to_string(),
+                refresh_token: Some("old-refresh".to_string()),
+                expires_at,
+                scope: None,
+            },
+            client_registration: Some(McpClientRegistration {
+                client_id: "my-client".to_string(),
+                client_secret: None,
+                client_id_issued_at: None,
+                client_secret_expires_at: None,
+            }),
+        });
+        store.save(env).await
+    }
+
     /// `my-client:my-secret` as HTTP Basic credentials.
     const BASIC_CREDENTIALS: &str = "Basic bXktY2xpZW50Om15LXNlY3JldA==";
 
@@ -990,7 +1116,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let env = env_fixture(&dir);
         let (url, requests) = oauth_server_fixture().await.unwrap();
-        let redirect_uri = redirect_uri_fixture().await.unwrap();
+        let redirect_uri = redirect_uri_fixture().await;
         let fixture = McpOAuthConfig::default()
             .client_id("my-client")
             .client_secret("my-secret")
@@ -1026,7 +1152,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let env = env_fixture(&dir);
         let (url, requests) = oauth_server_fixture().await.unwrap();
-        let redirect_uri = redirect_uri_fixture().await.unwrap();
+        let redirect_uri = redirect_uri_fixture().await;
         let fixture = McpOAuthConfig::default().redirect_uri(redirect_uri.clone());
 
         let opened = login(&url, &fixture, &env).await.unwrap();
@@ -1072,23 +1198,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let env = env_fixture(&dir);
         let (url, requests) = oauth_server_fixture().await.unwrap();
-        let mut store = McpCredentialStore::default();
-        store.set(McpCredentialEntry {
-            server_url: url.clone(),
-            tokens: McpOAuthTokens {
-                access_token: "old-access".to_string(),
-                refresh_token: Some("old-refresh".to_string()),
-                expires_at: Some(1),
-                scope: None,
-            },
-            client_registration: Some(McpClientRegistration {
-                client_id: "my-client".to_string(),
-                client_secret: None,
-                client_id_issued_at: None,
-                client_secret_expires_at: None,
-            }),
-        });
-        store.save(&env).await.unwrap();
+        save_token_fixture(&url, Some(1), &env).await.unwrap();
         let fixture = McpOAuthConfig::default()
             .client_id("my-client")
             .client_secret("my-secret");
@@ -1146,5 +1256,463 @@ mod tests {
         assert_eq!(resolved.url, "https://test.example.com");
         assert_eq!(resolved.disable, true);
         assert_eq!(resolved.headers.get("Auth"), Some(&"test".to_string()));
+    }
+
+    /// Result or error with which an MCP server with one tool answers `method`.
+    /// It accepts every version in `initialize`.
+    fn mcp_reply(method: &str, version: &str) -> Value {
+        match method {
+            "initialize" => serde_json::json!({"result": {
+                "protocolVersion": version,
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "test", "version": "1"},
+            }}),
+            "server/discover" => serde_json::json!({"result": {
+                "resultType": "complete",
+                "supportedVersions": ["2026-07-28"],
+                "capabilities": {"tools": {}},
+                "ttlMs": 0,
+                "cacheScope": "private",
+            }}),
+            "tools/list" => serde_json::json!({"result": {
+                "resultType": "complete",
+                "tools": [{"name": "greet", "inputSchema": {"type": "object"}}],
+                "ttlMs": 0,
+                "cacheScope": "private",
+            }}),
+            "tools/call" => serde_json::json!({"result": {
+                "resultType": "complete",
+                "content": [{"type": "text", "text": "hello"}],
+            }}),
+            _ => rpc_error(-32601, "Method not found"),
+        }
+    }
+
+    fn rpc_error(code: i32, message: &str) -> Value {
+        serde_json::json!({"error": {"code": code, "message": message}})
+    }
+
+    /// Returns the JSON-RPC message in an HTTP request, if there is one.
+    fn message(request: &str) -> Option<Value> {
+        serde_json::from_str(request.split_once("\r\n\r\n")?.1).ok()
+    }
+
+    fn requested_version(message: &Value) -> Option<String> {
+        let params = message.get("params")?;
+        params
+            .get("protocolVersion")
+            .or_else(|| {
+                params
+                    .get("_meta")?
+                    .get("io.modelcontextprotocol/protocolVersion")
+            })?
+            .as_str()
+            .map(str::to_string)
+    }
+
+    /// Answers like an MCP server over HTTP that replies with `reply`.
+    fn mcp_answer(request: &str, reply: impl Fn(&str, &str) -> Value) -> HttpAnswer {
+        let Some(message) = message(request) else {
+            return json_answer("405 Method Not Allowed", serde_json::json!({}));
+        };
+        let Some(id) = message.get("id") else {
+            return ("202 Accepted".to_string(), String::new());
+        };
+        let method = message.get("method").and_then(Value::as_str).unwrap();
+        let version = requested_version(&message).unwrap_or_default();
+        let mut body = reply(method, &version);
+        body["jsonrpc"] = "2.0".into();
+        body["id"] = id.clone();
+        json_answer("200 OK", body)
+    }
+
+    /// Answers like an MCP server that needs the token `old-access`.
+    fn protected_mcp_answer(url: &str, request: &str) -> HttpAnswer {
+        if request.contains("Bearer old-access") {
+            mcp_answer(request, mcp_reply)
+        } else if request.starts_with("POST / ") {
+            (
+                "401 Unauthorized\r\nWWW-Authenticate: Bearer".to_string(),
+                String::new(),
+            )
+        } else {
+            oauth_answer(url, request)
+        }
+    }
+
+    /// Method and protocol version of every message.
+    type Session = Vec<(String, Option<String>)>;
+
+    /// Returns the method and the version of every recorded MCP message.
+    fn sent(messages: impl IntoIterator<Item = Value>) -> Session {
+        messages
+            .into_iter()
+            .map(|message| {
+                (
+                    message["method"].as_str().unwrap().to_string(),
+                    requested_version(&message),
+                )
+            })
+            .collect()
+    }
+
+    fn sent_http(requests: &Mutex<Vec<String>>) -> Session {
+        sent(
+            requests
+                .lock()
+                .unwrap()
+                .iter()
+                .filter_map(|request| message(request)),
+        )
+    }
+
+    fn http_config(url: &str, version: Option<&str>) -> McpServerConfig {
+        let server = McpHttpServer::default().url(url);
+        McpServerConfig::Http(match version {
+            Some(version) => server.protocol_version(Value::from(version)),
+            None => server,
+        })
+    }
+
+    /// Lists the tools and calls the first one, within a time limit. Returns
+    /// the name of the tool and its answer.
+    async fn use_server(
+        config: McpServerConfig,
+        env: &Environment,
+    ) -> anyhow::Result<(String, ToolOutput)> {
+        let fixture = ForgeMcpClient::new(config, &BTreeMap::new(), env.clone());
+        tokio::time::timeout(std::time::Duration::from_secs(20), async {
+            let tools = McpClientInfra::list(&fixture).await?;
+            let name = tools.first().expect("One tool").name.clone();
+            let output =
+                McpClientInfra::call(&fixture, &name, Value::Object(Default::default())).await?;
+            Ok((name.to_string(), output))
+        })
+        .await?
+    }
+
+    fn greeting() -> (String, ToolOutput) {
+        (
+            "greet".to_string(),
+            ToolOutput::from(vec![ToolOutput::text("hello")].into_iter()).is_error(false),
+        )
+    }
+
+    /// Messages of a session with a handshake in which one tool is listed and
+    /// called.
+    fn initialize_session(version: &str) -> Session {
+        vec![
+            ("initialize".to_string(), Some(version.to_string())),
+            ("notifications/initialized".to_string(), None),
+            ("tools/list".to_string(), None),
+            ("tools/call".to_string(), None),
+        ]
+    }
+
+    /// The same for the version without a handshake.
+    fn discover_session() -> Session {
+        ["server/discover", "tools/list", "tools/call"]
+            .map(|method| (method.to_string(), Some("2026-07-28".to_string())))
+            .to_vec()
+    }
+
+    /// Setting and the session it must lead to, for every version.
+    fn sessions() -> Vec<(Option<&'static str>, Session)> {
+        vec![
+            (None, initialize_session("2025-11-25")),
+            (Some("2024-11-05"), initialize_session("2024-11-05")),
+            (Some("2025-03-26"), initialize_session("2025-03-26")),
+            (Some("2025-06-18"), initialize_session("2025-06-18")),
+            (Some("2025-11-25"), initialize_session("2025-11-25")),
+            (Some("2026-07-28"), discover_session()),
+        ]
+    }
+
+    const HINT: &str = "set 'protocolVersion' for it in .mcp.json to one of: \
+         2024-11-05, 2025-03-26, 2025-06-18, 2025-11-25, 2026-07-28";
+
+    /// A local MCP server that writes its input to `$LOG` and answers with the
+    /// replies in the environment.
+    #[cfg(unix)]
+    const STDIO_SERVER: &str = r#"
+        while IFS= read -r line; do
+            printf '%s\n' "$line" >> "$LOG"
+            case "$line" in
+                *'"method":"initialize"'*) reply=$INITIALIZE ;;
+                *'"method":"server/discover"'*) reply=$DISCOVER ;;
+                *'"method":"tools/list"'*) reply=$LIST ;;
+                *'"method":"tools/call"'*) reply=$CALL ;;
+                *) continue ;;
+            esac
+            id=$(printf '%s' "$line" | sed 's/.*"id":\([0-9]*\).*/\1/')
+            printf '{"jsonrpc":"2.0","id":%s,%s\n' "$id" "${reply#?}"
+        done
+    "#;
+
+    /// Uses a local server and returns the result with the messages it got.
+    #[cfg(unix)]
+    async fn use_stdio_server(
+        version: Option<&str>,
+        reply: impl Fn(&str, &str) -> Value,
+    ) -> (anyhow::Result<(String, ToolOutput)>, Session) {
+        let dir = TempDir::new().unwrap();
+        let log = dir.path().join("log");
+        let replies = [
+            ("INITIALIZE", "initialize"),
+            ("DISCOVER", "server/discover"),
+            ("LIST", "tools/list"),
+            ("CALL", "tools/call"),
+        ];
+        let mut env: BTreeMap<String, String> = replies
+            .map(|(name, method)| {
+                let reply = reply(method, version.unwrap_or("2025-11-25"));
+                (name.to_string(), reply.to_string())
+            })
+            .into();
+        env.insert("LOG".to_string(), log.display().to_string());
+        let mut server = McpStdioServer::default()
+            .command("sh")
+            .args(vec!["-c".to_string(), STDIO_SERVER.to_string()])
+            .env(env);
+        if let Some(version) = version {
+            server = server.protocol_version(Value::from(version));
+        }
+
+        let result = use_server(McpServerConfig::Stdio(server), &env_fixture(&dir)).await;
+
+        let log = std::fs::read_to_string(log).unwrap();
+        let messages = log.lines().map(|line| serde_json::from_str(line).unwrap());
+        (result, sent(messages))
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_protocol_version_over_stdio() {
+        for (version, session) in sessions() {
+            let (result, messages) = use_stdio_server(version, mcp_reply).await;
+
+            let actual = (result.unwrap(), messages);
+            let expected = (greeting(), session);
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_rejected_handshake_over_stdio() {
+        for (version, method) in [
+            (None, "initialize"),
+            (Some("2024-11-05"), "initialize"),
+            (Some("2026-07-28"), "server/discover"),
+        ] {
+            let (result, messages) =
+                use_stdio_server(version, |_, _| rpc_error(-32601, "Method not found")).await;
+
+            let version = version.unwrap_or("2025-11-25");
+            let error = format!("{:#}", result.unwrap_err());
+            let actual = (
+                error.contains(&format!("protocol version {version} failed")),
+                error.contains(HINT),
+                error.contains("Method not found"),
+                messages,
+            );
+            let expected = (
+                true,
+                true,
+                true,
+                vec![(method.to_string(), Some(version.to_string()))],
+            );
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[tokio::test]
+    async fn test_protocol_version_over_http() {
+        let dir = TempDir::new().unwrap();
+        for (version, session) in sessions() {
+            let (url, requests) = http_server_fixture(|_, request| mcp_answer(request, mcp_reply))
+                .await
+                .unwrap();
+
+            let result = use_server(http_config(&url, version), &env_fixture(&dir)).await;
+
+            let actual = (result.unwrap(), sent_http(&requests));
+            let expected = (greeting(), session);
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[tokio::test]
+    async fn test_protocol_version_with_stored_token() {
+        for (version, session) in sessions() {
+            let dir = TempDir::new().unwrap();
+            let env = env_fixture(&dir);
+            let (url, requests) = http_server_fixture(protected_mcp_answer).await.unwrap();
+            save_token_fixture(&url, None, &env).await.unwrap();
+
+            let result = use_server(http_config(&url, version), &env).await;
+
+            let actual = (result.unwrap(), sent_http(&requests));
+            // The first request is sent without the token and refused
+            let mut messages = vec![session.first().unwrap().clone()];
+            messages.extend(session);
+            let expected = (greeting(), messages);
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[tokio::test]
+    async fn test_server_may_choose_another_older_version() {
+        let dir = TempDir::new().unwrap();
+        let (url, requests) = http_server_fixture(|_, request| {
+            mcp_answer(request, |method, _| mcp_reply(method, "2024-11-05"))
+        })
+        .await
+        .unwrap();
+
+        let result = use_server(http_config(&url, None), &env_fixture(&dir)).await;
+
+        let actual = (result.unwrap(), sent_http(&requests));
+        let expected = (greeting(), initialize_session("2025-11-25"));
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_invalid_protocol_version_fails_only_its_server() {
+        let dir = TempDir::new().unwrap();
+        let env = env_fixture(&dir);
+        let (invalid_url, invalid_requests) =
+            http_server_fixture(|_, request| mcp_answer(request, mcp_reply))
+                .await
+                .unwrap();
+        let (valid_url, _) = http_server_fixture(|_, request| mcp_answer(request, mcp_reply))
+            .await
+            .unwrap();
+        let fixture: McpConfig = serde_json::from_value(serde_json::json!({"mcpServers": {
+            "a": {"command": "/does/not/exist", "protocolVersion": "latest"},
+            "b": {"url": invalid_url, "protocolVersion": null},
+            "c": {"url": valid_url},
+        }}))
+        .unwrap();
+
+        let mut actual = Vec::new();
+        for config in fixture.mcp_servers.into_values() {
+            let result = use_server(config, &env).await;
+            actual.push(result.map_err(|error| format!("{error:#}")));
+        }
+
+        let allowed = "Allowed values: 2024-11-05, 2025-03-26, 2025-06-18, 2025-11-25, 2026-07-28";
+        let expected = vec![
+            Err(format!("Invalid protocolVersion \"latest\". {allowed}")),
+            Err(format!("Invalid protocolVersion null. {allowed}")),
+            Ok(greeting()),
+        ];
+        assert_eq!(actual, expected);
+        assert!(invalid_requests.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_rejected_handshake_over_http() {
+        let not_found =
+            |request: &str| mcp_answer(request, |_, _| rpc_error(-32601, "Method not found"));
+        let bad_request = |_: &str| {
+            (
+                "400 Bad Request\r\nContent-Type: text/plain".to_string(),
+                "Unknown version".to_string(),
+            )
+        };
+        // Has a word in its text that otherwise means a missing login
+        let unsupported =
+            |request: &str| mcp_answer(request, |_, _| rpc_error(-32022, "unauthorized version"));
+        type Answer = fn(&str) -> HttpAnswer;
+        let fixture: [(Option<&str>, Answer, &str); 5] = [
+            (None, not_found, "Method not found"),
+            (Some("2026-07-28"), not_found, "Method not found"),
+            (None, bad_request, "Unknown version"),
+            (None, unsupported, "unauthorized version"),
+            (
+                Some("2026-07-28"),
+                unsupported,
+                "no compatible protocol version",
+            ),
+        ];
+
+        for (version, answer, cause) in fixture {
+            let dir = TempDir::new().unwrap();
+            let (url, requests) = http_server_fixture(move |_, request| answer(request))
+                .await
+                .unwrap();
+
+            let result = use_server(http_config(&url, version), &env_fixture(&dir)).await;
+
+            let error = format!("{:#}", result.unwrap_err());
+            let mut methods: Vec<_> = sent_http(&requests)
+                .into_iter()
+                .map(|(method, _)| method)
+                .collect();
+            // rmcp may repeat the discovery once
+            methods.dedup();
+            let actual = (
+                error.contains(HINT),
+                error.contains(cause),
+                error.contains("mcp login"),
+                methods,
+            );
+            let method = version.map_or("initialize", |_| "server/discover");
+            let expected = (true, true, false, vec![method.to_string()]);
+            assert_eq!(actual, expected, "{error}");
+        }
+    }
+
+    #[tokio::test]
+    async fn test_missing_login_has_no_version_hint() {
+        for header in ["", "\r\nWWW-Authenticate: Bearer"] {
+            let dir = TempDir::new().unwrap();
+            let (url, _) = http_server_fixture(move |_, _| {
+                (format!("401 Unauthorized{header}"), String::new())
+            })
+            .await
+            .unwrap();
+
+            let result = use_server(http_config(&url, None), &env_fixture(&dir)).await;
+
+            let actual = format!("{:#}", result.unwrap_err());
+            let expected = format!(
+                "MCP server '{url}' requires authentication. \
+                 Run 'mcp login <name>' to authenticate."
+            );
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[tokio::test]
+    async fn test_refused_token_has_no_version_hint() {
+        for header in ["", "\r\nWWW-Authenticate: Bearer"] {
+            let dir = TempDir::new().unwrap();
+            let env = env_fixture(&dir);
+            let (url, requests) = http_server_fixture(move |url, request| {
+                if request.starts_with("POST / ") {
+                    (format!("401 Unauthorized{header}"), String::new())
+                } else {
+                    oauth_answer(url, request)
+                }
+            })
+            .await
+            .unwrap();
+            save_token_fixture(&url, None, &env).await.unwrap();
+
+            let result = use_server(http_config(&url, None), &env).await;
+
+            let error = format!("{:#}", result.unwrap_err());
+            let actual = (error.contains("protocolVersion"), posts(&requests));
+            let expected = (
+                false,
+                vec![
+                    ("/".to_string(), None),
+                    ("/".to_string(), Some("Bearer old-access".to_string())),
+                ],
+            );
+            assert_eq!(actual, expected, "{error}");
+        }
     }
 }
