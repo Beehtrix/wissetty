@@ -1,0 +1,36 @@
+# Name the right skill in the built-in command `github-pr-description`
+
+## Objective
+
+The built-in command `github-pr-description` tells the agent to use the skill `pull-request`. Wissetty has no such skill; the built-in one is called `github-pr-description`. The command must name that skill.
+
+## Status
+
+- Done: plan written.
+- Next: review, then Task 1.
+
+## Implementation Plan
+
+- [ ] Task 1. In `crates/forge_services/src/commands/github-pr-description.md`, replace "using the pull-request skill" with "using the `github-pr-description` skill". Proof: `test_init_default_contains_builtin_commands` in `crates/forge_services/src/command.rs` also requires that the prompt names the skill; it fails with the old text.
+- [ ] Task 2. Add one line to `docs/releases/v1.0.0.md` under "Editing and terminal", because users can see the change. Proof: the `forge_ci` documentation tests pass.
+- [ ] Task 3. Remove this plan in the last commit before the merge. Proof: the workflow "Check Plans" passes.
+
+## Verification Criteria
+
+- The tests of `forge_services` and `forge_ci` pass.
+- No prompt or documentation page names a skill `pull-request`.
+
+## Potential Risks and Mitigations
+
+1. **A user has their own skill `pull-request`, which the command used until now.**
+   Mitigation: none in code. A user can replace the built-in command with a file of the same name; `docs/customization.md` describes this.
+
+## Alternative Approaches
+
+1. Rename the skill to `pull-request`: it would break the documented name and every place that uses it.
+2. A test that compares all commands with all skills: there is one built-in command, and commands and skills live in different crates.
+
+## Out of Scope
+
+- The text of the skill `github-pr-description`, including how it updates an existing pull request.
+- `{{parameters}}` and the way text after a command is passed on.
