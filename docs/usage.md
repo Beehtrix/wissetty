@@ -140,6 +140,7 @@ What is wrong in this screenshot? @[docs/error.png]
 - A long text file is cut after `max_read_lines` lines (2000 by default).
 - A directory adds the names of its entries, not their contents.
 - `.png`, `.jpg`, `.jpeg` and `.webp` files are sent as images. The model must support images.
+- If a path does not exist, the prompt is not sent and the error names every missing path. Correct the paths and send it again.
 
 You do not have to attach everything. The agent can search and read files on its own.
 

@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::ensure;
@@ -12,12 +12,31 @@ use forge_app::{
 
 use crate::range::resolve_range;
 
+/// Attached paths that do not exist, in the order they appear in the prompt.
 #[derive(Debug, thiserror::Error)]
-#[error(
-    "Attachment path does not exist: `{path}`. If you pasted a shortened display path, paste the full path instead."
-)]
-struct MissingAttachmentPathError {
-    path: PathBuf,
+#[error("{}", self.message())]
+struct MissingAttachmentPathsError {
+    paths: Vec<PathBuf>,
+}
+
+impl MissingAttachmentPathsError {
+    fn message(&self) -> String {
+        let paths = self
+            .paths
+            .iter()
+            .map(|path| format!("`{}`", path.display()))
+            .collect::<Vec<_>>()
+            .join(", ");
+        if self.paths.len() == 1 {
+            format!(
+                "Attachment path does not exist: {paths}. If you pasted a shortened display path, paste the full path instead."
+            )
+        } else {
+            format!(
+                "Attachment paths do not exist: {paths}. If you pasted shortened display paths, paste the full paths instead."
+            )
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -45,15 +64,25 @@ impl<
         }
     }
 
-    async fn validate_attachment_path(&self, path: &Path) -> anyhow::Result<()> {
+    /// Checks every path before anything is read, so that one error names all
+    /// the missing ones.
+    async fn validate_attachment_paths(&self, tags: &[FileTag]) -> anyhow::Result<()> {
+        let mut missing = Vec::new();
+        for tag in tags {
+            let path = self.resolve_attachment_path(tag);
+            if !missing.contains(&path) && !self.infra.exists(&path).await? {
+                missing.push(path);
+            }
+        }
         ensure!(
-            self.infra.exists(path).await?,
-            MissingAttachmentPathError { path: path.to_path_buf() }
+            missing.is_empty(),
+            MissingAttachmentPathsError { paths: missing }
         );
         Ok(())
     }
 
     async fn prepare_attachments(&self, paths: Vec<FileTag>) -> anyhow::Result<Vec<Attachment>> {
+        self.validate_attachment_paths(&paths).await?;
         futures::future::join_all(paths.into_iter().map(|v| self.populate_attachments(v)))
             .await
             .into_iter()
@@ -62,7 +91,6 @@ impl<
 
     async fn populate_attachments(&self, tag: FileTag) -> anyhow::Result<Attachment> {
         let path = self.resolve_attachment_path(&tag);
-        self.validate_attachment_path(&path).await?;
         let extension = path.extension().map(|v| v.to_string_lossy().to_string());
 
         // Check if path is a directory (exists but is not a file)
@@ -726,6 +754,22 @@ pub mod tests {
 
         // Assert
         assert_eq!(actual.to_string(), expected);
+    }
+
+    #[tokio::test]
+    async fn test_missing_attachments_are_all_named_once() {
+        let fixture = Arc::new(MockCompositeService::new());
+        fixture.add_file(PathBuf::from("/test/present.txt"), "text".to_string());
+        let chat_request = ForgeChatRequest::new(fixture);
+
+        let actual = chat_request
+            .attachments("@[/test/a.txt] @[/test/present.txt] @[/test/b.png] @[/test/a.txt:1:2]")
+            .await
+            .unwrap_err()
+            .to_string();
+
+        let expected = "Attachment paths do not exist: `/test/a.txt`, `/test/b.png`. If you pasted shortened display paths, paste the full paths instead.";
+        assert_eq!(actual, expected);
     }
 
     #[tokio::test]
