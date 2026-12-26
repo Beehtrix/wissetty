@@ -159,18 +159,14 @@ async fn run() -> Result<ExitCode> {
         (_, _) => std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
     };
 
-    let is_agent_show = cli.is_agent_show();
     let mut ui = UI::init(cli, config, move |config| {
         ForgeAPI::init(cwd.clone(), config)
     })?;
-    let succeeded = ui.run().await;
-
-    // Its output is meant to be saved as a file, so a script has to notice a
-    // failure. Other commands report errors only as text.
-    Ok(if is_agent_show && !succeeded {
-        ExitCode::FAILURE
-    } else {
+    // Scripts have to notice a failure
+    Ok(if ui.run().await {
         ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
     })
 }
 
