@@ -15,6 +15,18 @@ pub enum Permission {
     Confirm,
 }
 
+impl Permission {
+    /// Ranks the permission by how much it restricts an operation: `Allow` is
+    /// the lowest, then `Confirm`, and `Deny` is the highest.
+    pub fn restrictiveness(&self) -> u8 {
+        match self {
+            Permission::Allow => 0,
+            Permission::Confirm => 1,
+            Permission::Deny => 2,
+        }
+    }
+}
+
 impl Display for Permission {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         match self {
