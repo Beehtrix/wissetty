@@ -1,3 +1,4 @@
+use std::io::IsTerminal;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
@@ -213,10 +214,15 @@ pub struct SpinnerManager<P: ConsoleWriter> {
     word_index: Option<usize>,
     message: Option<String>,
     printer: Arc<P>,
+    /// Whether stderr is a terminal. When false, the spinner thread is never
+    /// started and no ANSI escape codes are emitted, keeping piped output
+    /// clean.
+    is_terminal: bool,
 }
 
 impl<P: ConsoleWriter + 'static> SpinnerManager<P> {
     /// Creates a new SpinnerManager with the given output printer.
+    /// Automatically detects whether stderr is a terminal.
     pub fn new(printer: Arc<P>) -> Self {
         Self {
             spinner: None,
@@ -224,12 +230,18 @@ impl<P: ConsoleWriter + 'static> SpinnerManager<P> {
             word_index: None,
             message: None,
             printer,
+            is_terminal: std::io::stderr().is_terminal(),
         }
     }
 
-    /// Start the spinner with a message
+    /// Start the spinner with a message.
+    /// No-ops when stderr is not a terminal (e.g. piped output).
     pub fn start(&mut self, message: Option<&str>) -> Result<()> {
         self.stop(None)?;
+
+        if !self.is_terminal {
+            return Ok(());
+        }
 
         let words = [
             "Thinking",
@@ -351,6 +363,12 @@ impl<P: ConsoleWriter + 'static> SpinnerManager<P> {
         let _ = self.printer.write_err(line.as_bytes());
         let _ = self.printer.flush_err();
     }
+
+    /// Force terminal detection for testing purposes.
+    #[cfg(test)]
+    fn set_terminal_for_testing(&mut self, is_terminal: bool) {
+        self.is_terminal = is_terminal;
+    }
 }
 
 impl<P: ConsoleWriter> Drop for SpinnerManager<P> {
@@ -369,8 +387,8 @@ impl<P: ConsoleWriter> Drop for SpinnerManager<P> {
 #[cfg(test)]
 mod tests {
     use std::io::Write;
-    use std::sync::Arc;
     use std::sync::atomic::Ordering;
+    use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
     use forge_domain::ConsoleWriter;
@@ -398,6 +416,40 @@ mod tests {
 
         fn flush_err(&self) -> std::io::Result<()> {
             std::io::stderr().flush()
+        }
+    }
+
+    /// A printer that keeps everything written to stdout and stderr.
+    #[derive(Default)]
+    struct RecordingPrinter {
+        stdout: Mutex<Vec<u8>>,
+        stderr: Mutex<Vec<u8>>,
+    }
+
+    impl RecordingPrinter {
+        fn output(&self) -> (String, String) {
+            let text = |buf: &Mutex<Vec<u8>>| String::from_utf8(buf.lock().unwrap().clone());
+            (text(&self.stdout).unwrap(), text(&self.stderr).unwrap())
+        }
+    }
+
+    impl ConsoleWriter for RecordingPrinter {
+        fn write(&self, buf: &[u8]) -> std::io::Result<usize> {
+            self.stdout.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn write_err(&self, buf: &[u8]) -> std::io::Result<usize> {
+            self.stderr.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&self) -> std::io::Result<()> {
+            Ok(())
+        }
+
+        fn flush_err(&self) -> std::io::Result<()> {
+            Ok(())
         }
     }
 
@@ -453,6 +505,7 @@ mod tests {
     #[tokio::test]
     async fn test_word_index_caching_behavior() {
         let mut fixture_spinner = fixture_spinner();
+        fixture_spinner.set_terminal_for_testing(true);
 
         // Start spinner without message multiple times
         fixture_spinner.start(None).unwrap();
@@ -464,12 +517,32 @@ mod tests {
         fixture_spinner.stop(None).unwrap();
 
         // Word index should be identical because it's cached
+        assert!(first_index.is_some());
         assert_eq!(first_index, second_index);
+    }
+
+    #[test]
+    fn test_spinner_writes_only_messages_when_not_a_terminal() {
+        let fixture_printer = Arc::new(RecordingPrinter::default());
+        let mut fixture_spinner = SpinnerManager::new(fixture_printer.clone());
+        fixture_spinner.set_terminal_for_testing(false);
+
+        fixture_spinner.start(Some("Thinking")).unwrap();
+        fixture_spinner.set_message("Compacting").unwrap();
+        fixture_spinner.write_ln("answer").unwrap();
+        fixture_spinner.ewrite_ln("warning").unwrap();
+        fixture_spinner.stop(Some("done".to_string())).unwrap();
+        drop(fixture_spinner);
+
+        let actual = fixture_printer.output();
+        let expected = ("answer\ndone\n".to_string(), "warning\n".to_string());
+        assert_eq!(actual, expected);
     }
 
     #[test]
     fn test_spinner_pause_resume_keeps_same_active_spinner() {
         let mut fixture_spinner = fixture_spinner();
+        fixture_spinner.set_terminal_for_testing(true);
         fixture_spinner.start(Some("Thinking")).unwrap();
 
         fixture_spinner.pause();
