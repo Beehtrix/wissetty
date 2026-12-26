@@ -1,0 +1,115 @@
+//! Runs the real binary behind a proxy that records and refuses every request,
+//! to check that it contacts only the provider the user has chosen.
+#![cfg(unix)]
+
+use std::collections::BTreeSet;
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
+
+use pretty_assertions::assert_eq;
+
+/// Proxy that answers every request with an error and keeps its target
+struct RecordingProxy {
+    url: String,
+    targets: Arc<Mutex<BTreeSet<String>>>,
+}
+
+impl RecordingProxy {
+    fn start() -> anyhow::Result<Self> {
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let url = format!("http://{}", listener.local_addr()?);
+        let targets = Arc::new(Mutex::new(BTreeSet::new()));
+
+        let recorded = targets.clone();
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut request = String::new();
+                let mut reader = BufReader::new(&stream);
+                // The request ends with an empty line
+                while reader
+                    .read_line(&mut request)
+                    .is_ok_and(|length| length > 2)
+                {}
+                let target = request.split_whitespace().nth(1).unwrap_or("unknown");
+                recorded.lock().unwrap().insert(target.to_string());
+                let _ = stream.write_all(
+                    b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                );
+            }
+        });
+
+        Ok(Self { url, targets })
+    }
+
+    /// Returns the targets requested since the last call
+    fn take_targets(&self) -> Vec<String> {
+        std::mem::take(&mut *self.targets.lock().unwrap())
+            .into_iter()
+            .collect()
+    }
+}
+
+/// Creates a configuration directory with OpenAI as the only provider
+fn fixture_config(dir: &Path) -> anyhow::Result<()> {
+    std::fs::write(
+        dir.join(".wissetty.toml"),
+        "[session]\nprovider_id = \"openai\"\nmodel_id = \"gpt-4o\"\n\n[retry]\nmax_attempts = 1\n",
+    )?;
+    std::fs::write(
+        dir.join(".credentials.json"),
+        r#"[{"id":"openai","auth_details":{"api_key":"test"}}]"#,
+    )?;
+    Ok(())
+}
+
+/// Runs the binary with nothing from the environment of the test
+fn run(args: &[&str], dir: &Path, proxy: &RecordingProxy) -> anyhow::Result<()> {
+    Command::new(env!("CARGO_BIN_EXE_wissetty"))
+        .args(args)
+        .current_dir(dir)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", dir)
+        .env("WISSETTY_CONFIG", dir)
+        .env("HTTP_PROXY", &proxy.url)
+        .env("HTTPS_PROXY", &proxy.url)
+        .env("ALL_PROXY", &proxy.url)
+        .stdin(Stdio::null())
+        .output()?;
+    Ok(())
+}
+
+#[test]
+fn test_only_the_chosen_provider_is_contacted() {
+    let fixture = tempfile::tempdir().unwrap();
+    fixture_config(fixture.path()).unwrap();
+    let proxy = RecordingProxy::start().unwrap();
+    let commands: &[&[&str]] = &[
+        &["info"],
+        &["update"],
+        &["list", "provider"],
+        &["list", "model"],
+        &["-p", "hi"],
+    ];
+
+    let actual: Vec<_> = commands
+        .iter()
+        .map(|args| {
+            run(args, fixture.path(), &proxy).unwrap();
+            (args.join(" "), proxy.take_targets())
+        })
+        .collect();
+
+    // The prompt also proves that the proxy sees the requests of the binary
+    let expected = vec![
+        ("info".to_string(), vec![]),
+        ("update".to_string(), vec![]),
+        ("list provider".to_string(), vec![]),
+        ("list model".to_string(), vec![]),
+        ("-p hi".to_string(), vec!["api.openai.com:443".to_string()]),
+    ];
+    assert_eq!(actual, expected);
+}
