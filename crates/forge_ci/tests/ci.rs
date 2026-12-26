@@ -44,3 +44,8 @@ fn test_licenses_workflow() {
 fn test_npm_workflow() {
     workflow::generate_npm_workflow();
 }
+
+#[test]
+fn test_sign_off_workflow() {
+    workflow::generate_sign_off_workflow();
+}

@@ -77,4 +77,23 @@ Then run `brew install` and `brew test` with the new formula before you push it.
 
 ## License
 
-Contributions are accepted under the Apache License 2.0, as described in section 5 of the `LICENSE` file.
+Contributions are accepted under the Apache License 2.0, as described in section 5 of the `LICENSE` file. You keep the copyright to your work, and there is no contributor agreement to sign.
+
+Every commit from outside the project needs a sign-off. With it you confirm the [Developer Certificate of Origin](DCO): you wrote the change or have the right to submit it under this license. Add it with `-s`:
+
+```bash
+git commit -s
+```
+
+This adds a line with the name and email address of your Git configuration, which must be those of the commit author and will be public:
+
+```text
+Signed-off-by: Your Name <you@example.com>
+```
+
+If you forgot it, sign off all commits of your branch and push again:
+
+```bash
+git rebase --signoff origin/main
+git push --force-with-lease
+```
