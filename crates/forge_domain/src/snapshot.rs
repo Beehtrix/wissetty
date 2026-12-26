@@ -86,7 +86,7 @@ impl Snapshot {
 
     /// Create a hash of a file path for storage
     pub fn path_hash(&self) -> String {
-        let mut hasher = fnv_rs::Fnv64::default();
+        let mut hasher = fnv::FnvHasher::default();
         hasher.write(self.path.as_bytes());
         format!("{:x}", hasher.finish())
     }
@@ -113,6 +113,21 @@ impl Snapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_path_hash_is_stable() {
+        // Snapshots of earlier versions are found by this value
+        let fixture = Snapshot {
+            id: SnapshotId::new(),
+            timestamp: Duration::from_secs(0),
+            path: "/home/user/project/src/main.rs".to_string(),
+        };
+
+        let actual = fixture.path_hash();
+
+        let expected = "9469e144e90d6e63";
+        assert_eq!(actual, expected);
+    }
 
     #[test]
     fn test_create_with_nonexistent_absolute_path() {
