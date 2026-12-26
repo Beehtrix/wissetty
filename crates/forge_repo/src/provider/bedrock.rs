@@ -3,6 +3,7 @@ use std::sync::Arc;
 use anyhow::{Context as _, Result};
 use aws_sdk_bedrockruntime::Client;
 use aws_sdk_bedrockruntime::config::Token;
+use forge_app::dto::anthropic::ReasoningTransform;
 use forge_config::RetryConfig;
 use forge_domain::{
     AuthDetails, ChatCompletionMessage, ChatRepository, Context, Model, ModelId, Provider,
@@ -121,11 +122,28 @@ impl BedrockProvider {
     /// The SetCache transformer is model-aware and will only add message-level
     /// cache points for Claude models.
     fn supports_caching(model_id: &str) -> bool {
-        let model_lower = model_id.to_lowercase();
-
         // Claude and Nova models support prompt caching
         // SetCache is model-aware: adds message cache points only for Claude
+        Self::is_claude(model_id)
+    }
+
+    /// Checks whether the model ID names an Anthropic Claude model.
+    fn is_claude(model_id: &str) -> bool {
+        let model_lower = model_id.to_lowercase();
         model_lower.contains("anthropic") || model_lower.contains("claude")
+    }
+
+    /// Drops the sampling parameters that Claude rejects while thinking is on.
+    ///
+    /// Older Claude models accept `top_p` only from 0.95 to 1 with thinking and
+    /// newer ones only 0.99, so the parameter is left out instead of being
+    /// raised. Models from other vendors keep their parameters.
+    fn normalize_sampling(model_id: &str, context: Context) -> Context {
+        let is_claude = Self::is_claude(model_id);
+
+        ReasoningTransform
+            .when(move |_| is_claude)
+            .transform(context)
     }
 
     /// Transform model ID with regional prefix if needed
@@ -208,7 +226,7 @@ impl BedrockProvider {
         // Convert context to AWS SDK types using FromDomain trait
         let bedrock_input =
             aws_sdk_bedrockruntime::operation::converse_stream::ConverseStreamInput::from_domain(
-                context,
+                Self::normalize_sampling(&model_id, context),
             )
             .context("Failed to convert context to Bedrock ConverseStreamInput")?;
 
@@ -467,12 +485,6 @@ impl FromDomain<forge_domain::Context>
         // - otherwise              -> `thinking.adaptive` (Opus 4.7 / 4.6 /
         //   Sonnet 4.6)
         let reasoning_on = context.is_reasoning_supported();
-        let emits_legacy_thinking = reasoning_on
-            && context
-                .reasoning
-                .as_ref()
-                .and_then(|r| r.max_tokens)
-                .is_some();
 
         // Convert system messages
         let system: Vec<SystemContentBlock> = context
@@ -557,37 +569,18 @@ impl FromDomain<forge_domain::Context>
             None
         };
 
-        // Convert inference configuration
-        // When `thinking.enabled` (legacy budget shape) is being emitted below,
-        // Anthropic-on-Bedrock requires `top_p >= 0.95` or unset.
-        // `thinking.adaptive` (Opus 4.7 / Opus 4.6 / Sonnet 4.6) has no
-        // such constraint, and `ModelSpecificReasoning` already strips
-        // `top_p` entirely for Opus 4.7.
-        let adjusted_top_p = if emits_legacy_thinking {
-            // If legacy thinking is emitted and top_p is set, ensure it's at
-            // least 0.95
-            context.top_p.map(|p| {
-                let value = p.value();
-                if value < 0.95 {
-                    // SAFETY: 0.95 is a valid TopP value (between 0.0 and 1.0)
-                    forge_domain::TopP::new(0.95).expect("0.95 is valid TopP")
-                } else {
-                    p
-                }
-            })
-        } else {
-            context.top_p
-        };
-
+        // Convert inference configuration.
+        // `BedrockProvider::normalize_sampling` has already dropped `top_p` for
+        // Claude models with thinking on.
         let inference_config = if context.temperature.is_some()
-            || adjusted_top_p.is_some()
+            || context.top_p.is_some()
             || context.top_k.is_some()
             || context.max_tokens.is_some()
         {
             Some(
                 InferenceConfiguration::builder()
                     .set_temperature(context.temperature.map(|t| t.value()))
-                    .set_top_p(adjusted_top_p.map(|t| t.value()))
+                    .set_top_p(context.top_p.map(|t| t.value()))
                     .set_max_tokens(context.max_tokens.map(|t| t as i32))
                     .build(),
             )
@@ -1099,7 +1092,8 @@ impl ChatRepository for BedrockResponseRepository {
 
 #[cfg(test)]
 mod tests {
-    use forge_domain::InputModality;
+    use forge_config::ConfigReader;
+    use forge_domain::{InputModality, ReasoningConfig, TopP};
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -1902,40 +1896,6 @@ mod tests {
     }
 
     #[test]
-    fn test_from_domain_context_with_reasoning_adjusts_top_p() {
-        use aws_sdk_bedrockruntime::operation::converse_stream::ConverseStreamInput;
-        use forge_domain::{Context, ReasoningConfig, TopP};
-
-        let fixture = Context {
-            conversation_id: None,
-            initiator: None,
-            messages: vec![],
-            tools: vec![],
-            tool_choice: None,
-            temperature: None,
-            top_p: Some(TopP::new(0.5).unwrap()), // Below 0.95
-            top_k: None,
-            max_tokens: None,
-            reasoning: Some(ReasoningConfig {
-                effort: None,
-                max_tokens: Some(2000),
-                exclude: None,
-                enabled: Some(true),
-            }),
-            stream: None,
-            response_format: None,
-        };
-
-        let actual = ConverseStreamInput::from_domain(fixture).unwrap();
-
-        // When reasoning is enabled, top_p should be adjusted to at least 0.95
-        assert!(actual.inference_config().is_some());
-        let top_p = actual.inference_config().unwrap().top_p();
-        assert!(top_p.is_some());
-        assert!(top_p.unwrap() >= 0.95);
-    }
-
-    #[test]
     fn test_from_domain_context_with_reasoning_enabled() {
         use aws_sdk_bedrockruntime::operation::converse_stream::ConverseStreamInput;
         use forge_domain::{Context, ReasoningConfig};
@@ -2066,39 +2026,78 @@ mod tests {
         );
     }
 
-    /// Adaptive thinking must NOT trigger the legacy `top_p >= 0.95` clamp —
-    /// that constraint only applies to `thinking.enabled` (budget shape).
-    #[test]
-    fn test_from_domain_context_adaptive_thinking_does_not_clamp_top_p() {
+    /// Context with the sampling defaults that ship with the application.
+    fn fixture_default_sampling(reasoning: Option<ReasoningConfig>) -> Context {
+        let config = ConfigReader::default().read_defaults().build().unwrap();
+        let top_p = config.top_p.expect("Default config should set top_p");
+        let context = Context::default().top_p(TopP::new(top_p.0 as f32).unwrap());
+
+        match reasoning {
+            Some(reasoning) => context.reasoning(reasoning),
+            None => context,
+        }
+    }
+
+    /// Runs the same normalization and conversion as `chat` and returns the
+    /// `top_p` that would be sent.
+    fn sent_top_p(model_id: &str, context: Context) -> Option<f32> {
         use aws_sdk_bedrockruntime::operation::converse_stream::ConverseStreamInput;
-        use forge_domain::{Context, ReasoningConfig, TopP};
 
-        let fixture = Context {
-            conversation_id: None,
-            initiator: None,
-            messages: vec![],
-            tools: vec![],
-            tool_choice: None,
-            temperature: None,
-            top_p: Some(TopP::new(0.5).unwrap()),
-            top_k: None,
-            max_tokens: None,
-            reasoning: Some(ReasoningConfig {
-                effort: None,
-                max_tokens: None,
-                exclude: None,
-                enabled: Some(true),
-            }),
-            stream: None,
-            response_format: None,
-        };
+        let context = BedrockProvider::normalize_sampling(model_id, context);
+        ConverseStreamInput::from_domain(context)
+            .unwrap()
+            .inference_config()
+            .and_then(|config| config.top_p())
+    }
 
-        let actual = ConverseStreamInput::from_domain(fixture).unwrap();
-        let top_p = actual.inference_config().unwrap().top_p().unwrap();
-        assert!(
-            (top_p - 0.5).abs() < f32::EPSILON,
-            "adaptive thinking must leave top_p untouched, got {top_p}"
-        );
+    #[test]
+    fn test_claude_adaptive_thinking_drops_default_top_p() {
+        for model_id in [
+            "us.anthropic.claude-opus-4-6-v1",
+            "global.anthropic.claude-sonnet-4-6",
+            "eu.anthropic.claude-sonnet-5",
+        ] {
+            let fixture = fixture_default_sampling(Some(ReasoningConfig::default().enabled(true)));
+
+            let actual = sent_top_p(model_id, fixture);
+
+            let expected = None;
+            assert_eq!(actual, expected, "{model_id}");
+        }
+    }
+
+    #[test]
+    fn test_claude_budget_thinking_drops_default_top_p() {
+        let fixture = fixture_default_sampling(Some(
+            ReasoningConfig::default()
+                .enabled(true)
+                .max_tokens(2000usize),
+        ));
+
+        let actual = sent_top_p("us.anthropic.claude-opus-4-5-20251101-v1:0", fixture);
+
+        let expected = None;
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_claude_without_thinking_keeps_top_p() {
+        let fixture = fixture_default_sampling(None);
+
+        let actual = sent_top_p("global.anthropic.claude-sonnet-4-6", fixture);
+
+        let expected = Some(0.8);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_other_vendor_with_thinking_keeps_top_p() {
+        let fixture = fixture_default_sampling(Some(ReasoningConfig::default().enabled(true)));
+
+        let actual = sent_top_p("amazon.nova-pro-v1:0", fixture);
+
+        let expected = Some(0.8);
+        assert_eq!(actual, expected);
     }
 
     /// When `reasoning.effort` survives normalization (i.e. 4.5+/4.6+/4.7
