@@ -76,7 +76,7 @@ Use it with `wissetty --agent reviewer`, `/agent` or `:reviewer`.
 | `title`, `description` | Shown in lists. Other agents read the description to decide when to delegate. |
 | `tools` | Tools the agent may use. Without this field it has none. |
 | `provider`, `model` | Provider ID and model, if they differ from the default |
-| `user_prompt` | Template for your prompts. Keep the first line of the example, because [custom commands](#create-and-run-a-custom-command) need it. |
+| `user_prompt` | Template for your prompts, optional. Without it the agent receives your message, or the text of a [custom command](#create-and-run-a-custom-command) with its parameters filled in. A template passes this text on with `{{event.value}}`, as in the example. |
 | `custom_rules` | Additional rules for the system prompt |
 | `reasoning` | `enabled`, `effort`, `max_tokens`, `exclude` |
 | `temperature`, `top_p`, `top_k`, `max_tokens` | Settings for the model |

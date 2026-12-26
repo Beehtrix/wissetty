@@ -170,11 +170,7 @@ impl<S: AttachmentService + EnvironmentInfra<Config = forge_config::ForgeConfig>
             // Render the command first.
             let event_context = match self.event.value.as_ref().and_then(|v| v.as_command()) {
                 Some(command) => {
-                    let rendered_prompt = template_engine.render_template(
-                        command.template.clone(),
-                        &json!({"parameters": command.parameters.join(" ")}),
-                    )?;
-                    event_context.event(EventContextValue::new(rendered_prompt))
+                    event_context.event(EventContextValue::new(self.render_command(command)?))
                 }
                 None => event_context,
             };
@@ -194,10 +190,12 @@ impl<S: AttachmentService + EnvironmentInfra<Config = forge_config::ForgeConfig>
                 )?,
             )
         } else {
-            // Use the raw event value as content if no user_prompt is provided
-            event_value
-                .as_ref()
-                .and_then(|v| v.as_user_prompt().map(|p| p.deref().to_owned()))
+            // Without a user_prompt the text itself is the message
+            match &event_value {
+                Some(EventValue::Text(text)) => Some(text.deref().to_owned()),
+                Some(EventValue::Command(command)) => Some(self.render_command(command)?),
+                None => None,
+            }
         };
 
         if let Some(content) = &content {
@@ -217,6 +215,14 @@ impl<S: AttachmentService + EnvironmentInfra<Config = forge_config::ForgeConfig>
         }
 
         Ok((conversation.context(context), content))
+    }
+
+    /// Renders the template of a custom command with its parameters
+    fn render_command(&self, command: &UserCommand) -> anyhow::Result<String> {
+        TemplateEngine::default().render_template(
+            command.template.clone(),
+            &json!({"parameters": command.parameters.join(" ")}),
+        )
     }
 
     /// Parses and adds attachments to the conversation based on the provided
@@ -311,6 +317,14 @@ mod tests {
         )
     }
 
+    fn fixture_command() -> UserCommand {
+        UserCommand::new(
+            "check",
+            "Check the code: {{parameters}}",
+            vec!["only".to_string(), "docs".to_string()],
+        )
+    }
+
     fn fixture_conversation() -> Conversation {
         Conversation::new(ConversationId::default()).context(Context::default())
     }
@@ -381,6 +395,48 @@ mod tests {
         let messages = actual.context.unwrap().messages;
         assert_eq!(messages.len(), 1, "Should only have the main message");
         assert_eq!(messages[0].content().unwrap(), "Simple task");
+    }
+
+    #[tokio::test]
+    async fn test_command_is_sent_without_user_prompt() {
+        let command = fixture_command();
+        let generator =
+            fixture_generator(fixture_agent_without_user_prompt(), command.clone().into());
+
+        let actual = generator
+            .add_user_prompt(fixture_conversation())
+            .await
+            .unwrap()
+            .context
+            .unwrap();
+
+        let expected = Context::default().add_message(ContextMessage::Text(
+            TextMessage::new(Role::User, "Check the code: only docs")
+                .raw_content(EventValue::Command(command))
+                .model(ModelId::from("test-model")),
+        ));
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_command_is_sent_inside_user_prompt() {
+        let agent = fixture_agent_without_user_prompt()
+            .user_prompt(Template::new("<input>{{event.value}}</input>"));
+        let generator = fixture_generator(agent, fixture_command().into());
+
+        let actual = generator
+            .add_user_prompt(fixture_conversation())
+            .await
+            .unwrap()
+            .context
+            .unwrap()
+            .messages
+            .iter()
+            .map(|message| message.content().unwrap().to_string())
+            .collect::<Vec<_>>();
+
+        let expected = vec!["<input>Check the code: only docs</input>".to_string()];
+        assert_eq!(actual, expected);
     }
 
     #[tokio::test]
