@@ -43,6 +43,19 @@ Release Drafter keeps a draft of the next release, starting at v1.0.0. To releas
 
 The workflow builds every binary, starts those that its runners can start, and uploads them with their SHA-256 sums. It publishes the draft only if every step succeeds.
 
+### npm
+
+The npm workflow publishes the binaries of a published release as `@wissetty/cli`. Run it on `main` with the tag of the release. It can be run again for the same tag, because it skips the packages that are already published.
+
+There is no npm token in this repository. Each of the eight packages has the workflow file `npm.yml` as its trusted publisher in the npm settings. npm can only trust a workflow for a package that exists, so the owner of the npm account `wissetty` publishes the first version by hand, with Node.js 24:
+
+```bash
+gh release download v1.0.0 --repo aigent-ist/wissetty --dir files
+node npm/build.mjs v1.0.0 files packages
+npm login
+npm/publish.sh packages
+```
+
 ## Project rules
 
 - No telemetry.

@@ -18,6 +18,8 @@ const AUTOFIX: &str = "c5b2d67aa2274e7b5a18224e8171550871fc7e4a";
 const CARGO: &str = "2438cc5f3ba4e971289fffca2a00dedea6911f14";
 /// `release-drafter/release-drafter` v8
 const RELEASE_DRAFTER: &str = "219950ee989b0cc9e6515de35a006bb6686309b7";
+/// `actions/setup-node` v7
+const SETUP_NODE: &str = "8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce";
 /// `taiki-e/setup-cross-toolchain-action` v1
 const SETUP_CROSS_TOOLCHAIN: &str = "be8cad6b026df20e8391bf21ae06f34a569cf34a";
 
@@ -97,4 +99,12 @@ pub fn cross_toolchain() -> Step<Use> {
         "setup-cross-toolchain-action",
         SETUP_CROSS_TOOLCHAIN,
     )
+}
+
+/// Installs Node.js with an npm version that supports trusted publishing.
+pub fn setup_node() -> Step<Use> {
+    Step::new("Setup Node.js")
+        .uses("actions", "setup-node", SETUP_NODE)
+        .add_with(("node-version", "24"))
+        .add_with(("registry-url", "https://registry.npmjs.org"))
 }
