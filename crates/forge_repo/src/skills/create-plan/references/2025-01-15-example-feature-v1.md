@@ -4,6 +4,10 @@
 
 Block an account for 15 minutes after five failed logins, so that passwords cannot be guessed by trying many of them. Users who log in correctly notice no difference.
 
+## Out of Scope
+
+- Attempts spread over many accounts: they need a limit by network address, which is a separate change
+
 ## Status
 
 - Done: nothing yet

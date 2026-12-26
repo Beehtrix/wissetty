@@ -12,7 +12,7 @@
 
 ## What Wissetty does
 
-Describe a task in plain language. Wissetty reads your files, runs commands, changes code and explains what it did.
+Wissetty is an AI agent that works in your terminal. Describe a task in plain language, and it reads your files, runs commands, changes code and explains what it did. You choose the AI model, and you can stay in the shell and the editor you already use.
 
 ```console
 $ cargo test 2>&1 | wissetty -p "Find out why this test fails and fix it"
@@ -26,18 +26,26 @@ Use it to write software and scripts, set up systems and tools, debug problems, 
 | One-shot | `wissetty -p "…"` | Single questions, pipes and scripts |
 | ZSH | `: your question` | Asking at your normal shell prompt |
 
-Main features:
+## What sets it apart
 
-- **Your choice of model.** Anthropic, OpenAI, Google, GitHub Copilot, OpenRouter, Ollama and others: see the [list of more than 40 providers](docs/providers.md#supported-providers), or add your own compatible endpoint.
-- **Agents for different work.** `wissetty` does the work, `sage` researches without changing anything, and `muse` writes a plan. You can [define your own](docs/customization.md).
-- **Project instructions, skills and commands** as Markdown files that you can share in your repository.
-- **[MCP servers](docs/mcp.md)** to connect external tools.
-- **Git support**: generated commit messages, and separate worktrees for experiments.
+- **A native program written in Rust.** Wissetty is a single file that starts in a fraction of a second. It runs without Node.js or Python, on your laptop as well as on a server you reach over SSH.
+- **Your choice of model.** Anthropic, OpenAI, Google, GitHub Copilot, OpenRouter, Ollama and others: see the [list of more than 40 providers](docs/providers.md#supported-providers), or add your own compatible endpoint. You can change the model in the middle of a conversation.
+- **Agents for different work.** `wissetty` does the work, `sage` researches without changing anything, and `muse` writes a plan. You can [define your own](docs/customization.md) with their own instructions, model and tools.
+- **Work in parallel.** An agent can hand parts of a task to several other agents that run at the same time. Separate Git worktrees keep experiments away from your working copy.
+- **Skills, commands and project instructions** are Markdown files that you can share in your repository. Skills for planning, pull request descriptions and writing your own agents are built in.
+- **Part of your shell.** Ask from the normal ZSH prompt with `:`, pipe output into it, or call it from scripts.
+- **[MCP servers](docs/mcp.md)** connect external tools.
 - **Your data stays under your control.** No telemetry; conversations are stored on your computer, and prompts go directly to the provider you choose.
+
+## Where it comes from
+
+Wissetty is built on [ForgeCode](https://github.com/tailcallhq/forgecode), an open source coding agent that Tailcall started in December 2024 and that more than 70 people contributed to. ForgeCode is no longer actively developed: its last release, v2.14.0, came out on 1 October 2026.
+
+Wissetty continues that work as an independent project. It keeps the agents, the ZSH integration and the full Git history, removes telemetry and the connection to ForgeCode's own servers, and adds fixes, current models and built-in skills. It is also meant for more than programming: setting up systems, finding faults and routine administration are part of the job.
 
 ## Coming from ForgeCode?
 
-Wissetty continues [ForgeCode](https://github.com/tailcallhq/forgecode) as a separate project. It reads your ForgeCode settings, can be installed next to `forge`, and copies your data with one command.
+Wissetty reads your ForgeCode settings, can be installed next to `forge`, and copies your data with one command. See [what is different](docs/moving-from-forgecode.md#what-is-different-from-forgecode).
 
 **Read [Moving from ForgeCode](docs/moving-from-forgecode.md) before you start it for the first time**, because until you copy the data both programs use the same directory.
 
@@ -108,18 +116,6 @@ By default the agent changes files and runs commands **without asking first**. R
 | know what is accessed, sent and stored | [Security and privacy](docs/security-and-privacy.md) |
 | solve a problem | [Troubleshooting](docs/troubleshooting.md) |
 | switch from ForgeCode | [Moving from ForgeCode](docs/moving-from-forgecode.md) |
-
-## What's new
-
-Compared with ForgeCode at commit `a22b49288`:
-
-- **No telemetry.** Only local logs remain, kept for 7 days.
-- **No Forge Services.** Provider API keys, workspace indexes and source code are no longer sent there. gRPC and semantic search are removed.
-- **No automatic updates or extension installs.**
-- **Local syntax checks** with Tree-sitter.
-- **Exact patch matching** done locally. A patch that does not match exactly is rejected.
-- **More reliable model lists.** One failing provider no longer blocks the others, and the list shows what a provider serves now.
-- **New models:** GLM-5.4, GLM-5.3 and GLM-5.3 Flash for z.ai.
 
 ## Community and contributing
 

@@ -119,7 +119,7 @@ Skills that other tools install into `.agents/skills` in the project or `~/.agen
 | `create-skill` | Write a new skill |
 | `create-agent` | Write a new [agent](#define-an-agent) |
 | `create-command` | Write a new [command](#create-and-run-a-custom-command) |
-| `create-plan` | Write a plan to `plans/` and check its structure |
+| `create-plan` | Write a small plan to `plans/`, check its structure and, if you ask for it, have it reviewed |
 | `execute-plan` | Carry out or continue a plan from `plans/` |
 | `github-pr-description` | Write a pull request description |
 
