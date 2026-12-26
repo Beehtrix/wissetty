@@ -7,6 +7,7 @@ use forge_select::{ForgeWidget, PreviewLayout, PreviewPlacement, SelectRow};
 use crate::display_constants::markers;
 use crate::info::Info;
 use crate::porcelain::Porcelain;
+use crate::utils::format_duration;
 
 /// Logic for selecting conversations from a list
 pub struct ConversationSelector;
@@ -58,7 +59,7 @@ impl ConversationSelector {
             let time_ago = if duration.is_zero() {
                 "now".to_string()
             } else {
-                format!("{} ago", humantime::format_duration(duration))
+                format!("{} ago", format_duration(duration))
             };
 
             info = info

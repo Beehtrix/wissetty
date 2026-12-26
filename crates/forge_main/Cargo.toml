@@ -55,7 +55,6 @@ convert_case.workspace = true
 gix.workspace = true
 dirs.workspace = true
 open.workspace = true
-humantime.workspace = true
 num-format.workspace = true
 url.workspace = true
 forge_embed.workspace = true
