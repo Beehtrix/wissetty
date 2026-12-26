@@ -21,7 +21,7 @@ wissetty info             # version, paths, provider and model
 
 [Diagnose authentication and model errors](providers.md#diagnose-authentication-and-model-errors) lists the common messages. In addition:
 
-- **Certificate errors behind a company proxy:** add the proxy's certificate to [`http.root_cert_paths`](configuration.md#http-network-connections).
+- **Certificate errors behind a company proxy:** add the proxy's certificate to [`http.root_cert_paths`](configuration.md#http-network-connections). This does not yet cover Amazon Bedrock, OAuth sign-in, the `fetch` tool and MCP servers.
 - **Timeouts with slow local models:** raise `http.read_timeout_secs`.
 - **Errors about several system messages:** set `merge_system_messages = true`.
 - **Errors about tools:** the model does not support tool calls. Choose another one, or set `tool_supported = false` to chat without tools.
