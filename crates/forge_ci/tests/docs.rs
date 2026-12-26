@@ -186,8 +186,8 @@ fn test_decision_index_links_to_every_record() {
     assert_eq!(actual, expected);
 }
 
-/// Returns what is wrong with the number, date, status or source of a decision
-/// record, or with its row in the index.
+/// Returns what is wrong with the number, date, status, source or sections of a
+/// decision record, or with its row in the index.
 fn decision_faults(number: usize, name: &str, record: &str, index: &str) -> Vec<String> {
     let mut parts = name.splitn(5, '-');
     let prefix = parts.next().unwrap_or_default();
@@ -202,6 +202,14 @@ fn decision_faults(number: usize, name: &str, record: &str, index: &str) -> Vec<
         && date.split('-').map(str::len).eq([4, 2, 2])
         && date.chars().all(|c| c.is_ascii_digit() || c == '-');
     let source = "https://github.com/aigent-ist/wissetty/";
+    let sections: Vec<&str> = record
+        .split("\n## ")
+        .skip(1)
+        .filter_map(|section| section.split_once('\n'))
+        .filter(|(_, text)| !text.trim().is_empty())
+        .map(|(title, _)| title.trim())
+        .collect();
+    let has_sections = sections.starts_with(&["Decision", "Reasons", "Rejected"]);
     let status = field("Status");
     let row = index
         .lines()
@@ -230,6 +238,10 @@ fn decision_faults(number: usize, name: &str, record: &str, index: &str) -> Vec<
         (
             row.contains(&format!("]({name})")) && row.contains(&format!(" | {status} | ")),
             "row in the index is missing or different",
+        ),
+        (
+            has_sections,
+            "sections Decision, Reasons and Rejected are missing, empty or in another order",
         ),
     ]
     .into_iter()
@@ -271,6 +283,7 @@ fn test_decision_faults_are_found() {
         "status is missing or unknown",
         "source has no pull request or issue",
         "row in the index is missing or different",
+        "sections Decision, Reasons and Rejected are missing, empty or in another order",
     ]
     .map(|fault| format!("0001-topic.md: {fault}"))
     .to_vec();
