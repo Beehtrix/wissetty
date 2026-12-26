@@ -1,5 +1,5 @@
 {
-  description = "Wissetty: AI enabled pair programmer for Claude, GPT, O Series, Grok, Deepseek, Gemini and 300+ models";
+  description = "Wissetty: AI assistant for developers, DevOps, SysOps, SRE and everyone else who works in the terminal";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -84,7 +84,7 @@
             doCheck = false;
 
             meta = {
-              description = "Wissetty: AI enabled pair programmer for Claude, GPT, O Series, Grok, Deepseek, Gemini and 300+ models";
+              description = "Wissetty: AI assistant for developers, DevOps, SysOps, SRE and everyone else who works in the terminal";
               homepage = "https://github.com/aigent-ist/wissetty";
               license = lib.licenses.asl20;
               mainProgram = "wissetty";
