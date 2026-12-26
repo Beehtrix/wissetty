@@ -20,7 +20,12 @@ ln -sf $(pwd)/target/debug/wissetty ~/bin/wissetty-dev
 
 ### Running Evaluations
 
+The evaluation tool is a Node.js package in this directory. From the repository root:
+
 ```bash
+cd benchmarks
+npm ci
+
 # Run an evaluation
 npm run eval ./evals/create_skill/task.yml
 

@@ -4,10 +4,9 @@
   "version": "1.0.0",
   "description": "",
   "license": "ISC",
-  "author": "Tushar Mathur <tusharmath@gmail.com>",
   "type": "module",
   "scripts": {
-    "eval": "tsx benchmarks/cli.ts"
+    "eval": "tsx cli.ts"
   },
   "dependencies": {
     "@ai-sdk/google-vertex": "^5.0.0",
