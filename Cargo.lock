@@ -2186,6 +2186,7 @@ dependencies = [
  "http",
  "nom",
  "pin-project-lite",
+ "pretty_assertions",
  "tokio",
  "url",
 ]
