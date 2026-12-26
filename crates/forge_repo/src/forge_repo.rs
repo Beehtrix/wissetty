@@ -62,6 +62,7 @@ impl<
         let conversation_repository = Arc::new(ConversationRepositoryImpl::new(
             db_pool.clone(),
             env.workspace_hash(),
+            env.cwd.clone(),
         ));
 
         let mcp_cache_repository = Arc::new(CacacheStorage::new(
