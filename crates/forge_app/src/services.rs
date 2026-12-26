@@ -1,7 +1,6 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use bytes::Bytes;
 use derive_setters::Setters;
 use forge_domain::{
     AgentId, AnyProvider, Attachment, AuthContextRequest, AuthContextResponse, AuthMethod,
@@ -9,9 +8,6 @@ use forge_domain::{
     Image, McpConfig, McpServers, Model, ModelId, Provider, ProviderId, ResultStream, Scope,
     SyntaxError, Template, ToolCallFull, ToolOutput,
 };
-use forge_eventsource::EventSource;
-use reqwest::Response;
-use reqwest::header::HeaderMap;
 use url::Url;
 
 use crate::{EnvironmentInfra, Walker};
@@ -138,13 +134,6 @@ pub struct PlanCreateOutput {
 pub struct FsUndoOutput {
     pub before_undo: Option<String>,
     pub after_undo: Option<String>,
-}
-
-/// Output from todo_write tool execution
-#[derive(Debug)]
-pub struct TodoWriteOutput {
-    /// List of todos that were saved
-    pub todos: Vec<forge_domain::Todo>,
 }
 
 #[derive(Debug)]
@@ -845,22 +834,6 @@ impl<I: Services> CustomInstructionsService for I {
             .get_custom_instructions()
             .await
     }
-}
-
-/// HTTP service trait for making HTTP requests
-#[async_trait::async_trait]
-pub trait HttpClientService: Send + Sync + 'static {
-    async fn get(&self, url: &Url, headers: Option<HeaderMap>) -> anyhow::Result<Response>;
-    async fn post(&self, url: &Url, body: bytes::Bytes) -> anyhow::Result<Response>;
-    async fn delete(&self, url: &Url) -> anyhow::Result<Response>;
-
-    /// Posts JSON data and returns a server-sent events stream
-    async fn eventsource(
-        &self,
-        url: &Url,
-        headers: Option<HeaderMap>,
-        body: Bytes,
-    ) -> anyhow::Result<EventSource>;
 }
 
 #[async_trait::async_trait]

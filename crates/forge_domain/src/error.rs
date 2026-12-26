@@ -93,9 +93,6 @@ pub enum Error {
     #[error("Provider {provider} is not available. Login again to configure it.")]
     ProviderNotAvailable { provider: ProviderId },
 
-    #[error("Failed to create VertexAI provider: {message}")]
-    VertexAiConfiguration { message: String },
-
     #[error("No default provider and model configured.")]
     NoDefaultSession,
 }
@@ -133,10 +130,6 @@ impl Error {
 
     pub fn provider_not_available(provider: ProviderId) -> Self {
         Self::ProviderNotAvailable { provider }
-    }
-
-    pub fn vertex_ai_config(message: impl Into<String>) -> Self {
-        Self::VertexAiConfiguration { message: message.into() }
     }
 }
 

@@ -8,11 +8,7 @@ license.workspace = true
 [dependencies]
 anyhow.workspace = true
 forge_fs.workspace = true
-serde.workspace = true
-uuid = { workspace = true, features = ["v4", "serde"] }
-chrono.workspace = true
 tokio = { workspace = true }
-
 forge_domain.workspace = true
 
 [dev-dependencies]

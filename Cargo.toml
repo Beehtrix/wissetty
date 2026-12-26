@@ -18,13 +18,11 @@ strip = true
 [workspace.dependencies]
 anyhow = "1.0.102"
 async-recursion = "1.1.1"
-async-stream = "0.3"
 async-trait = "0.1.89"
 aws-config = { version = "1.8.13", features = ["behavior-version-latest", "sso"], default-features = false }
 aws-sdk-bedrockruntime = { version = "1.129.0", features = ["behavior-version-latest"], default-features = false }
 aws-credential-types = "1.2.14"
 aws-smithy-types = "1.4.3"
-aws-smithy-runtime-api = "1.11.3"
 aws-smithy-async = { version = "1.2.11", features = ["rt-tokio"] }
 aws-smithy-runtime = { version = "1.10", features = ["default-https-client"] }
 base64 = "0.23.0"
@@ -40,7 +38,6 @@ derive_more = { version = "2.1.1", features = ["from", "display", "debug", "dere
 enable-ansi-support = "0.3.1"
 derive_setters = "0.1.9"
 dirs = "7.0.0"
-dissimilar = "1.0.9"
 dotenvy = "0.15.7"
 futures = "0.3.32"
 gh-workflow = "0.10.0"
@@ -60,7 +57,6 @@ mockito = "1.7.2"
 nom = "8.0.0"
 nu-ansi-term = "0.50.1"
 pretty_assertions = "1.4.1"
-proc-macro2 = "1.0"
 quote = "1.0"
 rustyline = "19.0.0"
 regex = "1.12.3"
@@ -100,7 +96,6 @@ tokio = { version = "1.51.0", features = [
     "io-util",
 ] }
 tokio-stream = "0.1.18"
-tokio-util = "0.7"
 tracing = "0.1.44"
 tracing-appender = "0.2.3"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
@@ -131,9 +126,7 @@ tree-sitter-typescript = "0.23"
 tree-sitter-yaml = "0.7.2"
 url = { version = "2.5.8", features = ["serde"] }
 terminal_size = "0.4"
-unicode-width = "0.2"
 backon = "1.5.2"
-eserde = "0.1.7"
 uuid = { version = "1.23.0", features = [
     "v4",
     "fast-rng",
@@ -150,7 +143,6 @@ rmcp = { version = "3.12.0", features = [
 ] }
 open = "5.3.2"
 nucleo = "0.5.0"
-nucleo-picker = "0.12.0"
 gray_matter = "0.3.2"
 num-format = "0.4"
 dashmap = "7.0.0-rc2"
@@ -162,13 +154,11 @@ google-cloud-auth = "1.8.0" # Google Cloud authentication with automatic token r
 forge_embed = { path = "crates/forge_embed" }
 forge_api = { path = "crates/forge_api" }
 forge_app = { path = "crates/forge_app" }
-forge_ci = { path = "crates/forge_ci" }
 forge_display = { path = "crates/forge_display" }
 forge_domain = { path = "crates/forge_domain" }
 forge_fs = { path = "crates/forge_fs" }
 forge_infra = { path = "crates/forge_infra" }
 forge_repo = { path = "crates/forge_repo" }
-forge_main = { path = "crates/forge_main" }
 forge_services = { path = "crates/forge_services" }
 forge_snaps = { path = "crates/forge_snaps" }
 forge_spinner = { path = "crates/forge_spinner" }
