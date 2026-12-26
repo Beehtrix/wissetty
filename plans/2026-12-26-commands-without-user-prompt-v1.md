@@ -20,10 +20,10 @@ Reproduced on `8b5b81ad3` with a project agent without `user_prompt` and `wisset
 
 ## Implementation Plan
 
-- [ ] 1. `crates/forge_app/src/user_prompt.rs`, `add_rendered_message`: in the branch for agents without `user_prompt` (line 196), which today reads only `as_user_prompt()`, handle both kinds of `EventValue`: plain text is used as it is, a command is rendered with its parameters. Move the rendering of a command (lines 171-181) into one private helper that both branches use. Files named with `@[…]` in a command are then attached too, because `add_user_prompt` reads them from the same text. The branch with `user_prompt` keeps its result.
+- [ ] 1. `crates/forge_app/src/user_prompt.rs`, `add_rendered_message`: in the branch for agents without `user_prompt` (line 196), which today reads only `as_user_prompt()`, handle both kinds of `EventValue`: plain text is used as it is, a command is rendered with its parameters. Move the rendering of a command (lines 171-181) into one private helper that both branches use. Files named with `@[…]` in a command are then attached, as they are today for every agent with `user_prompt`, including the built-in ones; see Decisions. The branch with `user_prompt` keeps its result.
   - Tests, same file: without `user_prompt` a command with parameters gives exactly one user message with the rendered text, and keeps the command in `raw_content`; with `user_prompt` a command gives the same text inside the template as today. Plain text without `user_prompt` is covered by `test_no_context_only_main_message`.
-  - Check with the debug build, a temporary home and a local test server: the command above sends the text; the output for an agent with `user_prompt` is the same as before.
-- [ ] 2. Texts. `docs/customization.md:79`: `user_prompt` is optional; without it the agent receives your message or the text of the command as it is; a template of your own must contain `{{event.value}}`. `crates/forge_repo/src/skills/create-agent/SKILL.md:38`: the same instead of "Copy `user_prompt` exactly as shown. Without it the agent does not receive the text of custom commands." `docs/releases/v1.0.0.md`, "Editing and terminal": one line. Depends on 1.
+  - Check with the debug build, a temporary home and a local test server: in new conversations the command above sends the text, and a command with `@[file]` attaches the file; for an agent with `user_prompt` the server receives the same user messages before and after the change.
+- [ ] 2. Texts. `docs/customization.md:79`: `user_prompt` is optional; without it the agent receives your message, or the text of the command with its parameters filled in; include `{{event.value}}` in a template of your own to pass this text on. `crates/forge_repo/src/skills/create-agent/SKILL.md:38`: the same instead of "Copy `user_prompt` exactly as shown. Without it the agent does not receive the text of custom commands." `docs/releases/v1.0.0.md`, "Editing and terminal": one line. Depends on 1.
 
 ## Verification Criteria
 
@@ -31,9 +31,11 @@ Reproduced on `8b5b81ad3` with a project agent without `user_prompt` and `wisset
 - All workspace tests, clippy and formatting pass.
 - The three texts agree with the code, and no other text says that commands need `user_prompt`.
 
+## Decisions
+
+- A command behaves the same for every agent, also for `@[…]`. Checked on `8b5b81ad3`: a project command with an absolute path in `@[…]` attaches the file for `wissetty` and for a project agent with `user_prompt`. `docs/security-and-privacy.md:110` says that permission rules do not cover attached files. Leaving files out for agents without `user_prompt` only would add a silent difference and no protection.
+
 ## Potential Risks and Mitigations
 
-1. **An agent without `user_prompt` starts to receive text it did not get before.**
-   Mitigation: none needed; without the text the command could not work.
-2. **The pull request for `agent show` changes the same three texts.**
-   Mitigation: the one merged second is rebased.
+1. **A missing file in a command stops the message for these agents too.**
+   Mitigation: none needed; the message names the path, as for all other agents.
