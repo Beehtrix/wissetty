@@ -86,7 +86,7 @@ impl Rule {
                 command_matches && dir_matches
             }
             (Rule::Fetch(rule), PermissionOperation::Fetch { url, cwd, message: _ }) => {
-                let url_matches = match_pattern(&rule.url, url);
+                let url_matches = match_url(&rule.url, url);
                 let dir_matches = match &rule.dir {
                     Some(wd_pattern) => match_pattern(wd_pattern, cwd),
                     None => true, /* If no working directory pattern is specified, it matches any
@@ -108,6 +108,13 @@ fn match_pattern<P: AsRef<Path>>(pattern: &str, target: P) -> bool {
         }
         Err(_) => false, // Invalid pattern doesn't match anything
     }
+}
+
+/// Matches a URL as it was written and in its normalized form, which has a
+/// lower-case host, no default port and a `/` after the host.
+fn match_url(pattern: &str, url: &str) -> bool {
+    match_pattern(pattern, url)
+        || url::Url::parse(url).is_ok_and(|url| match_pattern(pattern, url.as_str()))
 }
 
 impl Display for WriteRule {
