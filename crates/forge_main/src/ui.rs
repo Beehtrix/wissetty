@@ -60,6 +60,16 @@ struct ConversationDump {
     related_conversations: Vec<Conversation>,
 }
 
+/// Selects the skills to list. With `custom`, the skills that are embedded in
+/// the application are left out; a skill from the disk that replaces one of
+/// them stays.
+fn filter_skills(skills: Vec<forge_domain::Skill>, custom: bool) -> Vec<forge_domain::Skill> {
+    skills
+        .into_iter()
+        .filter(|skill| !custom || !skill.builtin)
+        .collect()
+}
+
 /// Formats an MCP server config for display, redacting sensitive information.
 /// Returns the command/URL string only.
 fn format_mcp_server(server: &forge_domain::McpServerConfig) -> String {
@@ -1554,15 +1564,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
     async fn on_show_skills(&mut self, porcelain: bool, custom: bool) -> anyhow::Result<()> {
         let skills = self.api.get_skills().await?;
 
-        // Filter skills based on custom flag
-        let skills = if custom {
-            skills
-                .into_iter()
-                .filter(|skill| skill.path.is_some())
-                .collect()
-        } else {
-            skills
-        };
+        let skills = filter_skills(skills, custom);
 
         let mut info = Info::new();
         let env = self.api.environment();
@@ -4592,4 +4594,38 @@ mod tests {
     // ForgeSelect::confirm is not easily mockable in the current
     // architecture. The functionality is tested through integration tests
     // instead.
+
+    use forge_domain::Skill;
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn test_filter_skills_custom_leaves_out_builtin_skills() {
+        let builtin = Skill::new("create-skill", "prompt", "built in")
+            .path("forge://skills/create-skill/SKILL.md")
+            .builtin(true);
+        let replaced = Skill::new("create-plan", "prompt", "from the disk")
+            .path("/data/skills/create-plan/SKILL.md");
+        let same_path_text =
+            Skill::new("other", "prompt", "from the disk").path("forge://skills/other/SKILL.md");
+        let fixture = vec![builtin, replaced.clone(), same_path_text.clone()];
+
+        let actual = filter_skills(fixture, true);
+
+        let expected = vec![replaced, same_path_text];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_filter_skills_lists_all_without_custom() {
+        let fixture = vec![
+            Skill::new("create-skill", "prompt", "built in").builtin(true),
+            Skill::new("mine", "prompt", "from the disk"),
+        ];
+
+        let actual = filter_skills(fixture.clone(), false);
+
+        assert_eq!(actual, fixture);
+    }
 }

@@ -144,9 +144,12 @@ Everything is stored in the data directory, usually `~/.wissetty`. [Find your co
 | `snapshots/` | Earlier versions of files the agent changed, used to undo changes |
 | `logs/` | Logs, kept for 7 days |
 | `cache/` | Remembered lists of models and MCP tools |
+| `builtin_skills/` | Scripts and examples of the [built-in skills](customization.md#built-in-skills), written again each time the agent loads such a skill |
 | `.wissetty.toml`, `permissions.yaml`, `.mcp.json`, `.mcp_trust.json` | Settings |
 
-Protect this directory and its backups like your SSH keys. Do not commit exported conversations (`…-dump.json`, `…-dump.html`) before you have checked them.
+Protect this directory and its backups like your SSH keys. Wissetty does not check access rules (ACLs) that were set by hand on the data directory. If such rules let other accounts write there, those accounts can also change your skills, scripts and settings.
+
+Do not commit exported conversations (`…-dump.json`, `…-dump.html`) before you have checked them.
 
 Delete a conversation with `wissetty conversation delete <id>`, in the directory it belongs to. Sign out with `wissetty provider logout`. To delete everything, see [Uninstall](getting-started.md#uninstall-and-manage-local-data).
 

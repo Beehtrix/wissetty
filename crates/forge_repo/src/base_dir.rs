@@ -18,11 +18,13 @@ const RENAMED: [(&str, &str); 3] = [
     (".forge_history", ".wissetty_history"),
 ];
 
-/// Entries left out of the copy: logs and caches are recreated on demand, and
-/// the SQLite side files are already merged into the copied database.
-const SKIPPED: [&str; 6] = [
+/// Entries left out of the copy: logs, caches and the files of built-in skills
+/// are recreated on demand, and the SQLite side files are already merged into
+/// the copied database.
+const SKIPPED: [&str; 7] = [
     "logs",
     "cache",
+    "builtin_skills",
     ".forge.db-wal",
     ".forge.db-shm",
     ".wissetty.db-wal",
@@ -185,6 +187,7 @@ mod tests {
             ("skills/demo/SKILL.md", "demo"),
             ("logs/forge.log.2026-01-01", "log"),
             ("cache/models", "cache"),
+            ("builtin_skills/demo/run.sh", "echo"),
         ] {
             let path = from.join(path);
             fs::create_dir_all(path.parent().unwrap()).unwrap();

@@ -44,7 +44,9 @@ Keep the files short: their text is part of every request.
 
 ## Define an agent
 
-Create a Markdown file in `.wissetty/agents/` in your project, or in `agents/` in the data directory for all projects. The text after the front matter is the system prompt.
+The easiest way is to ask for one: `Create an agent that reviews changes without editing files`. The agent then uses the built-in skill `create-agent`.
+
+To write it yourself, create a Markdown file in `.wissetty/agents/` in your project, or in `agents/` in the data directory for all projects. The text after the front matter is the system prompt.
 
 `.wissetty/agents/reviewer.md`:
 
@@ -90,7 +92,9 @@ The prompts are [Handlebars](https://handlebarsjs.com/) templates. The [built-in
 
 A skill is a guide for one kind of task. The agent sees the names and descriptions of all skills and loads the full text only when a task needs it.
 
-Create a directory with a `SKILL.md`, for example `.wissetty/skills/release-notes/SKILL.md`:
+The easiest way is to ask for one: `Create a skill that writes our release notes`. The agent then uses the built-in skill `create-skill`.
+
+To write it yourself, create a directory with a `SKILL.md`, for example `.wissetty/skills/release-notes/SKILL.md`:
 
 ```markdown
 ---
@@ -104,29 +108,46 @@ description: Write release notes from the commits since the last tag
 
 Other files in the directory, such as scripts or templates, are listed for the agent, and the text can refer to them.
 
-Then ask for the task, or name the skill: `Use the release-notes skill`. `wissetty list skill` shows all skills. Three are built in: `create-skill` helps you write a new one, `execute-plan` carries out a plan from `plans/`, and `github-pr-description` writes a pull request description.
+Then ask for the task, or name the skill: `Use the release-notes skill`. `wissetty list skill` shows all skills, and `wissetty list skill --custom` only those that are not built in.
+
+Skills that other tools install into `.agents/skills` in the project or `~/.agents/skills` work too, as long as they are real files: Wissetty does not follow linked directories and skips directories that Git ignores.
+
+### Built-in skills
+
+| Skill | Use it to |
+| --- | --- |
+| `create-skill` | Write a new skill |
+| `create-agent` | Write a new [agent](#define-an-agent) |
+| `create-command` | Write a new [command](#create-and-run-a-custom-command) |
+| `create-plan` | Write a plan to `plans/` and check its structure |
+| `execute-plan` | Carry out or continue a plan from `plans/` |
+| `github-pr-description` | Write a pull request description |
+
+A skill of your own with the same name replaces the built-in one.
+
+`create-plan` comes with a script and an example. Wissetty writes them to `builtin_skills/` in the data directory when the agent loads the skill. If that fails, for example because every user can write to the data directory, the skill works without them and the [log](troubleshooting.md#collect-and-redact-logs) says why. You can delete `builtin_skills/`, best between two sessions: it is created again the next time the skill is loaded.
 
 ## Create and run a custom command
 
-A command is a prompt you can call by name. Create a Markdown file in `.wissetty/commands/`, for example `.wissetty/commands/explain.md`:
+A command is a prompt you can call by name. Ask for one, for example `Create a command that checks whether my changes are ready to commit`, or create a Markdown file in `.wissetty/commands/` yourself, for example `.wissetty/commands/check.md`:
 
 ```markdown
 ---
-name: explain
-description: Explain a file for a new team member
+name: check
+description: Check whether the code is ready to be committed
 ---
-Explain {{parameters}} to someone who is new to this project.
-Start with its purpose, then describe the main functions.
+Run the formatter, the linter and the tests of this project.
+Fix every problem they report, then tell me what you changed.
 ```
 
-`{{parameters}}` is replaced by the text after the command. `name` and `description` are both required.
+Always give both `name` and `description`.
 
 ```bash
 wissetty cmd list --custom
-wissetty cmd execute explain src/main.rs
+wissetty cmd execute check
 ```
 
-In the interactive mode type `/explain src/main.rs`, and in ZSH `:explain src/main.rs`.
+In the interactive mode type `/check`, and in ZSH `:check`. Call the command without further text: text after the name is sent instead of the saved prompt.
 
 If one agent or command file is invalid, none of that kind can be loaded. Check the last file you changed if you see an error about the front matter.
 
@@ -138,8 +159,9 @@ If the same name exists more than once, the entry closest to the top of this lis
 | --- | --- |
 | `.wissetty/agents`, `.wissetty/commands` in the project | `.wissetty/skills` in the project |
 | `.forge/agents`, `.forge/commands` in the project | `.forge/skills` in the project |
-| `agents`, `commands` in the data directory | `~/.agents/skills` |
-| built in | `skills` in the data directory |
+| `agents`, `commands` in the data directory | `.agents/skills` in the project |
+| built in | `~/.agents/skills` |
+| | `skills` in the data directory |
 | | built in |
 
 "In the project" means the directory in which you start Wissetty. The data directory is usually `~/.wissetty`, see [Find your configuration](configuration.md#find-your-configuration).

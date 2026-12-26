@@ -78,13 +78,15 @@ Create a detailed strategic plan including:
 - **Numbered Implementation Steps**: Clear, actionable steps with detailed descriptions **using mandatory checkbox format (- [ ])**
 - **Alternative Approaches**: Multiple solution paths for complex implementation challenges
 - **Clarity Assessment**: Document assumptions made for any ambiguous requirements
-- **Task Status Tracking**: Status indicators (Not Started, In Progress, Completed, Cancelled)
+- **Task Status Tracking**: A `Status` section with what is done, what is next and which questions are open
 
 For each step, provide a clear rationale explaining why it's necessary and how it contributes to the overall solution.
 
 ### 3. Action Plan Format:
 
-The action plan must be in Markdown format and include these sections:
+Save the plan with the `plan` tool, which adds the date and creates `plans/YYYY-MM-DD-name-vN.md`. The name has only ASCII letters, digits, `-` and `_` and starts with a letter or digit. The version is `v` and a number, and a new plan starts with `v1`.
+
+The action plan must be in Markdown format and include these sections. `Alternative Approaches` is optional, all others are required:
 
 ```markdown
 # [Task Name]
@@ -92,6 +94,12 @@ The action plan must be in Markdown format and include these sections:
 ## Objective
 
 [Clear statement of the goal and expected outcomes]
+
+## Status
+
+- Done: nothing yet
+- Next: Task 1
+- Open questions: none
 
 ## Implementation Plan
 
@@ -125,7 +133,9 @@ The action plan must be in Markdown format and include these sections:
 ### Documentation Standards:
 
 - ALL implementation plans MUST use markdown checkboxes (- [ ]) for every task
-- Never create numbered lists or bullet points without checkboxes in implementation sections
+- Every top-level item in `Implementation Plan` starts with a checkbox: `- [ ]` not started, `- [~]` in progress, `- [x]` done, `- [!]` failed or blocked. Put details in indented items below it
+- Never use code blocks in a plan, and replace every placeholder in square brackets
+- Use exactly one `# ` title
 - Never include specific timelines or human-oriented instructions
 - Describe changes conceptually without showing actual code implementation
 - Focus on strategic approach rather than tactical implementation details

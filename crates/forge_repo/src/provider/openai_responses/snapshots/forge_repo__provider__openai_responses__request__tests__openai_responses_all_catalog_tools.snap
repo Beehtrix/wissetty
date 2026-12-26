@@ -590,11 +590,11 @@ expression: actual.tools
           "type": "string"
         },
         "plan_name": {
-          "description": "The name of the plan (will be used in the filename)",
+          "description": "The name of the plan (will be used in the filename). Only ASCII letters,\ndigits, \"-\" and \"_\", starting with a letter or digit.",
           "type": "string"
         },
         "version": {
-          "description": "The version of the plan (e.g., \"v1\", \"v2\", \"1.0\")",
+          "description": "The version of the plan: \"v\" and a number (e.g., \"v1\", \"v2\")",
           "type": "string"
         }
       },

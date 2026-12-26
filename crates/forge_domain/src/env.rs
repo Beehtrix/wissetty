@@ -152,6 +152,18 @@ impl Environment {
         self.cwd.join(".forge/skills")
     }
 
+    /// Returns the project's agents skills directory path (.agents/skills),
+    /// which other tools read as well
+    pub fn local_agents_skills_path(&self) -> PathBuf {
+        self.cwd.join(".agents/skills")
+    }
+
+    /// Returns the directory for the files of built-in skills
+    /// (base_path/builtin_skills), which the application writes itself
+    pub fn builtin_skills_path(&self) -> PathBuf {
+        self.base_path.join("builtin_skills")
+    }
+
     /// Returns the global commands directory path (base_path/commands)
     pub fn command_path(&self) -> PathBuf {
         self.base_path.join("commands")
@@ -297,6 +309,28 @@ mod tests {
 
         let actual = fixture.local_skills_path();
         let expected = PathBuf::from("/projects/my-app/.wissetty/skills");
+
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_local_agents_skills_path() {
+        let fixture: Environment = Faker.fake();
+        let fixture = fixture.cwd(PathBuf::from("/projects/my-app"));
+
+        let actual = fixture.local_agents_skills_path();
+        let expected = PathBuf::from("/projects/my-app/.agents/skills");
+
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_builtin_skills_path() {
+        let fixture: Environment = Faker.fake();
+        let fixture = fixture.base_path(PathBuf::from("/home/user/.wissetty"));
+
+        let actual = fixture.builtin_skills_path();
+        let expected = PathBuf::from("/home/user/.wissetty/builtin_skills");
 
         assert_eq!(actual, expected);
     }

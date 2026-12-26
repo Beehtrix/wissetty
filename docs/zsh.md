@@ -42,7 +42,7 @@ Put the name of an agent after the colon to switch to it. It stays active for th
 :wissetty implement the plan
 ```
 
-`:ask` is an alias of `:sage`, `:plan` of `:muse` and `:forge` of `:wissetty`. Your own agents and [custom commands](customization.md#create-and-run-a-custom-command) work the same way: `:my-command some text`.
+`:ask` is an alias of `:sage`, `:plan` of `:muse` and `:forge` of `:wissetty`. Your own agents and [custom commands](customization.md#create-and-run-a-custom-command) work the same way: `:reviewer check the last commit` or `:my-command`.
 
 To attach a file, type `@` and part of its name and press Tab, or write `@[path]`. Paths that you paste or drop on a line starting with `:` are wrapped in `@[…]` for you. [Attach files and images](usage.md#attach-files-and-images) describes the syntax.
 

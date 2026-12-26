@@ -53,11 +53,6 @@ impl ForgeAPI<ForgeServices<ForgeRepo<ForgeInfra>>, ForgeRepo<ForgeInfra>> {
         let app = Arc::new(ForgeServices::new(repo.clone()));
         ForgeAPI::new(app, repo)
     }
-
-    pub async fn get_skills_internal(&self) -> Result<Vec<Skill>> {
-        use forge_domain::SkillRepository;
-        self.infra.load_skills().await
-    }
 }
 
 #[async_trait::async_trait]

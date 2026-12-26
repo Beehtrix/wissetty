@@ -35,7 +35,7 @@ To see exactly what is sent, set `debug_requests` to a file path, repeat the pro
 
 - **A conversation is missing from the list:** lists show only conversations of the current directory. Change to the directory where you started it, or open it by its ID with `wissetty conversation resume <id>`.
 - **A deleted conversation is still there:** run `conversation delete` in the directory it belongs to.
-- **Your agent, skill or command is missing:** start Wissetty in the directory that contains `.wissetty/`, not below it. Check the front matter; one invalid agent or command file stops all files of that kind from loading. See [Discovery and precedence](customization.md#discovery-and-precedence).
+- **Your agent, skill or command is missing:** start Wissetty in the root directory of the project, not below it, because only the directories listed in [Discovery and precedence](customization.md#discovery-and-precedence) are read. Check the front matter; one invalid agent or command file stops all files of that kind from loading.
 - **`:doctor`, `:kb` or `:usage` does not work in ZSH:** use `wissetty zsh doctor` and `wissetty zsh keyboard`. `/usage` exists only in the interactive mode.
 
 ## ZSH and MCP diagnostics

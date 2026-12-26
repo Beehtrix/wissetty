@@ -501,6 +501,10 @@ impl<F: FileInfoInfra + EnvironmentInfra + FileReaderInfra + WalkerInfra + Send 
     async fn load_skills(&self) -> anyhow::Result<Vec<Skill>> {
         self.skill_repository.load_skills().await
     }
+
+    async fn prepare_skill(&self, skill: Skill) -> anyhow::Result<Skill> {
+        self.skill_repository.prepare_skill(skill).await
+    }
 }
 
 impl<F: StrategyFactory> StrategyFactory for ForgeRepo<F> {

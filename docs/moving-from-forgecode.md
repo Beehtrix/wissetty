@@ -30,7 +30,7 @@ The second command should now print a path in `~/.wissetty`.
 | `.forge.db` (conversations) | `.wissetty.db` |
 | `.forge_history` | `.wissetty_history` |
 | credentials, agents, skills, commands and other files | same name |
-| `logs`, `cache` | not copied |
+| `logs`, `cache`, `builtin_skills` | not copied |
 
 If the directory already holds a file under both names, for example because you used Wissetty in it, both keep their name, Wissetty uses the new one, and the command tells you.
 

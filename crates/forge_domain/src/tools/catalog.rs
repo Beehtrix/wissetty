@@ -543,10 +543,11 @@ pub struct Followup {
 #[derive(Default, Debug, Clone, Serialize, Deserialize, JsonSchema, ToolDescription, PartialEq)]
 #[tool_description_file = "crates/forge_domain/src/tools/descriptions/plan_create.md"]
 pub struct PlanCreate {
-    /// The name of the plan (will be used in the filename)
+    /// The name of the plan (will be used in the filename). Only ASCII letters,
+    /// digits, "-" and "_", starting with a letter or digit.
     pub plan_name: String,
 
-    /// The version of the plan (e.g., "v1", "v2", "1.0")
+    /// The version of the plan: "v" and a number (e.g., "v1", "v2")
     pub version: String,
 
     /// The content to write to the plan file. This should be the complete

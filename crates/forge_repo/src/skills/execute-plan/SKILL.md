@@ -1,53 +1,45 @@
 ---
 name: execute-plan
-description: Execute structured task plans with status tracking. Use when the user provides a plan file path in the format `plans/{current-date}-{task-name}-{version}.md` or explicitly asks you to execute a plan file.
+description: Execute structured task plans with status tracking. Use when the user provides a plan file such as `plans/2025-01-15-login-limit-v1.md` or asks you to carry out, continue or resume a plan.
 ---
 
 # Execute Plan
 
-Execute structured task plans with automatic status tracking and progress updates.
+Carry out a plan task by task and keep its file up to date, so that another person or agent can continue at any time.
 
-## Commitment to Completion
-
-When a plan is provided, **all tasks in the plan must be completed**. Before starting execution, recite:
-
-> "I will execute this plan to completion. All the 20 tasks will be addressed and marked as DONE."
-
-## Execution Steps
-
-**STEP 1**: Recite the commitment to complete all tasks in the plan.
-
-**STEP 2**: Read the entire plan file to identify pending tasks based on `task_status`.
-
-**STEP 3**: Announce the next pending task and update its status to `IN_PROGRESS` in the plan file.
-
-**STEP 4**: Execute all actions required to complete the task and mark the task status to `DONE` in the plan file.
-
-**STEP 5**: Repeat from Step 3 until all tasks are marked as `DONE`.
-
-**STEP 6**: Re-read the plan file to verify all tasks are completed before announcing completion.
-
-## Task Status Format
-
-Use these status indicators in the plan file:
+## Task markers
 
 ```
-[ ]: PENDING
-[~]: IN_PROGRESS
-[x]: DONE
-[!]: FAILED
+- [ ]  not started
+- [~]  in progress
+- [x]  done
+- [!]  failed or blocked
 ```
 
-## Example Usage
+## Steps
 
-1. User provides: "Execute plan at plans/2025-11-23-refactor-auth-v1.md"
-2. Recite commitment: "I will execute this plan to completion..."
-3. Read the plan file
-4. Find first `[ ]` (PENDING) task
-5. Update to `[~]` (IN_PROGRESS)
-6. Execute the task
-7. Update to `[x]` (DONE)
-8. Move to next PENDING task
-9. Repeat until all tasks appear DONE
-10. Re-read plan file to verify completion
-11. Announce completion
+1. **Read the whole plan**, including `Status`, `Decisions` and the verification criteria.
+2. **Choose the task.** If a task is marked `[~]`, someone started it: check in the code what is already done and finish the rest. Otherwise take the first `[ ]` task whose dependencies are done.
+3. **Mark it `[~]`** in the plan file before you start.
+4. **Do the work** and check the result, for example with the tests that cover it.
+5. **Update the plan file:**
+   - Mark the task `[x]` only when it is complete and checked.
+   - If it cannot be completed, mark it `[!]` and write the reason in an indented item below it.
+   - Update `Status`: what is done, what is next, which questions are open.
+   - Record a decision and its reason in `Decisions` when it is made. Add the section if it is missing.
+6. **Repeat from step 2** while there is a task that can be done. After a failed task, go on only with tasks that do not depend on it.
+
+Work in the existing file. Do not create a new version of the plan to record progress.
+
+## When the plan does not fit
+
+If the code differs from what the plan expects, change the affected tasks and record why in `Decisions`. Ask the user first when the change affects the objective or goes beyond what was asked for.
+
+## The end
+
+Read the plan file again.
+
+- **Every task is `[x]`:** check the verification criteria, set `Status` to completed and report what was done. If a criterion is not met, say so and do not report completion.
+- **Anything else:** the plan is not completed. Say so in `Status`, then report which tasks are open, what blocks them and what you need to continue.
+
+Never report the plan as completed while a task has another marker.

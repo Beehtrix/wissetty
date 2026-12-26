@@ -10,31 +10,20 @@ use gray_matter::Matter;
 use gray_matter::engine::YAML;
 use serde::Deserialize;
 
-/// Repository implementation for loading skills from multiple sources:
+use crate::builtin_skills::BuiltinSkill;
+
+/// Repository implementation for loading skills from multiple sources. When a
+/// name occurs more than once, the last source wins:
 /// 1. Built-in skills (embedded in the application)
-/// 2. Global custom skills (from the skills/ directory in the base path)
-/// 3. Agents skills (from ~/.agents/skills/ directory)
-/// 4. Project-local skills (from .wissetty/skills/ and, with lower precedence,
-///    .forge/skills/ in current working directory)
+/// 2. Global custom skills (`skills/` in the data directory)
+/// 3. Agents skills (`~/.agents/skills/`)
+/// 4. Project skills in `.agents/skills/`
+/// 5. Project skills in `.forge/skills/`
+/// 6. Project skills in `.wissetty/skills/`
 ///
-/// ## Skill Precedence
-/// When skills have duplicate names across different sources, the precedence
-/// order is: **CWD (project-local) > Agents (~/.agents/skills) > Global
-/// custom > Built-in**
-///
-/// This means project-local skills can override agents skills, which can
-/// override global skills, which can override built-in skills.
-///
-/// ## Directory Resolution
-/// - **Built-in skills**: Embedded in application binary
-/// - **Global skills**: `~/.wissetty/skills/<skill-name>/SKILL.md`
-/// - **Agents skills**: `~/.agents/skills/<skill-name>/SKILL.md`
-/// - **CWD skills**: `./.wissetty/skills/<skill-name>/SKILL.md` and
-///   `./.forge/skills/<skill-name>/SKILL.md` (relative to current working
-///   directory)
-///
-/// Missing directories are handled gracefully and don't prevent loading from
-/// other sources.
+/// Every skill is a directory with a `SKILL.md`. Project directories are looked
+/// up in the current working directory. Missing directories are handled
+/// gracefully and don't prevent loading from other sources.
 pub struct ForgeSkillRepository<I> {
     infra: Arc<I>,
 }
@@ -45,25 +34,14 @@ impl<I> ForgeSkillRepository<I> {
     }
 
     /// Loads built-in skills that are embedded in the application
+    ///
+    /// Their additional files are not listed here, because they do not exist
+    /// on the disk before the skill is prepared.
     fn load_builtin_skills(&self) -> Vec<Skill> {
-        let builtin_skills = vec![
-            (
-                "forge://skills/create-skill/SKILL.md",
-                include_str!("skills/create-skill/SKILL.md"),
-            ),
-            (
-                "forge://skills/execute-plan/SKILL.md",
-                include_str!("skills/execute-plan/SKILL.md"),
-            ),
-            (
-                "forge://skills/github-pr-description/SKILL.md",
-                include_str!("skills/github-pr-description/SKILL.md"),
-            ),
-        ];
-
-        builtin_skills
-            .into_iter()
-            .filter_map(|(path, content)| extract_skill(path, content))
+        BuiltinSkill::ALL
+            .iter()
+            .filter_map(|skill| extract_skill(&skill.display_path(), skill.content))
+            .map(|skill| skill.builtin(true))
             .collect()
     }
 }
@@ -77,41 +55,61 @@ impl<I: FileInfoInfra + EnvironmentInfra + FileReaderInfra + WalkerInfra> SkillR
     /// # Errors
     /// Returns an error if skill loading fails
     async fn load_skills(&self) -> anyhow::Result<Vec<Skill>> {
-        let mut skills = Vec::new();
         let env = self.infra.get_environment();
+        let local_dir = env.local_skills_path();
+        let render = |skills: Vec<Skill>, local_dir: &Path| {
+            skills
+                .into_iter()
+                .map(|skill| render_skill(skill, &env, local_dir))
+                .collect::<Vec<_>>()
+        };
 
-        // Load built-in skills
-        let builtin_skills = self.load_builtin_skills();
-        skills.extend(builtin_skills);
+        let mut skills = render(self.load_builtin_skills(), &local_dir);
 
-        // Load global skills
-        let global_dir = env.global_skills_path();
-        let global_skills = self.load_skills_from_dir(&global_dir).await?;
-        skills.extend(global_skills);
-
-        // Load agents skills (~/.agents/skills)
-        if let Some(agents_dir) = env.agents_skills_path() {
-            let agents_skills = self.load_skills_from_dir(&agents_dir).await?;
-            skills.extend(agents_skills);
-        }
-
-        // Load project-local skills, the directory from before the rename
-        // first so that the current one takes precedence
-        for dir in [env.legacy_local_skills_path(), env.local_skills_path()] {
-            skills.extend(self.load_skills_from_dir(&dir).await?);
-        }
-
-        // Resolve conflicts by keeping the last occurrence (CWD > Agents >
-        // Global > Built-in)
-        let skills = resolve_skill_conflicts(skills);
-
-        // Render all skills with environment context
-        let rendered_skills = skills
+        // Load skills that are shared by all projects
+        for dir in [Some(env.global_skills_path()), env.agents_skills_path()]
             .into_iter()
-            .map(|skill| self.render_skill(skill, &env))
-            .collect::<Vec<_>>();
+            .flatten()
+        {
+            skills.extend(render(self.load_skills_from_dir(&dir).await?, &local_dir));
+        }
 
-        Ok(sort_skills(rendered_skills))
+        // Load project-local skills. They refer to their own files through the
+        // local path, so it has to match the directory they are loaded from.
+        for dir in [
+            env.local_agents_skills_path(),
+            env.legacy_local_skills_path(),
+            env.local_skills_path(),
+        ] {
+            skills.extend(render(self.load_skills_from_dir(&dir).await?, &dir));
+        }
+
+        // Resolve conflicts by keeping the last occurrence
+        Ok(sort_skills(resolve_skill_conflicts(skills)))
+    }
+
+    async fn prepare_skill(&self, skill: Skill) -> anyhow::Result<Skill> {
+        if !skill.builtin {
+            return Ok(skill);
+        }
+        let Some(builtin) = BuiltinSkill::find(&skill.name).filter(|s| !s.files.is_empty()) else {
+            return Ok(skill);
+        };
+
+        let root = self.infra.get_environment().builtin_skills_path();
+        match tokio::task::spawn_blocking(move || builtin.write_files(&root)).await? {
+            Ok(mut resources) => {
+                sort_paths(&mut resources);
+                Ok(skill.resources(resources))
+            }
+            Err(error) => {
+                tracing::warn!(
+                    skill = %skill.name,
+                    "The files of a built-in skill are not available: {error:#}"
+                );
+                Ok(skill.resources(Vec::<PathBuf>::new()))
+            }
+        }
     }
 }
 
@@ -231,41 +229,29 @@ impl<I: FileInfoInfra + EnvironmentInfra + FileReaderInfra + WalkerInfra> ForgeS
 
         Ok(skills)
     }
+}
 
-    /// Renders a skill's command field with environment context
-    ///
-    /// # Arguments
-    /// * `skill` - The skill to render
-    /// * `env` - The environment containing path informations
-    fn render_skill(&self, skill: Skill, env: &forge_domain::Environment) -> Skill {
-        let global = env.global_skills_path().display().to_string();
-        let agents = env
-            .agents_skills_path()
-            .map(|p| p.display().to_string())
-            .unwrap_or_default();
-        // Skills refer to their own files through this path, so it has to match
-        // the directory they were loaded from
-        let legacy_local = env.legacy_local_skills_path();
-        let is_legacy = skill
-            .path
-            .as_ref()
-            .is_some_and(|path| path.starts_with(&legacy_local));
-        let local = if is_legacy {
-            legacy_local
-        } else {
-            env.local_skills_path()
-        }
-        .display()
-        .to_string();
+/// Renders a skill's command field with environment context
+///
+/// # Arguments
+/// * `skill` - The skill to render
+/// * `env` - The environment containing path informations
+/// * `local_dir` - The project directory the skill refers to
+fn render_skill(skill: Skill, env: &forge_domain::Environment, local_dir: &Path) -> Skill {
+    let agents = env.agents_skills_path().unwrap_or_default();
+    let rendered = [
+        ("{{global_skills_path}}", env.global_skills_path()),
+        ("{{agents_skills_path}}", agents),
+        ("{{local_skills_path}}", local_dir.to_path_buf()),
+        ("{{global_agents_path}}", env.agent_path()),
+        ("{{global_commands_path}}", env.command_path()),
+    ]
+    .into_iter()
+    .fold(skill.command.clone(), |command, (placeholder, path)| {
+        command.replace(placeholder, &path.display().to_string())
+    });
 
-        let rendered = skill
-            .command
-            .replace("{{global_skills_path}}", &global)
-            .replace("{{agents_skills_path}}", &agents)
-            .replace("{{local_skills_path}}", &local);
-
-        skill.command(rendered)
-    }
+    skill.command(rendered)
 }
 
 /// Private type for parsing skill YAML front matter
@@ -304,7 +290,7 @@ fn extract_skill(path: &str, content: &str) -> Option<Skill> {
 
 /// Resolves skill conflicts by keeping the last occurrence of each skill name
 ///
-/// This gives precedence to later sources (CWD > Global)
+/// This gives precedence to later sources
 fn resolve_skill_conflicts(skills: Vec<Skill>) -> Vec<Skill> {
     let mut seen = std::collections::HashMap::new();
     let mut result = Vec::new();
@@ -351,7 +337,12 @@ fn path_sort_key(path: Option<&Path>) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
+    use fake::{Fake, Faker};
+    use forge_app::WalkedFile;
     use forge_config::ForgeConfig;
+    use forge_domain::{ConfigOperation, Environment, FileInfo};
     use forge_infra::ForgeInfra;
     use pretty_assertions::assert_eq;
 
@@ -424,50 +415,54 @@ mod tests {
         let repo = ForgeSkillRepository { infra: Arc::new(()) };
 
         // Act
-        let actual = repo.load_builtin_skills();
+        let skills = repo.load_builtin_skills();
+        let actual: Vec<_> = skills
+            .iter()
+            .map(|s| {
+                (
+                    s.name.as_str(),
+                    s.path.clone(),
+                    s.builtin,
+                    s.resources.len(),
+                )
+            })
+            .collect();
 
         // Assert
-        assert_eq!(actual.len(), 3);
-
-        // Check create-skill
-        let create_skill = actual.iter().find(|s| s.name == "create-skill").unwrap();
-        assert_eq!(
-            create_skill.path,
-            Some(std::path::Path::new("forge://skills/create-skill/SKILL.md").to_path_buf())
-        );
-        assert_eq!(
-            create_skill.description,
-            "Guide for creating effective skills. This skill should be used when users want to create a new skill (or update an existing skill) that extends your capabilities with specialized knowledge, workflows, or tool integrations."
-        );
-        assert!(create_skill.command.contains("Skill Creator"));
-        assert!(create_skill.command.contains("creating effective skills"));
-
-        // Check execute-plan
-        let execute_plan = actual.iter().find(|s| s.name == "execute-plan").unwrap();
-        assert_eq!(
-            execute_plan.path,
-            Some(std::path::Path::new("forge://skills/execute-plan/SKILL.md").to_path_buf())
-        );
-        assert!(
-            execute_plan
-                .description
-                .contains("Execute structured task plans")
-        );
-        assert!(execute_plan.command.contains("Execute Plan"));
-
-        // Check github-pr-description
-        let pr_description = actual
-            .iter()
-            .find(|s| s.name == "github-pr-description")
-            .unwrap();
-        assert_eq!(
-            pr_description.path,
-            Some(
-                std::path::Path::new("forge://skills/github-pr-description/SKILL.md").to_path_buf()
-            )
-        );
-        assert!(!pr_description.description.is_empty());
-        assert!(pr_description.command.contains("Create PR Description"));
+        let expected: Vec<_> = [
+            "create-agent",
+            "create-command",
+            "create-plan",
+            "create-skill",
+            "execute-plan",
+            "github-pr-description",
+        ]
+        .into_iter()
+        .map(|name| {
+            let path = PathBuf::from(format!("forge://skills/{name}/SKILL.md"));
+            (name, Some(path), true, 0)
+        })
+        .collect();
+        assert_eq!(actual, expected);
+        for (name, description, command) in [
+            (
+                "create-skill",
+                "Guide for creating effective",
+                "Skill Creator",
+            ),
+            ("create-plan", "plan", "validate-plan.sh"),
+            (
+                "execute-plan",
+                "Execute structured task plans",
+                "Execute Plan",
+            ),
+            ("github-pr-description", "", "Create PR Description"),
+        ] {
+            let skill = skills.iter().find(|s| s.name == name).unwrap();
+            assert!(!skill.description.is_empty());
+            assert!(skill.description.contains(description), "{name}");
+            assert!(skill.command.contains(command), "{name}");
+        }
     }
 
     #[tokio::test]
@@ -531,20 +526,13 @@ mod tests {
         assert_eq!(test_skill.description, "A test skill with resources");
         assert_eq!(test_skill.resources.len(), 3); // file_1.txt, foo/file_2.txt, foo/bar/file_3.txt
         assert_eq!(
-            test_skill
-                .resources
-                .iter()
-                .map(|path| path
-                    .strip_prefix(&skill_dir)
-                    .unwrap()
-                    .to_string_lossy()
-                    .to_string())
-                .collect::<Vec<_>>(),
-            vec![
-                "test-skill/file_1.txt".to_string(),
-                "test-skill/foo/bar/file_3.txt".to_string(),
-                "test-skill/foo/file_2.txt".to_string(),
+            test_skill.resources,
+            [
+                "test-skill/file_1.txt",
+                "test-skill/foo/bar/file_3.txt",
+                "test-skill/foo/file_2.txt",
             ]
+            .map(|path| skill_dir.join(path))
         );
 
         // Ensure SKILL.md is never included in resources
@@ -555,38 +543,327 @@ mod tests {
         }));
     }
 
-    #[tokio::test]
-    async fn test_load_skills_reads_both_project_directories() {
-        let cwd = tempfile::tempdir().unwrap();
-        for (dir, name) in [
-            (".forge/skills", "b4-old"),
-            (".forge/skills", "b4-both"),
-            (".wissetty/skills", "b4-both"),
-        ] {
-            let path = cwd.path().join(dir).join(name);
-            std::fs::create_dir_all(&path).unwrap();
-            let content = format!(
-                "---\nname: {name}\ndescription: {dir}\n---\n{{{{local_skills_path}}}}/{name}"
-            );
-            std::fs::write(path.join("SKILL.md"), content).unwrap();
-        }
-        let infra = Arc::new(ForgeInfra::new(
-            cwd.path().to_path_buf(),
-            ForgeConfig::read().unwrap_or_default(),
-        ));
+    /// Reads real files, but takes all paths from the given environment, so
+    /// that no test depends on the home directory of the user
+    struct TestInfra {
+        files: ForgeInfra,
+        env: Environment,
+    }
 
-        let actual: Vec<String> = ForgeSkillRepository::new(infra)
+    impl EnvironmentInfra for TestInfra {
+        type Config = ForgeConfig;
+
+        fn get_env_var(&self, _key: &str) -> Option<String> {
+            None
+        }
+
+        fn get_env_vars(&self) -> BTreeMap<String, String> {
+            BTreeMap::new()
+        }
+
+        fn get_environment(&self) -> Environment {
+            self.env.clone()
+        }
+
+        fn get_config(&self) -> anyhow::Result<ForgeConfig> {
+            Ok(ForgeConfig::default())
+        }
+
+        async fn update_environment(&self, _ops: Vec<ConfigOperation>) -> anyhow::Result<()> {
+            anyhow::bail!("Not used by skills")
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl FileInfoInfra for TestInfra {
+        async fn is_binary(&self, path: &Path) -> anyhow::Result<bool> {
+            self.files.is_binary(path).await
+        }
+
+        async fn is_file(&self, path: &Path) -> anyhow::Result<bool> {
+            self.files.is_file(path).await
+        }
+
+        async fn exists(&self, path: &Path) -> anyhow::Result<bool> {
+            self.files.exists(path).await
+        }
+
+        async fn file_size(&self, path: &Path) -> anyhow::Result<u64> {
+            self.files.file_size(path).await
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl FileReaderInfra for TestInfra {
+        async fn read_utf8(&self, path: &Path) -> anyhow::Result<String> {
+            self.files.read_utf8(path).await
+        }
+
+        fn read_batch_utf8(
+            &self,
+            batch_size: usize,
+            paths: Vec<PathBuf>,
+        ) -> impl futures::Stream<Item = (PathBuf, anyhow::Result<String>)> + Send {
+            self.files.read_batch_utf8(batch_size, paths)
+        }
+
+        async fn read(&self, path: &Path) -> anyhow::Result<Vec<u8>> {
+            self.files.read(path).await
+        }
+
+        async fn range_read_utf8(
+            &self,
+            path: &Path,
+            start_line: u64,
+            end_line: u64,
+        ) -> anyhow::Result<(String, FileInfo)> {
+            self.files.range_read_utf8(path, start_line, end_line).await
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl WalkerInfra for TestInfra {
+        async fn walk(&self, config: Walker) -> anyhow::Result<Vec<WalkedFile>> {
+            self.files.walk(config).await
+        }
+    }
+
+    /// Environment with a home, data and project directory below `root`. The
+    /// data directory does not exist yet.
+    fn fixture_env(root: &Path) -> Environment {
+        let env: Environment = Faker.fake();
+        let env = env
+            .home(root.join("home"))
+            .base_path(root.join("home/data"))
+            .cwd(root.join("project"));
+        for dir in [root.join("home"), env.cwd.clone()] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        env
+    }
+
+    fn fixture_repo(env: &Environment) -> ForgeSkillRepository<TestInfra> {
+        ForgeSkillRepository::new(Arc::new(TestInfra {
+            files: ForgeInfra::new(env.cwd.clone(), ForgeConfig::default()),
+            env: env.clone(),
+        }))
+    }
+
+    /// Writes a skill whose prompt is the given text
+    fn write_skill(dir: &Path, name: &str, prompt: &str) {
+        let dir = dir.join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        let content = format!("---\nname: {name}\ndescription: test\n---\n{prompt}");
+        std::fs::write(dir.join("SKILL.md"), content).unwrap();
+    }
+
+    async fn load(env: &Environment, name: &str) -> Skill {
+        fixture_repo(env)
             .load_skills()
             .await
             .unwrap()
             .into_iter()
-            .filter(|skill| skill.name.starts_with("b4-"))
-            .map(|skill| skill.command)
-            .collect();
+            .find(|skill| skill.name == name)
+            .unwrap()
+    }
 
-        let expected = [".wissetty/skills/b4-both", ".forge/skills/b4-old"]
-            .map(|path| cwd.path().join(path).display().to_string())
-            .to_vec();
+    #[tokio::test]
+    async fn test_load_skills_precedence_and_local_path() {
+        let root = tempfile::tempdir().unwrap();
+        let env = fixture_env(root.path());
+        let sources = [
+            env.global_skills_path(),
+            env.agents_skills_path().unwrap(),
+            env.local_agents_skills_path(),
+            env.legacy_local_skills_path(),
+            env.local_skills_path(),
+        ];
+
+        // Every source replaces the skill of the one before it
+        let mut actual = vec![];
+        for source in &sources {
+            write_skill(source, "same", "{{local_skills_path}}");
+            let skill = load(&env, "same").await;
+            actual.push((skill.path.unwrap(), skill.command));
+        }
+
+        // Only a skill from a project directory refers to that directory
+        let local = [
+            env.local_skills_path(),
+            env.local_skills_path(),
+            env.local_agents_skills_path(),
+            env.legacy_local_skills_path(),
+            env.local_skills_path(),
+        ];
+        let expected: Vec<_> = sources
+            .iter()
+            .zip(local)
+            .map(|(source, local)| (source.join("same/SKILL.md"), local.display().to_string()))
+            .collect();
         assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_load_skills_home_is_project_directory() {
+        let root = tempfile::tempdir().unwrap();
+        let env = fixture_env(root.path());
+        let env = env.clone().home(env.cwd.clone());
+        write_skill(
+            &env.local_agents_skills_path(),
+            "same",
+            "{{local_skills_path}}",
+        );
+
+        let actual = load(&env, "same").await.command;
+
+        let expected = env.local_agents_skills_path().display().to_string();
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_load_skills_from_project_agents_directory_with_files() {
+        let root = tempfile::tempdir().unwrap();
+        let env = fixture_env(root.path());
+        let dir = env.local_agents_skills_path().join("installed");
+        write_skill(&env.local_agents_skills_path(), "installed", "prompt");
+        for file in ["scripts/run.sh", "references/guide.md"] {
+            let path = dir.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "content").unwrap();
+        }
+
+        let actual = load(&env, "installed").await;
+
+        let expected = Skill::new("installed", "prompt", "test")
+            .path(dir.join("SKILL.md"))
+            .resources(vec![
+                dir.join("references").join("guide.md"),
+                dir.join("scripts").join("run.sh"),
+            ]);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_render_skill_replaces_global_paths() {
+        let env = fixture_env(tempfile::tempdir().unwrap().path());
+        let fixture = Skill::new(
+            "paths",
+            "{{global_skills_path}} {{agents_skills_path}} {{global_agents_path}} {{global_commands_path}}",
+            "test",
+        );
+
+        let actual = render_skill(fixture, &env, &env.local_skills_path()).command;
+
+        let expected = [
+            env.global_skills_path(),
+            env.agents_skills_path().unwrap(),
+            env.agent_path(),
+            env.command_path(),
+        ]
+        .map(|path| path.display().to_string())
+        .join(" ");
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_load_skills_front_matter_cannot_set_builtin() {
+        let root = tempfile::tempdir().unwrap();
+        let env = fixture_env(root.path());
+        let dir = env.global_skills_path().join("mine");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("SKILL.md"),
+            "---\nname: mine\ndescription: test\nbuiltin: true\n---\nprompt",
+        )
+        .unwrap();
+
+        let actual = load(&env, "mine").await;
+
+        let expected = Skill::new("mine", "prompt", "test").path(dir.join("SKILL.md"));
+        assert_eq!(actual, expected);
+    }
+
+    /// The path of this skill contains the prefix of the built-in ones
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_load_skills_path_does_not_make_a_skill_builtin() {
+        let root = tempfile::tempdir().unwrap();
+        let env = fixture_env(root.path());
+        let env = env.base_path(root.path().join("forge:/"));
+        write_skill(&env.global_skills_path(), "create-plan", "mine");
+
+        let actual = load(&env, "create-plan").await;
+
+        assert!(!actual.builtin);
+        assert_eq!(actual.command, "mine");
+    }
+
+    #[tokio::test]
+    async fn test_builtin_skill_files_are_written_only_when_prepared() {
+        let root = tempfile::tempdir().unwrap();
+        let env = fixture_env(root.path());
+
+        let loaded = load(&env, "create-plan").await;
+        let exists_after_load = env.base_path.exists();
+        let actual = fixture_repo(&env)
+            .prepare_skill(loaded.clone())
+            .await
+            .unwrap();
+
+        assert!(!exists_after_load);
+        assert_eq!(actual.resources.len(), 2);
+        assert!(actual.resources.iter().all(|path| {
+            path.is_absolute() && path.is_file() && path.starts_with(env.builtin_skills_path())
+        }));
+        assert_eq!(actual.clone().resources(vec![]), loaded);
+    }
+
+    #[tokio::test]
+    async fn test_prepare_skill_without_files_writes_nothing() {
+        let root = tempfile::tempdir().unwrap();
+        let env = fixture_env(root.path());
+        let fixture = load(&env, "create-agent").await;
+
+        let actual = fixture_repo(&env)
+            .prepare_skill(fixture.clone())
+            .await
+            .unwrap();
+
+        assert_eq!(actual, fixture);
+        assert!(!env.base_path.exists());
+    }
+
+    #[tokio::test]
+    async fn test_prepare_skill_leaves_a_replaced_builtin_skill_unchanged() {
+        let root = tempfile::tempdir().unwrap();
+        let env = fixture_env(root.path());
+        write_skill(&env.local_skills_path(), "create-plan", "mine");
+        let fixture = load(&env, "create-plan").await;
+
+        let actual = fixture_repo(&env)
+            .prepare_skill(fixture.clone())
+            .await
+            .unwrap();
+
+        assert_eq!(actual, fixture);
+        assert_eq!(actual.command, "mine");
+        assert!(!env.base_path.exists());
+    }
+
+    #[tokio::test]
+    async fn test_prepare_skill_without_a_place_for_files_still_works() {
+        let root = tempfile::tempdir().unwrap();
+        let env = fixture_env(root.path());
+        std::fs::create_dir_all(&env.base_path).unwrap();
+        std::fs::write(env.builtin_skills_path(), "in the way").unwrap();
+        let fixture = load(&env, "create-plan").await;
+        let repo = fixture_repo(&env);
+
+        let blocked = repo.prepare_skill(fixture.clone()).await.unwrap();
+        std::fs::remove_file(env.builtin_skills_path()).unwrap();
+        let actual = repo.prepare_skill(fixture.clone()).await.unwrap();
+
+        assert_eq!(blocked, fixture);
+        assert_eq!(actual.resources.len(), 2);
     }
 }

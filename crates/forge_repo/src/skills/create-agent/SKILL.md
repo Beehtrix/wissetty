@@ -1,0 +1,79 @@
+---
+name: create-agent
+description: Create or change a custom Wissetty agent, a Markdown file with a system prompt, a list of tools and optional model settings. Use when the user wants a new agent, wants to change an existing one or asks how agent files work.
+---
+
+# Create Agent
+
+An agent is a Markdown file: the front matter holds its settings, the text below it is the system prompt.
+
+## 1. Choose the place
+
+- For this project: `<cwd>/.wissetty/agents/<id>.md`, where `<cwd>` is the directory in which Wissetty was started
+- For all projects of the user: `{{global_agents_path}}/<id>.md`
+
+Use the project directory unless the user wants the agent everywhere. Files in `<cwd>/.forge/agents` are still read, but do not create new ones there. If an ID exists more than once, the project wins over the user's directory, and both win over the built-in agents `wissetty`, `sage` and `muse`. Look at the existing agents first, so that you do not replace one by accident.
+
+## 2. Write the file
+
+```markdown
+---
+id: reviewer
+title: Review changes
+description: Reviews code changes and reports problems without editing files
+tools:
+  - search
+  - read
+reasoning:
+  enabled: true
+user_prompt: |-
+  <{{event.name}}>{{event.value}}</{{event.name}}>
+  <system_date>{{current_date}}</system_date>
+---
+You review code changes. Report problems by severity, with file and line.
+Do not suggest changes of style only.
+```
+
+- Always give `id`, `title`, `description` and `tools`. Only `id` is required, but an agent without `tools` has none, and other agents read the description to decide when to delegate.
+- Copy `user_prompt` exactly as shown. Without it the agent does not receive the text of custom commands.
+- Use lowercase letters, digits and hyphens in the ID, and the same name for the file.
+- The system prompt and `user_prompt` are Handlebars templates, so write `{{` only for a variable.
+
+Tools:
+
+| Purpose | Names |
+| --- | --- |
+| Read | `search`, `read`, `fetch` |
+| Change files | `write`, `patch`, `multi_patch`, `undo`, `remove` |
+| Run commands | `shell` |
+| Organise work | `skill`, `plan`, `todo_write`, `todo_read`, `task` |
+| MCP servers | `mcp_*` for all MCP tools |
+| Other agents | the ID of the agent, for example `sage` |
+
+Give the agent only the tools it needs. An agent that must not change anything gets neither the tools that change files nor `shell`.
+
+Optional fields, only when the user needs them:
+
+| Field | Value |
+| --- | --- |
+| `provider`, `model` | provider ID and model, if they differ from the default |
+| `reasoning` | `enabled`, `effort` (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`), `max_tokens`, `exclude` |
+| `temperature` | 0 to 2 |
+| `top_p` | 0 to 1 |
+| `top_k` | 1 to 1000 |
+| `max_tokens` | 1 to 100000 |
+| `max_turns`, `max_requests_per_turn`, `max_tool_failure_per_turn` | limits, whole numbers |
+| `custom_rules` | additional rules for the system prompt |
+| `tool_supported` | `false` for a model without tool calls |
+
+## 3. Write a good system prompt
+
+- Say what the agent does, how it works and what its answer looks like.
+- State its limits, for example "Do not edit files".
+- Leave out general advice that every model follows anyway.
+
+## 4. Check
+
+Run `wissetty agent list` if you can run commands. The new agent must be in the list. One invalid file stops all agents from loading, so correct an error at once.
+
+Tell the user where the file is and how to use the agent after starting Wissetty again: `wissetty --agent <id>`, `/agent` in the interactive mode or `:<id>` in ZSH.
