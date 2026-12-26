@@ -1,0 +1,156 @@
+# Usage
+
+## Choose a mode
+
+| Mode | Start it with | Good for |
+| --- | --- | --- |
+| Interactive | `wissetty` | Longer work with many steps in one conversation |
+| One-shot | `wissetty -p "…"` or a pipe | A single question, scripts |
+| ZSH | `: your question` at the shell prompt | Asking while you work in the shell, see [ZSH integration](zsh.md) |
+
+All three use the same settings and the same conversations, so you can start in one and continue in another.
+
+Three agents are built in. `wissetty` is the default and does the work: it reads and changes files and runs commands. `sage` researches a codebase without changing it. `muse` writes a plan to the `plans/` directory. [Customization](customization.md#choose-an-agent) describes them in more detail.
+
+Some things to ask:
+
+- *Explain how authentication works in this repository.*
+- *Add a dark mode switch to the settings page and test it.*
+- *This test fails with the error below. Find the cause and fix it.*
+- *Review the changes on this branch and point out risks.*
+- *Design a database schema for a blog with comments and tags.*
+- *Move the payment code to the new API and keep the tests passing.*
+- *Resolve the merge conflicts in `src/api.rs`.*
+- *Write a systemd unit for this service and explain each option.*
+
+## Interactive TUI
+
+```bash
+wissetty
+wissetty -C ~/work/api        # start in another directory
+wissetty --agent sage         # start with another agent
+wissetty --sandbox experiment # work in a separate Git worktree
+```
+
+Text you type is sent to the agent. Commands start with `/` or `:`, and `!` runs a shell command yourself, for example `!git status`.
+
+| Key | Action |
+| --- | --- |
+| Tab | Complete a command, or choose a file after `@` |
+| Alt+Enter | Insert a new line |
+| Ctrl+K | Clear the screen |
+| Ctrl+C | Stop the current answer. At the prompt it does not close Wissetty. |
+| Ctrl+D | Leave, like `/exit` |
+
+| Command | Action |
+| --- | --- |
+| `/new` | Start a new conversation |
+| `/conversation [id]`, `/c` | Open another conversation |
+| `/conversation-tree`, `/ct` | Open a conversation started by a sub-agent |
+| `/retry`, `/r` | Repeat the last request |
+| `/compact` | Shorten the conversation to free context |
+| `/rename <name>`, `/rn` | Name the current conversation |
+| `/conversation-rename` | Pick a conversation and rename it |
+| `/clone [id]` | Copy a conversation and continue in the copy |
+| `/copy` | Copy the last answer to the clipboard |
+| `/dump [--html]` | Save the conversation as JSON or HTML in the current directory |
+| `/edit`, `/ed` | Write the prompt in your editor |
+| `/agent`, `/a` | Choose an agent |
+| `/wissetty`, `/muse`, `/sage` | Switch to that agent; `/act` and `/plan` are aliases of the first two |
+| `/model`, `/m` | Choose the default model |
+| `/reasoning-effort`, `/re` | Choose how much the model reasons |
+| `/config-commit-model`, `/ccm` | Choose the model for commit messages |
+| `/config-suggest-model`, `/csm` | Choose the model for command suggestions |
+| `/config`, `/env`, `/e` | Show the effective configuration |
+| `/config-edit`, `/ce` | Open the configuration file in your editor |
+| `/login`, `/provider` | Sign in to a provider |
+| `/logout` | Sign out of a provider |
+| `/tools`, `/t` | List the tools of the current agent |
+| `/skill` | List skills |
+| `/commit [max-diff]` | Commit with a generated message |
+| `/commit-preview` | Generate the message and put the `git commit` command in the prompt |
+| `/suggest`, `/s` | Turn a description into a shell command |
+| `/info` | Show the session and environment |
+| `/usage` | Show token usage |
+| `/update` | Show how to update |
+| `/help` | List all commands |
+| `/exit` | Leave |
+
+Your [custom commands](customization.md#create-and-run-a-custom-command) are available by their name.
+
+`--sandbox <name>` needs a Git repository. It creates a worktree and a branch with that name next to the repository, or uses them if they exist, and starts there. This keeps the agent's changes apart from your working copy. It does not restrict what the agent can access.
+
+## One-shot prompts and stdin
+
+`-p` runs one prompt, prints the answer and exits:
+
+```bash
+wissetty -p "Summarise the last ten commits"
+```
+
+Text from a pipe becomes the prompt, or additional context if you also use `-p`:
+
+```bash
+echo "What does this project do?" | wissetty
+cargo test 2>&1 | wissetty -p "Explain why these tests fail"
+```
+
+To continue the same conversation, choose an ID yourself:
+
+```bash
+id=$(wissetty conversation new)
+wissetty --conversation-id "$id" -p "Read the migration files"
+wissetty --conversation-id "$id" -p "Now list the risky ones"
+```
+
+The output starts with the banner. For structured output in scripts, see [Machine-readable output](cli.md#machine-readable-output) and [JSONL processing](cli.md#jsonl-processing).
+
+## Manage conversations
+
+Conversations are saved automatically and belong to the directory in which they started. The lists show only those of the current directory, newest first.
+
+```bash
+wissetty conversation list
+wissetty conversation resume <id>          # continue interactively
+wissetty conversation show <id>            # print the last answer
+wissetty conversation info <id>
+wissetty conversation stats <id>           # tokens and cost
+wissetty conversation rename <id> <name>
+wissetty conversation clone <id>
+wissetty conversation compact <id>
+wissetty conversation dump <id> --html     # save as a file
+wissetty conversation delete <id>          # cannot be undone
+```
+
+With an ID, `resume`, `show` and `dump` also work from another directory. Run `delete` in the directory the conversation belongs to.
+
+Long conversations are compacted automatically: older messages are replaced by a summary when the limits in the [`[compact]` settings](configuration.md#toml-and-schema) are reached.
+
+## Attach files and images
+
+Write `@[path]` in a prompt to include a file. Paths are relative to the current directory or absolute:
+
+```text
+Compare @[src/old.rs] with @[src/new.rs]
+Explain @[src/main.rs:10:40]
+What is wrong in this screenshot? @[docs/error.png]
+```
+
+- `@[file:10]` starts at line 10 and `@[file:10:40]` includes lines 10 to 40.
+- A long text file is cut after `max_read_lines` lines (2000 by default).
+- A directory adds the names of its entries, not their contents.
+- `.png`, `.jpg`, `.jpeg` and `.webp` files are sent as images. The model must support images.
+
+You do not have to attach everything. The agent can search and read files on its own.
+
+## Work with Git
+
+```bash
+wissetty commit --preview               # only print the message
+wissetty commit                         # create the commit
+wissetty commit "mention the API change" # add your own hint
+```
+
+If files are staged, only those are committed. Otherwise all changes to tracked files are committed, as with `git commit -a`. The diff, the branch name and the last commit subjects are sent to the model. Diffs above 100,000 bytes are cut; change this with `--max-diff`.
+
+The commit keeps you as the author. The committer is set to `Wissetty <noreply@wissetty.dev>`; set `use_forge_committer = false` in the [configuration](configuration.md) to stay the committer too.

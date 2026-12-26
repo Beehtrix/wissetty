@@ -116,6 +116,28 @@ Always verify changes by running tests and linting the codebase
 - Document parameters with `# Arguments` and errors with `# Errors` sections when applicable.
 - **Do not include code examples** - docs are for LLMs, not humans. Focus on clear, concise functionality descriptions.
 
+### User documentation
+
+A change that users can see must update the matching page in `docs/` in the same pull request:
+
+| Change | Page |
+| --- | --- |
+| CLI commands and flags | `docs/cli.md` |
+| `:` commands and `shell-plugin/` | `docs/zsh.md` |
+| Config keys and `WISSETTY_*` variables | `docs/configuration.md` |
+| Providers and login | `docs/providers.md` |
+| Agents, skills and custom commands | `docs/customization.md` |
+| MCP | `docs/mcp.md` |
+| Permissions, stored data and data sent out | `docs/security-and-privacy.md` |
+| A new, renamed or removed page | `docs/README.md` |
+
+- Update other pages when the change makes them wrong, for example `docs/usage.md` or `docs/troubleshooting.md`.
+- Change `README.md` only when installation, the quickstart or the main features change. Keep it short and link to `docs/`.
+- Write in English and check every statement against the code.
+- Describe each topic on one page and link to it from the others.
+- Start each page with one `# ` title and use relative links between pages.
+- The website renders these files. A new, renamed or removed page also needs a change to `site/build.mjs` in the `wissetty-web` repository.
+
 ## Refactoring
 
 - If asked to fix failing tests, always confirm whether to update the implementation or the tests.

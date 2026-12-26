@@ -1,0 +1,149 @@
+# ZSH integration
+
+The ZSH plugin adds a `:` prefix to your normal shell. A line that starts with `:` goes to Wissetty, everything else runs as usual.
+
+## Set up the plugin and theme
+
+You need ZSH 5.0 or newer and [Oh My Zsh](https://ohmyz.sh/) with the plugins [zsh-autosuggestions](https://github.com/zsh-users/zsh-autosuggestions) and [zsh-syntax-highlighting](https://github.com/zsh-users/zsh-syntax-highlighting) installed. Then run:
+
+```bash
+wissetty zsh setup
+exec zsh
+```
+
+The setup asks whether you see icons correctly and which editor to use, and writes a block between `# >>> wissetty initialize >>>` and `# <<< wissetty initialize <<<` to `.zshrc` in `$ZDOTDIR` or your home directory. The previous file is saved as `.zshrc.bak.<date>`. A block written by ForgeCode is replaced. You can run the setup again at any time; it updates the block in place.
+
+The block loads two parts, which you can also load yourself:
+
+```bash
+eval "$(wissetty zsh plugin)"   # the : commands, completion and highlighting
+eval "$(wissetty zsh theme)"    # agent, model and token usage in the right prompt
+```
+
+Optional: with [`bat`](https://github.com/sharkdp/bat) 0.20 or newer installed as `bat`, file previews have syntax highlighting. `wissetty zsh doctor` also looks for [`fd`](https://github.com/sharkdp/fd), but Wissetty lists files without it.
+
+## Prompt with `:`
+
+Type a colon, a space and your question:
+
+```zsh
+: explain the error in the last command
+: add input validation to @[src/api/users.rs]
+```
+
+The conversation continues with each `:` line until you start a new one with `:new`. Sessions are separate: every terminal has its own conversation, agent and model.
+
+Put the name of an agent after the colon to switch to it. It stays active for the following prompts:
+
+```zsh
+:sage how does caching work here?
+: and where is it invalidated?
+:muse plan a migration to the new cache
+:wissetty implement the plan
+```
+
+`:ask` is an alias of `:sage`, `:plan` of `:muse` and `:forge` of `:wissetty`. Your own agents and [custom commands](customization.md#create-and-run-a-custom-command) work the same way: `:my-command some text`.
+
+To attach a file, type `@` and part of its name and press Tab, or write `@[path]`. Paths that you paste or drop on a line starting with `:` are wrapped in `@[…]` for you. [Attach files and images](usage.md#attach-files-and-images) describes the syntax.
+
+## Commands and keybindings
+
+| Key | Action |
+| --- | --- |
+| Tab after `:` | Choose a command |
+| Tab after `@` | Choose a file |
+| Enter | Run the line |
+| Ctrl+R | Search the history; `:` lines are saved there too |
+
+`wissetty zsh keyboard` prints the general line-editing keys for your platform. Commands are shown in bold yellow and attached files in bold green. The plugin also works with `zsh-vi-mode`.
+
+Conversation:
+
+| Command | Action |
+| --- | --- |
+| `: <text>` | Send a prompt |
+| `:new [prompt]`, `:n` | Start a new conversation and return to the `wissetty` agent |
+| `:conversation [id]`, `:c` | Choose a conversation, or open the given one |
+| `:c -` | Return to the previous conversation |
+| `:conversation-tree`, `:ct` | Choose a conversation started by a sub-agent |
+| `:clone [id]` | Copy a conversation and switch to the copy |
+| `:rename <name>`, `:rn` | Name the current conversation |
+| `:conversation-rename [<id> <name>]` | Rename another conversation |
+| `:retry`, `:r` | Repeat the last request |
+| `:compact` | Shorten the conversation to free context |
+| `:copy` | Copy the last answer. Needs `pbcopy`, `xclip` or `xsel`. |
+| `:dump [html]`, `:d` | Save the conversation as JSON or HTML in the current directory |
+| `:info`, `:i` | Show the session |
+
+Writing and Git:
+
+| Command | Action |
+| --- | --- |
+| `:edit [text]`, `:ed` | Write the prompt in your editor. It is then placed on the command line; press Enter to send it. |
+| `:suggest <description>`, `:s` | Turn a description into a shell command and place it on the command line. Check it, then press Enter. |
+| `:commit [hint]` | Commit with a generated message |
+| `:commit-preview [hint]` | Generate the message and place the `git commit` command on the command line |
+
+Agents, models and settings:
+
+| Command | Action |
+| --- | --- |
+| `:agent`, `:a` | Choose an agent |
+| `:tools`, `:t` | List the tools of the current agent |
+| `:skill` | List skills |
+| `:model`, `:m` | Choose a model for this session |
+| `:reasoning-effort`, `:re` | Choose the reasoning effort for this session |
+| `:config-reload`, `:cr`, `:model-reset`, `:mr` | Drop the session choices |
+| `:config-model`, `:cm` | Choose the default model |
+| `:config-reasoning-effort`, `:cre` | Choose the default reasoning effort |
+| `:config-commit-model`, `:ccm` | Choose the model for commit messages |
+| `:config-suggest-model`, `:csm` | Choose the model for `:suggest` |
+| `:config`, `:env`, `:e` | Show the effective configuration |
+| `:config-edit`, `:ce` | Open the configuration file in your editor |
+| `:login`, `:provider`, `:provider-login` | Sign in to a provider |
+| `:logout` | Sign out of a provider |
+| `:help` | List all commands |
+
+Commands that open a list use text after them as the search term: `:model sonnet` opens the list filtered by `sonnet`.
+
+## Switch conversations
+
+`:c` lists the conversations of the current directory with a preview. `:c -` toggles between the current and the previous conversation, like `cd -`. After `:new` it returns to the conversation you left. Without a previous conversation it opens the list.
+
+## Session overrides and saved defaults
+
+`:model` and `:reasoning-effort` apply only to the current terminal and disappear when you close it. The commands that start with `:config-` write to the [configuration file](configuration.md) and apply everywhere. `:config-reload` removes the session choices, so the saved defaults apply again.
+
+## Terminal context
+
+By default the plugin remembers the last five commands you ran in the terminal, with their exit codes, and sends them along with `:` prompts and `:suggest`. This is how "explain the last error" knows what you ran. The output of the commands is not recorded, but the command text is, including anything secret you typed in it.
+
+To turn this off, set the variable before the line that loads the plugin in `.zshrc`:
+
+```bash
+export WISSETTY_TERM=false
+```
+
+These variables change the plugin:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `WISSETTY_TERM` | `true` | Record recent commands |
+| `WISSETTY_TERM_MAX_COMMANDS` | `5` | Number of commands to keep |
+| `WISSETTY_TERM_OSC133` | `auto` | Emit OSC 133 prompt markers for terminals that support them: `auto`, `on` or `off` |
+| `WISSETTY_MAX_COMMIT_DIFF` | `100000` | Largest diff, in bytes, sent by `:commit` |
+| `WISSETTY_EDITOR` | `$EDITOR`, then `nano` | Editor for `:edit` and `:config-edit` |
+| `WISSETTY_BIN` | `wissetty` from `PATH` | Program that the plugin runs |
+| `NERD_FONT` | on | Set to `0` to show no icons in the prompt |
+
+`:edit` keeps the text in `.wissetty/WISSETTY_EDITMSG.md` in the current directory while the editor is open.
+
+## Diagnose or remove the integration
+
+```bash
+wissetty zsh doctor
+```
+
+It checks ZSH, Oh My Zsh, the plugin and its load order, the theme, the optional tools, the editor, the font and leftovers of ForgeCode, and says how to fix what it finds. See also [Troubleshooting](troubleshooting.md#zsh-and-mcp-diagnostics).
+
+To remove the integration, delete the block from `# >>> wissetty initialize >>>` to `# <<< wissetty initialize <<<` from your `.zshrc` and open a new terminal.

@@ -131,7 +131,7 @@ fn display_zsh_encouragement() {
             "{} {} {}",
             "·".dimmed(),
             "Learn more:".dimmed(),
-            "https://github.com/aigent-ist/wissetty#zsh-plugin-the--prefix-system".cyan()
+            "https://github.com/aigent-ist/wissetty/blob/main/docs/zsh.md".cyan()
         ),
     ]);
     println!("{}", tip);

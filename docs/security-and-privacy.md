@@ -1,0 +1,138 @@
+# Security and privacy
+
+## What Wissetty can access
+
+The agent works with the rights of your user account. It can read and change every file you can, run any command you can, and open web pages. **By default it does this without asking.** There is no built-in sandbox.
+
+Ways to limit the risk:
+
+- Keep your work in Git and review the changes before you commit.
+- Use `sage` for questions. It has no tools that change files or run commands.
+- Use `--sandbox <name>` to keep changes in a separate Git worktree. This separates files and branches; it does not limit access.
+- Turn on [restricted mode](#restricted-mode-and-permission-rules) and write your own rules.
+- For real isolation, run Wissetty in a container, a virtual machine or a separate user account.
+
+Text from files, web pages and MCP servers can contain instructions meant to mislead the model. Be careful with projects you do not trust: their `AGENTS.md`, agents, skills and commands are used without a question, and a `.env` file can change settings. Only a project's [MCP servers](mcp.md#trust-a-project-server) need your approval.
+
+## Restricted mode and permission rules
+
+Restricted mode is off by default. Turn it on in the [configuration file](configuration.md):
+
+```toml
+restricted = true
+```
+
+Wissetty then checks tools against `permissions.yaml` in the data directory. If the file does not exist, Wissetty creates it with rules that **allow everything. Restricted mode has no effect until you edit this file.**
+
+This example allows reading and a few commands, protects `.env` files, and asks about the rest:
+
+```yaml
+policies:
+  - permission: allow
+    rule:
+      read: "**/*"
+  - permission: allow
+    rule:
+      command: "git status"
+  - permission: allow
+    rule:
+      command: "cargo test"
+  - permission: deny
+    rule:
+      read: "**/.env*"
+  - permission: deny
+    rule:
+      write: "**/.env*"
+```
+
+`permission` is `allow`, `deny` or `confirm`. A rule has one of these patterns:
+
+| Pattern | Applies to |
+| --- | --- |
+| `read` | Reading and searching files |
+| `write` | Creating, changing and deleting files |
+| `command` | Shell commands. The pattern must match the whole command line. |
+| `url` | Web pages. The pattern must match the whole address. |
+
+Add `dir` to a rule to apply it only when the current directory matches. In patterns `*` stands for any text. A pattern such as `git status*` also matches `git status; rm -rf .`, so prefer exact commands.
+
+How a decision is made:
+
+1. If a matching policy says `deny` or `confirm`, that applies, even if another one allows it.
+2. Otherwise a matching `allow` applies.
+3. If nothing matches, Wissetty asks.
+
+When it asks, you can accept, reject, or accept and remember, which adds an `allow` rule to the file. Without a terminal it cannot ask, and the action is rejected. The agent is told that permission was denied.
+
+Policies can be combined into groups:
+
+| Group | Result |
+| --- | --- |
+| `all` | Applies only if every policy in it matches. The strictest result counts: `deny`, then `confirm`, then `allow`. Otherwise the group is skipped. |
+| `any` | The first policy in it that matches |
+| `not` | Reverses a policy that matches: `allow` becomes `deny`, `deny` becomes `allow`, and `confirm` becomes `deny`. If the policy does not match, `not` does not apply either, and an `all` group around it is skipped. |
+
+This group asks before a file in `migrations/` is changed while you are in a production checkout:
+
+```yaml
+policies:
+  - all:
+      - permission: allow
+        rule:
+          write: "**/*"
+          dir: "**/production*"
+      - permission: confirm
+        rule:
+          write: "**/migrations/**"
+```
+
+The rules do **not** cover:
+
+- MCP tools
+- undoing a change, plans written to `plans/`, skills and the task list
+- files you attach with `@[…]` and commands you run yourself with `!`
+
+The rules check the tool, not its effect. An allowed command can read a file that a `read` rule denies, and a search in a directory can show lines from such a file. Treat restricted mode as a safeguard against mistakes, not as a security boundary.
+
+## Data sent to providers and tools
+
+Wissetty has no telemetry and no server of its own. Your prompts go directly to the provider of the model you use, and its terms apply. A request can contain:
+
+- your prompts, attached files and piped text
+- everything the agent has read in the conversation: files, search results, command output, web pages and results from MCP servers
+- your operating system, shell, home directory and current directory, the names of the files in it, and statistics of the file types in the Git repository
+- your `AGENTS.md` files, and the names and descriptions of your skills
+- in ZSH, your [last commands and their exit codes](zsh.md#terminal-context), unless you turn this off
+
+Separate requests create the title of a conversation, commit messages (the diff, the branch name and recent commit subjects) and command suggestions.
+
+Wissetty also connects to:
+
+- the provider for its model list and login
+- web pages that the agent opens. The request comes from your computer, and `robots.txt` is respected.
+- the MCP servers you configured
+
+With a [local model server](providers.md#sign-in-and-out) your prompts stay on your machine or network.
+
+## Credentials, conversations, and logs on disk
+
+Everything is stored in the data directory, usually `~/.wissetty`. [Find your configuration](configuration.md#find-your-configuration) explains how it is chosen.
+
+| File or directory | Content |
+| --- | --- |
+| `.credentials.json` | API keys and login tokens, readable only by you, not encrypted |
+| `.mcp-credentials.json` | Tokens for MCP servers, protected in the same way |
+| `.wissetty.db` | Conversations, including file contents and command output the agent saw |
+| `.wissetty_history` | Prompts you typed in the interactive mode |
+| `snapshots/` | Earlier versions of files the agent changed, used to undo changes |
+| `logs/` | Logs, kept for 7 days |
+| `cache/` | Remembered lists of models and MCP tools |
+| `.wissetty.toml`, `permissions.yaml`, `.mcp.json`, `.mcp_trust.json` | Settings |
+
+Protect this directory and its backups like your SSH keys. Do not commit exported conversations (`…-dump.json`, `…-dump.html`) before you have checked them.
+
+Delete a conversation with `wissetty conversation delete <id>`, in the directory it belongs to. Sign out with `wissetty provider logout`. To delete everything, see [Uninstall](getting-started.md#uninstall-and-manage-local-data).
+
+## Report a vulnerability
+
+Do not open a public issue. Follow the [security policy](../SECURITY.md).
