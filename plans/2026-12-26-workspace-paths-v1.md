@@ -10,15 +10,15 @@ A conversation stores only the hash of its working directory. The hash cannot be
 
 ## Status
 
-- Done: nothing yet
-- Next: task 1
+- Done: tasks 1–3
+- Next: review; before merge move the decisions to `docs/decisions/` and remove this plan
 - Open questions: none
 
 ## Implementation Plan
 
-- [ ] 1. Add a migration that creates `workspaces` (`workspace_id` as primary key, `path`, `created_at`, `last_accessed_at`), and the table in `database/schema.rs`.
-- [ ] 2. Pass the working directory to `ConversationRepositoryImpl`. `upsert_conversation` writes the workspace in the same transaction as the conversation. A repeated write changes only `last_accessed_at`.
-- [ ] 3. Describe the stored path in `docs/security-and-privacy.md`.
+- [x] 1. Add a migration that creates `workspaces` (`workspace_id` as primary key, `path`, `created_at`, `last_accessed_at`), and the table in `database/schema.rs`.
+- [x] 2. Pass the working directory to `ConversationRepositoryImpl`. `upsert_conversation` writes the workspace in the same transaction as the conversation. A repeated write changes only `last_accessed_at`.
+- [x] 3. Describe the stored path in `docs/security-and-privacy.md`.
 
 ## Verification Criteria
 

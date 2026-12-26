@@ -1,20 +1,34 @@
+use std::path::PathBuf;
 use std::sync::Arc;
 
+use chrono::Utc;
 use diesel::prelude::*;
 use forge_domain::{Conversation, ConversationId, ConversationRepository, WorkspaceHash};
 
 use crate::conversation::conversation_record::ConversationRecord;
-use crate::database::schema::conversations;
+use crate::database::schema::{conversations, workspaces};
 use crate::database::{DatabasePool, PooledSqliteConnection};
 
 pub struct ConversationRepositoryImpl {
     pool: Arc<DatabasePool>,
     wid: WorkspaceHash,
+    workspace_path: PathBuf,
 }
 
 impl ConversationRepositoryImpl {
-    pub fn new(pool: Arc<DatabasePool>, workspace_id: WorkspaceHash) -> Self {
-        Self { pool, wid: workspace_id }
+    /// Creates a repository for the conversations of one workspace.
+    ///
+    /// # Arguments
+    /// * `pool` - Connections to the database
+    /// * `workspace_id` - Hash of the workspace path
+    /// * `workspace_path` - Directory of the workspace, stored with its
+    ///   conversations because the hash cannot be reversed
+    pub fn new(
+        pool: Arc<DatabasePool>,
+        workspace_id: WorkspaceHash,
+        workspace_path: PathBuf,
+    ) -> Self {
+        Self { pool, wid: workspace_id, workspace_path }
     }
 
     async fn run_blocking<F, T>(&self, operation: F) -> anyhow::Result<T>
@@ -45,20 +59,35 @@ impl ConversationRepositoryImpl {
 #[async_trait::async_trait]
 impl ConversationRepository for ConversationRepositoryImpl {
     async fn upsert_conversation(&self, conversation: Conversation) -> anyhow::Result<()> {
+        let path = self.workspace_path.to_string_lossy().into_owned();
         self.run_with_connection(move |connection, wid| {
             let record = ConversationRecord::new(conversation, wid);
-            diesel::insert_into(conversations::table)
-                .values(&record)
-                .on_conflict(conversations::conversation_id)
-                .do_update()
-                .set((
-                    conversations::title.eq(&record.title),
-                    conversations::context.eq(&record.context),
-                    conversations::updated_at.eq(record.updated_at),
-                    conversations::metrics.eq(&record.metrics),
-                ))
-                .execute(connection)?;
-            Ok(())
+            let now = Utc::now().naive_utc();
+            connection.transaction(|connection| {
+                diesel::insert_into(conversations::table)
+                    .values(&record)
+                    .on_conflict(conversations::conversation_id)
+                    .do_update()
+                    .set((
+                        conversations::title.eq(&record.title),
+                        conversations::context.eq(&record.context),
+                        conversations::updated_at.eq(record.updated_at),
+                        conversations::metrics.eq(&record.metrics),
+                    ))
+                    .execute(connection)?;
+                diesel::insert_into(workspaces::table)
+                    .values((
+                        workspaces::workspace_id.eq(wid.id() as i64),
+                        workspaces::path.eq(path),
+                        workspaces::created_at.eq(now),
+                        workspaces::last_accessed_at.eq(now),
+                    ))
+                    .on_conflict(workspaces::workspace_id)
+                    .do_update()
+                    .set(workspaces::last_accessed_at.eq(now))
+                    .execute(connection)?;
+                Ok(())
+            })
         })
         .await
     }
@@ -149,7 +178,8 @@ impl ConversationRepository for ConversationRepositoryImpl {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
+    use chrono::NaiveDateTime;
+    use diesel_migrations::MigrationHarness;
     use forge_domain::{
         Context, ContextMessage, Effort, FileOperation, Metrics, Role, ToolCallFull, ToolCallId,
         ToolChoice, ToolDefinition, ToolKind, ToolName, ToolOutput, ToolResult, ToolValue, Usage,
@@ -158,11 +188,94 @@ mod tests {
 
     use super::*;
     use crate::conversation::conversation_record::{ContextRecord, MetricsRecord};
-    use crate::database::DatabasePool;
+    use crate::database::{DatabasePool, MIGRATIONS};
 
     fn repository() -> anyhow::Result<ConversationRepositoryImpl> {
         let pool = Arc::new(DatabasePool::in_memory()?);
-        Ok(ConversationRepositoryImpl::new(pool, WorkspaceHash::new(0)))
+        Ok(repository_for(pool, 0, "/work/app"))
+    }
+
+    fn repository_for(pool: Arc<DatabasePool>, id: u64, path: &str) -> ConversationRepositoryImpl {
+        ConversationRepositoryImpl::new(pool, WorkspaceHash::new(id), PathBuf::from(path))
+    }
+
+    fn stored_workspaces(pool: &DatabasePool) -> anyhow::Result<Vec<(i64, String)>> {
+        Ok(workspaces::table
+            .select((workspaces::workspace_id, workspaces::path))
+            .order(workspaces::path)
+            .load(&mut pool.get_connection()?)?)
+    }
+
+    fn workspace_times(pool: &DatabasePool) -> anyhow::Result<(NaiveDateTime, NaiveDateTime)> {
+        Ok(workspaces::table
+            .select((workspaces::created_at, workspaces::last_accessed_at))
+            .first(&mut pool.get_connection()?)?)
+    }
+
+    #[tokio::test]
+    async fn test_upsert_stores_path_of_each_workspace() -> anyhow::Result<()> {
+        let pool = Arc::new(DatabasePool::in_memory()?);
+        let fixture_app = repository_for(pool.clone(), 1, "/work/app");
+        // The database keeps the hash as a signed number
+        let fixture_lib = repository_for(pool.clone(), u64::MAX, "/work/lib");
+
+        for repo in [&fixture_app, &fixture_app, &fixture_lib] {
+            repo.upsert_conversation(Conversation::new(ConversationId::generate()))
+                .await?;
+        }
+
+        let actual = stored_workspaces(&pool)?;
+        let expected = vec![(1, "/work/app".to_string()), (-1, "/work/lib".to_string())];
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_repeated_upsert_changes_only_last_access() -> anyhow::Result<()> {
+        let pool = Arc::new(DatabasePool::in_memory()?);
+        let repo = repository_for(pool.clone(), 1, "/work/app");
+        let fixture = Conversation::new(ConversationId::generate());
+        repo.upsert_conversation(fixture.clone()).await?;
+        let past = NaiveDateTime::default();
+        diesel::update(workspaces::table)
+            .set((
+                workspaces::created_at.eq(past),
+                workspaces::last_accessed_at.eq(past),
+            ))
+            .execute(&mut pool.get_connection()?)?;
+
+        repo.upsert_conversation(fixture).await?;
+
+        let (actual_created, actual_accessed) = workspace_times(&pool)?;
+        assert_eq!(actual_created, past);
+        assert!(actual_accessed > past);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_migration_keeps_conversations_without_guessing_paths() -> anyhow::Result<()> {
+        let pool = Arc::new(DatabasePool::in_memory()?);
+        let repo = repository_for(pool.clone(), 1, "/work/app");
+        let fixture = Conversation::new(ConversationId::generate()).title(Some("Old".to_string()));
+        repo.upsert_conversation(fixture.clone()).await?;
+        {
+            let mut connection = pool.get_connection()?;
+            connection
+                .revert_last_migration(MIGRATIONS)
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            connection
+                .run_pending_migrations(MIGRATIONS)
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+        }
+
+        let actual = (
+            repo.get_conversation(&fixture.id).await?.unwrap().title,
+            stored_workspaces(&pool)?,
+        );
+
+        let expected = (fixture.title, vec![]);
+        assert_eq!(actual, expected);
+        Ok(())
     }
 
     #[tokio::test]

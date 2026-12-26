@@ -139,7 +139,7 @@ Everything is stored in the data directory, usually `~/.wissetty`. [Find your co
 | --- | --- |
 | `.credentials.json` | API keys and login tokens, not encrypted. On Linux and macOS readable only by you; on Windows the file gets the permissions of the directory |
 | `.mcp-credentials.json` | Tokens for MCP servers, protected in the same way |
-| `.wissetty.db` | Conversations, including file contents and command output the agent saw |
+| `.wissetty.db` | Conversations, including file contents and command output the agent saw, and the paths of the directories you worked in |
 | `.wissetty_history` | Prompts you typed in the interactive mode |
 | `snapshots/` | Earlier versions of files the agent changed, used to undo changes |
 | `logs/` | Logs, kept for 7 days |
@@ -151,7 +151,7 @@ Protect this directory and its backups like your SSH keys. Wissetty does not che
 
 Do not commit exported conversations (`…-dump.json`, `…-dump.html`) before you have checked them.
 
-Delete a conversation with `wissetty conversation delete <id>`, in the directory it belongs to. Sign out with `wissetty provider logout`. To delete everything, see [Uninstall](getting-started.md#uninstall-and-manage-local-data).
+Delete a conversation with `wissetty conversation delete <id>`, in the directory it belongs to. The path of that directory stays in the database. Sign out with `wissetty provider logout`. To delete everything, see [Uninstall](getting-started.md#uninstall-and-manage-local-data).
 
 ## Report a vulnerability
 
