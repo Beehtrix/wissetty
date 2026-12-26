@@ -163,6 +163,7 @@ impl<T: HttpInfra> OpenAIResponsesProvider<T> {
         add_codex_responses_lite_headers(&mut headers, &self.provider, model);
         let mut request = oai::CreateResponse::from_domain(context)?;
         request.model = Some(model.as_str().to_string());
+        raise_unsupported_gpt6_effort(&mut request, &self.provider, model);
 
         // Apply Codex-specific request adjustments via the transformer
         // pipeline.
@@ -420,7 +421,40 @@ fn responses_endpoint_from_api_base(api_base: &Url) -> Url {
 }
 
 fn is_codex_responses_lite(provider: &Provider<Url>, model: &ModelId) -> bool {
-    provider.id == forge_domain::ProviderId::CODEX && model.as_str() == "gpt-5.6-luna"
+    provider.id == forge_domain::ProviderId::CODEX
+        && (model.as_str() == "gpt-5.6-luna" || model.as_str().starts_with("gpt-6"))
+}
+
+/// Raises reasoning efforts that GPT-6 models reject to `low`, the lowest
+/// effort all of them accept.
+///
+/// `minimal` is raised for every GPT-6 model. `none` is kept only for the
+/// models that accept it in the OpenAI API; the Codex backend has no such
+/// model.
+fn raise_unsupported_gpt6_effort(
+    request: &mut oai::CreateResponse,
+    provider: &Provider<Url>,
+    model: &ModelId,
+) {
+    let id = model.as_str();
+    if !id.contains("gpt-6") {
+        return;
+    }
+    let accepts_none = provider.id != forge_domain::ProviderId::CODEX
+        && ["gpt-6-sol", "gpt-6.1-terra", "gpt-6-luna"]
+            .iter()
+            .any(|name| id.contains(name));
+
+    if let Some(reasoning) = request.reasoning.as_mut() {
+        let unsupported = match reasoning.effort {
+            Some(oai::ReasoningEffort::Minimal) => true,
+            Some(oai::ReasoningEffort::None) => !accepts_none,
+            _ => false,
+        };
+        if unsupported {
+            reasoning.effort = Some(oai::ReasoningEffort::Low);
+        }
+    }
 }
 
 fn add_codex_responses_lite_headers(
@@ -1631,6 +1665,62 @@ mod tests {
             .and_then(|value| value.to_str().ok());
         let expected = Some("true");
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_gpt_6_uses_responses_lite_only_on_codex() {
+        let model = ModelId::from("gpt-6.3-astra");
+        let codex = gpt6_provider_fixture(ProviderId::CODEX);
+        let openai = gpt6_provider_fixture(ProviderId::OPENAI);
+
+        let actual = [&codex, &openai].map(|p| is_codex_responses_lite(p, &model));
+
+        let expected = [true, false];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_gpt_6_raises_only_unsupported_efforts() {
+        use oai::ReasoningEffort::{High, Low, Minimal, None as NoEffort};
+
+        let fixture = [
+            (ProviderId::OPENAI, "gpt-6.3-astra", NoEffort),
+            (ProviderId::OPENAI, "gpt-6.3-astra", Minimal),
+            (ProviderId::OPENAI, "gpt-6.3-astra", High),
+            (ProviderId::OPENAI, "gpt-6-luna", NoEffort),
+            (ProviderId::CODEX, "gpt-6-luna", NoEffort),
+            (ProviderId::OPENAI, "gpt-5.6-sol", NoEffort),
+        ];
+
+        let actual = fixture.map(|(id, model, effort)| {
+            let mut request = oai::CreateResponse {
+                reasoning: Some(oai::Reasoning { effort: Some(effort), ..Default::default() }),
+                ..Default::default()
+            };
+            raise_unsupported_gpt6_effort(
+                &mut request,
+                &gpt6_provider_fixture(id),
+                &ModelId::from(model),
+            );
+            request.reasoning.and_then(|reasoning| reasoning.effort)
+        });
+
+        let expected = [Low, Low, High, NoEffort, Low, NoEffort].map(Some);
+        assert_eq!(actual, expected);
+    }
+
+    fn gpt6_provider_fixture(id: ProviderId) -> Provider<Url> {
+        Provider {
+            id: id.clone(),
+            provider_type: forge_domain::ProviderType::Llm,
+            response: Some(ProviderResponse::OpenAI),
+            url: Url::parse("https://example.com/v1/responses").unwrap(),
+            credential: make_credential(id, "test-token"),
+            custom_headers: None,
+            auth_methods: vec![],
+            url_params: vec![],
+            models: None,
+        }
     }
 
     #[test]
