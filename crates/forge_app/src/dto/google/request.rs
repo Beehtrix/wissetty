@@ -1,5 +1,5 @@
 use derive_setters::Setters;
-use forge_domain::{Context, ContextMessage};
+use forge_domain::{Context, ContextMessage, Effort};
 use serde::Serialize;
 
 #[derive(Serialize, Default, Setters)]
@@ -71,13 +71,35 @@ pub struct ThinkingConfig {
     pub include_thoughts: Option<bool>,
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "lowercase")]
+/// Thinking depth of Gemini 4 models, which replaces the token budget used by
+/// earlier models.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "UPPERCASE")]
 pub enum Level {
     Minimal,
     Low,
     Medium,
     High,
+    XHigh,
+}
+
+impl Level {
+    /// Returns the level closest to the effort among those the Gemini 4 model
+    /// accepts.
+    ///
+    /// Only Helium accepts `MINIMAL`, and Carbon does not accept `XHIGH`.
+    /// Thinking cannot be turned off, so `Effort::None` maps to the lowest
+    /// level.
+    fn for_gemini4(model: &str, effort: &Effort) -> Self {
+        match effort {
+            Effort::None | Effort::Minimal if model.contains("gemini-helium") => Level::Minimal,
+            Effort::None | Effort::Minimal | Effort::Low => Level::Low,
+            Effort::Medium => Level::Medium,
+            Effort::High => Level::High,
+            Effort::XHigh | Effort::Max if model.contains("gemini-4-carbon") => Level::High,
+            Effort::XHigh | Effort::Max => Level::XHigh,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -427,6 +449,44 @@ impl From<Context> for Request {
     }
 }
 
+impl Request {
+    /// Creates a request with the thinking parameters the given model accepts.
+    ///
+    /// Gemini 4 models reject `thinkingBudget` and take a thinking level
+    /// instead, so the budget is dropped and the reasoning effort is sent as
+    /// the level. Without an effort the model uses its own default.
+    ///
+    /// # Arguments
+    ///
+    /// * `model` - Model id, with or without the `models/` prefix
+    /// * `context` - Conversation to convert
+    pub fn for_model(model: &str, context: Context) -> Self {
+        let level = context
+            .reasoning
+            .as_ref()
+            .filter(|reasoning| reasoning.enabled != Some(false))
+            .and_then(|reasoning| reasoning.effort.as_ref())
+            .map(|effort| Level::for_gemini4(model, effort));
+        let mut request = Request::from(context);
+
+        let is_gemini4 = model.contains("gemini-4") || model.contains("gemini-helium");
+        if is_gemini4 && let Some(config) = request.generation_config.as_mut() {
+            if let Some(thinking) = config.thinking_config.as_mut() {
+                thinking.thinking_budget = None;
+                thinking.thinking_level = level;
+            } else if level.is_some() {
+                config.thinking_config = Some(ThinkingConfig {
+                    thinking_level: level,
+                    thinking_budget: None,
+                    include_thoughts: Some(true),
+                });
+            }
+        }
+
+        request
+    }
+}
+
 impl From<forge_domain::ToolChoice> for ToolConfig {
     fn from(choice: forge_domain::ToolChoice) -> Self {
         let (mode, allowed_function_names) = match choice {
@@ -559,8 +619,53 @@ impl From<forge_domain::Image> for Part {
 #[cfg(test)]
 mod tests {
     use forge_domain::{ToolCallArguments, ToolCallFull, ToolCallId, ToolName, ToolResult};
+    use pretty_assertions::assert_eq;
 
     use super::*;
+
+    fn thinking_config_fixture(
+        model: &str,
+        effort: Option<Effort>,
+        max_tokens: Option<usize>,
+    ) -> serde_json::Value {
+        let context = Context::default().reasoning(forge_domain::ReasoningConfig {
+            enabled: Some(true),
+            effort,
+            max_tokens,
+            exclude: None,
+        });
+        let request = Request::for_model(model, context);
+        serde_json::to_value(request.generation_config.unwrap().thinking_config).unwrap()
+    }
+
+    #[test]
+    fn test_gemini_4_sends_level_instead_of_budget() {
+        let actual = [
+            ("gemini-4-carbon", Effort::Max),
+            ("models/gemini-4-neon", Effort::XHigh),
+            ("gemini-4-hydrogen", Effort::Minimal),
+            ("gemini-helium", Effort::Minimal),
+        ]
+        .map(|(model, effort)| thinking_config_fixture(model, Some(effort), Some(8000)));
+
+        let expected = ["HIGH", "XHIGH", "LOW", "MINIMAL"]
+            .map(|level| serde_json::json!({ "thinkingLevel": level, "includeThoughts": true }));
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_gemini_4_without_effort_uses_model_default() {
+        let actual = thinking_config_fixture("gemini-4-carbon", None, Some(8000));
+        let expected = serde_json::json!({ "includeThoughts": true });
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_earlier_gemini_models_keep_budget() {
+        let actual = thinking_config_fixture("gemini-3.5-flash", Some(Effort::High), Some(8000));
+        let expected = serde_json::json!({ "thinkingBudget": 8000, "includeThoughts": true });
+        assert_eq!(actual, expected);
+    }
 
     #[test]
     fn test_tool_call_args_serialization() {

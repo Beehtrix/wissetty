@@ -59,9 +59,9 @@ impl Transformer for ProviderPipeline<'_> {
             .pipe(SetCache.when(when_model("gemini|anthropic|minimax")))
             .when(move |_| supports_open_router_params(provider));
 
-        // Strip thought signatures for all models except gemini-3
+        // Strip thought signatures for all models except gemini-3 and gemini-4
         let strip_thought_signature =
-            StripThoughtSignature.when(move |req: &Request| !is_gemini3_model(req));
+            StripThoughtSignature.when(move |req: &Request| !keeps_thought_signature(req));
 
         let open_ai_compat = MakeOpenAiCompat.when(move |_| !supports_open_router_params(provider));
 
@@ -164,12 +164,17 @@ fn is_xiaomi_mimo_provider(provider: &Provider<Url>) -> bool {
     provider.id == ProviderId::XIAOMI_MIMO
 }
 
-/// Checks if the request model is a gemini-3 model (which supports thought
-/// signatures)
-fn is_gemini3_model(req: &Request) -> bool {
+/// Checks if the request model is a gemini-3 or gemini-4 model (which require
+/// thought signatures to be sent back). Gemini Helium belongs to the gemini-4
+/// line, although its id carries no version.
+fn keeps_thought_signature(req: &Request) -> bool {
     req.model
         .as_ref()
-        .map(|m| m.as_str().contains("gemini-3"))
+        .map(|m| {
+            ["gemini-3", "gemini-4", "gemini-helium"]
+                .iter()
+                .any(|line| m.as_str().contains(line))
+        })
         .unwrap_or(false)
 }
 
@@ -631,6 +636,22 @@ mod tests {
         // Anthropic provider should not trim tool call IDs
         let messages = actual.messages.unwrap();
         assert_eq!(messages[0].tool_call_id.as_ref().unwrap().as_str(), long_id);
+    }
+
+    #[test]
+    fn test_thought_signature_is_kept_for_gemini_3_and_4() {
+        let fixture = [
+            "google/gemini-3-pro-preview",
+            "google/gemini-4-carbon",
+            "google/gemini-helium",
+            "google/gemini-2.5-pro",
+        ];
+
+        let actual =
+            fixture.map(|id| keeps_thought_signature(&Request::default().model(ModelId::new(id))));
+
+        let expected = [true, true, true, false];
+        assert_eq!(actual, expected);
     }
 
     #[test]
