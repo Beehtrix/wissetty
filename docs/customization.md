@@ -18,7 +18,7 @@ wissetty agent list          # all agents, including your own
 wissetty list tool sage      # tools of one agent
 ```
 
-In the interactive mode use `/agent`, `/sage` or `/muse`; in ZSH use `:agent`, `:sage` or `:muse`.
+In the interactive mode use `/agent`, `/sage` or `/muse`; in ZSH or Bash use `:agent`, `:sage` or `:muse`.
 
 The `wissetty` agent can hand parts of a task to other agents. Set `subagents = false` in the [configuration](configuration.md#agent-behaviour) to prevent this.
 
@@ -151,7 +151,7 @@ wissetty cmd list --custom
 wissetty cmd execute check
 ```
 
-In the interactive mode type `/check`, and in ZSH `:check`. Call the command without further text: text after the name is sent instead of the saved prompt.
+In the interactive mode type `/check`, and in ZSH or Bash `:check`. Call the command without further text: text after the name is sent instead of the saved prompt.
 
 If one agent or command file is invalid, none of that kind can be loaded. Check the last file you changed if you see an error about the front matter.
 

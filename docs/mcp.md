@@ -112,4 +112,4 @@ The agents `wissetty` and `muse` can use all MCP tools. For your own agent add `
 
 In [restricted mode](security-and-privacy.md#restricted-mode-and-permission-rules) calls to MCP tools are checked against the `mcp` rules in `permissions.yaml`. The rules see the name of a tool, not what it does. Connect only servers you trust. What a server returns becomes part of the conversation and is sent to your model provider.
 
-If a server does not start, see [Troubleshooting](troubleshooting.md#zsh-and-mcp-diagnostics).
+If a server does not start, see [Troubleshooting](troubleshooting.md#shell-and-mcp-diagnostics).

@@ -45,6 +45,7 @@ pub fn generate_ci_workflow() {
             .add_needs("draft_release_pr")
             .cond(all_targets());
     let skill_test_job = jobs::skill_test_job().cond(all_targets());
+    let bash_test_macos_job = jobs::bash_test_macos_job().cond(all_targets());
     let workflow = Workflow::default()
         .name("ci")
         .add_env(RustFlags::deny("warnings"))
@@ -55,7 +56,9 @@ pub fn generate_ci_workflow() {
         .add_job("zsh_rprompt_perf", perf_test_job)
         .add_job("draft_release_pr", draft_release_pr_job)
         .add_job("build_release_pr", build_release_pr_job)
-        .add_job("skill_test", skill_test_job);
+        .add_job("skill_test", skill_test_job)
+        .add_job("bash_test", jobs::bash_test_job())
+        .add_job("bash_test_macos", bash_test_macos_job);
 
     Generate::new(workflow).name("ci.yml").generate().unwrap();
 }

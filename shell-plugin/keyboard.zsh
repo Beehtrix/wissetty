@@ -58,8 +58,9 @@ fi
 
 # Detect if vi/vim mode is enabled
 vi_mode=false
-# Check if main keymap is bound to viins or vicmd
-if bindkey -lL main 2>/dev/null | grep -q "bindkey -A viins main\|bindkey -A vicmd main"; then
+# Check if main keymap is bound to viins or vicmd. The mode is set in .zshrc, so
+# ask an interactive shell; without it zsh picks Vi when EDITOR contains "vi".
+if zsh -ic 'bindkey -lL main' 2>/dev/null </dev/null | grep -q "bindkey -A viins main\|bindkey -A vicmd main"; then
     vi_mode=true
 fi
 

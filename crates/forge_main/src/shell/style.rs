@@ -1,19 +1,15 @@
-//! ZSH prompt styling utilities.
+//! Markup of the status text for the prompt of each shell.
 //!
-//! This module provides helpers for generating ZSH-native prompt escape
-//! sequences. Unlike ANSI escape codes, ZSH prompt escapes are interpreted by
-//! ZSH's prompt renderer, making them work correctly in PROMPT and RPROMPT
-//! contexts.
+//! A shell has to know which parts of its prompt take no space on the screen,
+//! and every shell has its own way to say it.
 
 use std::fmt::{self, Display};
 
-/// ZSH prompt color using 256-color palette.
-///
-/// Maps to ZSH's `%F{N}` prompt escape sequence where N is a color code.
+/// Color of the 256-color palette.
 #[derive(Debug, Clone, Copy)]
-pub struct ZshColor(u8);
+pub struct PromptColor(u8);
 
-impl ZshColor {
+impl PromptColor {
     /// White (color 15)
     pub const WHITE: Self = Self(15);
     /// Cyan (color 134)
@@ -24,39 +20,42 @@ impl ZshColor {
     pub const YELLOW: Self = Self(3);
     /// Dimmed gray (color 240)
     pub const DIMMED: Self = Self(240);
+}
 
-    /// Creates a color from a 256-color palette value.
-    #[cfg(test)]
-    pub const fn new(value: u8) -> Self {
-        Self(value)
+/// How a shell marks colors in its prompt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PromptStyle {
+    /// ZSH prompt escapes such as `%F{2}`, which ZSH itself interprets.
+    Zsh,
+    /// ANSI colors between the bytes that Readline uses to mark text without
+    /// width.
+    Bash,
+}
+
+impl PromptStyle {
+    /// Prepares a text without color.
+    ///
+    /// # Arguments
+    ///
+    /// * `text` - The text to show
+    pub fn text(self, text: impl Into<String>) -> StyledText {
+        StyledText { style: self, text: text.into(), color: None, bold: false }
     }
 }
 
-impl Display for ZshColor {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.0)
-    }
-}
-
-/// A styled string for ZSH prompts.
-///
-/// Wraps text with ZSH prompt escape sequences for colors and formatting.
+/// A text with the markup of one shell.
 #[derive(Debug, Clone)]
-pub struct ZshStyled<'a> {
-    text: &'a str,
-    fg: Option<ZshColor>,
+pub struct StyledText {
+    style: PromptStyle,
+    text: String,
+    color: Option<PromptColor>,
     bold: bool,
 }
 
-impl<'a> ZshStyled<'a> {
-    /// Creates a new styled string with the given text.
-    pub fn new(text: &'a str) -> Self {
-        Self { text, fg: None, bold: false }
-    }
-
-    /// Sets the foreground color.
-    pub fn fg(mut self, color: ZshColor) -> Self {
-        self.fg = Some(color);
+impl StyledText {
+    /// Sets the text color.
+    pub fn fg(mut self, color: PromptColor) -> Self {
+        self.color = Some(color);
         self
     }
 
@@ -65,80 +64,119 @@ impl<'a> ZshStyled<'a> {
         self.bold = true;
         self
     }
-}
 
-impl Display for ZshStyled<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // Opening escapes
+    fn fmt_zsh(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.bold {
             write!(f, "%B")?;
         }
-        if let Some(ref color) = self.fg {
-            write!(f, "%F{{{}}}", color)?;
+        if let Some(PromptColor(color)) = self.color {
+            write!(f, "%F{{{color}}}")?;
         }
 
-        // Text content
         write!(f, "{}", self.text)?;
 
-        // Closing escapes (in reverse order)
-        if self.fg.is_some() {
+        // Closing escapes in reverse order
+        if self.color.is_some() {
             write!(f, "%f")?;
         }
         if self.bold {
             write!(f, "%b")?;
         }
-
         Ok(())
     }
-}
 
-/// Extension trait for styling strings for ZSH prompts.
-pub trait ZshStyle {
-    /// Creates a ZSH-styled wrapper for this string.
-    fn zsh(&self) -> ZshStyled<'_>;
-}
+    fn fmt_bash(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // A control character in a name could end the marked part or move the
+        // cursor
+        let text: String = self.text.chars().filter(|c| !c.is_control()).collect();
 
-impl ZshStyle for str {
-    fn zsh(&self) -> ZshStyled<'_> {
-        ZshStyled::new(self)
+        let mut codes = Vec::new();
+        if self.bold {
+            codes.push("1".to_string());
+        }
+        if let Some(PromptColor(color)) = self.color {
+            codes.push(format!("38;5;{color}"));
+        }
+        if codes.is_empty() {
+            return write!(f, "{text}");
+        }
+        write!(f, "\x01\x1b[{}m\x02{text}\x01\x1b[0m\x02", codes.join(";"))
     }
 }
 
-impl ZshStyle for String {
-    fn zsh(&self) -> ZshStyled<'_> {
-        ZshStyled::new(self.as_str())
+impl Display for StyledText {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.style {
+            PromptStyle::Zsh => self.fmt_zsh(f),
+            PromptStyle::Bash => self.fmt_bash(f),
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use pretty_assertions::assert_eq;
+
     use super::*;
 
     #[test]
-    fn test_plain_text() {
-        let actual = "hello".zsh().to_string();
+    fn test_zsh_plain_text() {
+        let actual = PromptStyle::Zsh.text("hello").to_string();
         let expected = "hello";
         assert_eq!(actual, expected);
     }
 
     #[test]
-    fn test_bold() {
-        let actual = "hello".zsh().bold().to_string();
+    fn test_zsh_bold() {
+        let actual = PromptStyle::Zsh.text("hello").bold().to_string();
         let expected = "%Bhello%b";
         assert_eq!(actual, expected);
     }
 
     #[test]
-    fn test_bold_and_color() {
-        let actual = "hello".zsh().bold().fg(ZshColor::WHITE).to_string();
+    fn test_zsh_bold_and_color() {
+        let fixture = PromptStyle::Zsh.text("hello").bold().fg(PromptColor::WHITE);
+        let actual = fixture.to_string();
         let expected = "%B%F{15}hello%f%b";
         assert_eq!(actual, expected);
     }
 
     #[test]
-    fn test_fixed_color() {
-        let actual = "hello".zsh().fg(ZshColor::new(240)).to_string();
+    fn test_zsh_color() {
+        let fixture = PromptStyle::Zsh.text("hello").fg(PromptColor::DIMMED);
+        let actual = fixture.to_string();
         let expected = "%F{240}hello%f";
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_bash_styles() {
+        let fixture = [
+            PromptStyle::Bash.text("hello"),
+            PromptStyle::Bash.text("hello").bold(),
+            PromptStyle::Bash.text("hello").fg(PromptColor::DIMMED),
+            PromptStyle::Bash
+                .text("hello")
+                .bold()
+                .fg(PromptColor::WHITE),
+        ];
+        let actual = fixture.map(|text| text.to_string());
+        let expected = [
+            "hello",
+            "\x01\x1b[1m\x02hello\x01\x1b[0m\x02",
+            "\x01\x1b[38;5;240m\x02hello\x01\x1b[0m\x02",
+            "\x01\x1b[1;38;5;15m\x02hello\x01\x1b[0m\x02",
+        ]
+        .map(String::from);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_bash_drops_control_characters_only() {
+        let actual = PromptStyle::Bash
+            .text("a\x1b[2J\x02b\nc\u{9b}d $(id) `id` \\w")
+            .to_string();
+        let expected = "a[2Jbcd $(id) `id` \\w";
         assert_eq!(actual, expected);
     }
 }

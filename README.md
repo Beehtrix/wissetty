@@ -24,7 +24,7 @@ Use it to write software and scripts, set up systems and tools, debug problems, 
 | --- | --- | --- |
 | Interactive | `wissetty` | Longer tasks in one conversation |
 | One-shot | `wissetty -p "…"` | Single questions, pipes and scripts |
-| ZSH | `: your question` | Asking at your normal shell prompt |
+| ZSH or Bash | `: your question` | Asking at your normal shell prompt |
 
 Main features:
 
@@ -80,11 +80,10 @@ Or ask one question and return to the shell:
 wissetty -p "Which parts of this project have no tests?"
 ```
 
-If you use ZSH with Oh My Zsh on Linux, macOS or WSL, set up the `:` prefix:
+If you use ZSH with Oh My Zsh, or Bash 4.4 or newer, on Linux, macOS or WSL, set up the `:` prefix and open a new terminal:
 
 ```bash
-wissetty zsh setup
-exec zsh
+wissetty zsh setup    # or: wissetty bash setup
 ```
 
 ```zsh
@@ -99,7 +98,7 @@ By default the agent changes files and runs commands **without asking first**. R
 | --- | --- |
 | install, update or remove Wissetty | [Getting started](docs/getting-started.md) |
 | work with prompts, conversations, files and Git | [Usage](docs/usage.md) |
-| use `:` in my shell | [ZSH integration](docs/zsh.md) |
+| use `:` in my shell | [ZSH integration](docs/zsh.md), [Bash integration](docs/bash.md) |
 | choose a provider or model | [Providers and models](docs/providers.md) |
 | change settings | [Configuration](docs/configuration.md) |
 | write agents, skills, commands or `AGENTS.md` | [Customization](docs/customization.md) |

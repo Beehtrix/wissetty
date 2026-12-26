@@ -32,7 +32,7 @@ use url::Url;
 use crate::banner;
 use crate::cli::{
     Cli, CommitCommandGroup, ConversationCommand, ListCommand, McpCommand, SelectCommand,
-    TopLevelCommand,
+    ShellCommandGroup, TopLevelCommand,
 };
 use crate::conversation_selector::ConversationSelector;
 use crate::display_constants::{CommandType, headers, markers, status};
@@ -43,7 +43,7 @@ use crate::input::Console;
 use crate::model::{AppCommand, ForgeCommandManager};
 use crate::porcelain::Porcelain;
 use crate::prompt::ForgePrompt;
-use crate::shell::ZshRPrompt;
+use crate::shell::{SetupOptions, Shell, ShellRPrompt};
 use crate::state::UIState;
 use crate::stream_renderer::{SharedSpinner, StreamingWriter};
 use crate::title_display::TitleDisplayExt;
@@ -579,34 +579,12 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                 }
                 return Ok(());
             }
-            TopLevelCommand::Zsh(terminal_group) => {
-                match terminal_group {
-                    crate::cli::ZshCommandGroup::Plugin => {
-                        self.on_zsh_plugin().await?;
-                    }
-                    crate::cli::ZshCommandGroup::Theme => {
-                        self.on_zsh_theme().await?;
-                    }
-                    crate::cli::ZshCommandGroup::Doctor => {
-                        self.on_zsh_doctor().await?;
-                    }
-                    crate::cli::ZshCommandGroup::Rprompt => {
-                        if let Some(text) = self.handle_zsh_rprompt_command().await {
-                            print!("{}", text)
-                        }
-                        return Ok(());
-                    }
-                    crate::cli::ZshCommandGroup::Setup => {
-                        self.on_zsh_setup().await?;
-                    }
-                    crate::cli::ZshCommandGroup::Keyboard => {
-                        self.on_zsh_keyboard().await?;
-                    }
-                    crate::cli::ZshCommandGroup::Format { buffer } => {
-                        print!("{}", crate::shell::paste::wrap_pasted_text(&buffer));
-                        return Ok(());
-                    }
-                }
+            TopLevelCommand::Zsh(command) => {
+                self.on_shell_command(Shell::Zsh, command).await?;
+                return Ok(());
+            }
+            TopLevelCommand::Bash(command) => {
+                self.on_shell_command(Shell::Bash, command).await?;
                 return Ok(());
             }
             TopLevelCommand::Mcp(mcp_command) => match mcp_command.command {
@@ -784,12 +762,14 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                 self.on_update()?;
                 return Ok(());
             }
-            TopLevelCommand::Setup => {
-                self.on_zsh_setup().await?;
+            TopLevelCommand::Setup(args) => {
+                self.on_shell_setup(args.shell.unwrap_or_else(Shell::detect))
+                    .await?;
                 return Ok(());
             }
-            TopLevelCommand::Doctor => {
-                self.on_zsh_doctor().await?;
+            TopLevelCommand::Doctor(args) => {
+                self.on_shell_doctor(args.shell.unwrap_or_else(Shell::detect))
+                    .await?;
                 return Ok(());
             }
             TopLevelCommand::Logs(args) => {
@@ -1814,40 +1794,39 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         Ok(())
     }
 
-    /// Generate ZSH plugin script
-    async fn on_zsh_plugin(&self) -> anyhow::Result<()> {
-        let plugin = crate::shell::generate_zsh_plugin()?;
-        println!("{plugin}");
+    /// Runs a subcommand of `wissetty zsh` or of another shell
+    async fn on_shell_command(
+        &mut self,
+        shell: Shell,
+        command: ShellCommandGroup,
+    ) -> anyhow::Result<()> {
+        match command {
+            ShellCommandGroup::Plugin => println!("{}", shell.plugin()?),
+            ShellCommandGroup::Theme => println!("{}", shell.theme()),
+            ShellCommandGroup::Doctor => self.on_shell_doctor(shell).await?,
+            ShellCommandGroup::Rprompt => {
+                print!("{}", self.shell_rprompt(shell).await);
+            }
+            ShellCommandGroup::Setup => self.on_shell_setup(shell).await?,
+            ShellCommandGroup::Keyboard => {
+                // Stop spinner before streaming output to avoid interference
+                self.spinner.stop(None)?;
+                shell.run_keyboard()?;
+            }
+            ShellCommandGroup::Format { buffer } => {
+                print!("{}", crate::shell::paste::wrap_pasted_text(&buffer));
+            }
+        }
         Ok(())
     }
 
-    /// Generate ZSH theme
-    async fn on_zsh_theme(&self) -> anyhow::Result<()> {
-        let theme = crate::shell::generate_zsh_theme()?;
-        println!("{theme}");
-        Ok(())
-    }
-
-    /// Run ZSH environment diagnostics
-    async fn on_zsh_doctor(&mut self) -> anyhow::Result<()> {
+    /// Run diagnostics on the shell environment
+    async fn on_shell_doctor(&mut self, shell: Shell) -> anyhow::Result<()> {
         // Stop spinner before streaming output to avoid interference
         self.spinner.stop(None)?;
 
         // Stream the diagnostic output in real-time
-        crate::shell::run_zsh_doctor()?;
-
-        Ok(())
-    }
-
-    /// Show ZSH keyboard shortcuts
-    async fn on_zsh_keyboard(&mut self) -> anyhow::Result<()> {
-        // Stop spinner before streaming output to avoid interference
-        self.spinner.stop(None)?;
-
-        // Stream the keyboard shortcuts output in real-time
-        crate::shell::run_zsh_keyboard()?;
-
-        Ok(())
+        shell.run_doctor()
     }
 
     /// Shows how to update this installation. Wissetty never checks for,
@@ -1863,8 +1842,10 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         self.writeln(crate::update::update_instructions(&executable))
     }
 
-    /// Setup ZSH integration by updating .zshrc
-    async fn on_zsh_setup(&mut self) -> anyhow::Result<()> {
+    /// Setup shell integration by updating the startup file
+    async fn on_shell_setup(&mut self, shell: Shell) -> anyhow::Result<()> {
+        let spec = shell.spec();
+
         // Check nerd font support
         println!();
         println!(
@@ -1895,8 +1876,9 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                 );
                 println!("   2. Configuring your terminal to use a Nerd Font");
                 println!(
-                    "   3. Removing {} from your ~/.zshrc",
-                    "NERD_FONT=0".dimmed()
+                    "   3. Removing {} from your ~/{}",
+                    "NERD_FONT=0".dimmed(),
+                    spec.startup_file
                 );
                 println!();
                 true
@@ -1938,9 +1920,14 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
             _ => None,
         };
 
-        // Setup ZSH integration with nerd font and editor configuration
-        self.spinner.start(Some("Configuring ZSH"))?;
-        let result = crate::shell::setup_zsh_integration(disable_nerd_font, forge_editor)?;
+        // Setup shell integration with nerd font and editor configuration
+        let mut options = SetupOptions::default().disable_nerd_font(disable_nerd_font);
+        if let Some(editor) = forge_editor {
+            options = options.editor(editor);
+        }
+        self.spinner
+            .start(Some(&format!("Configuring {}", spec.name)))?;
+        let result = shell.setup(&options)?;
         self.spinner.stop(None)?;
 
         // Log backup creation if one was made
@@ -1953,14 +1940,18 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
 
         self.writeln_title(TitleFormat::info(result.message))?;
 
-        self.writeln_title(TitleFormat::debug("running wissetty zsh doctor"))?;
+        self.writeln_title(TitleFormat::debug(format!(
+            "running wissetty {} doctor",
+            spec.command
+        )))?;
         println!();
-        let doctor_result = self.on_zsh_doctor().await;
+        let doctor_result = self.on_shell_doctor(shell).await;
 
         if doctor_result.is_ok() {
-            self.writeln_title(TitleFormat::action(
-                "run `exec zsh` now (or open a new terminal window) to load the updated shell config",
-            ))?;
+            self.writeln_title(TitleFormat::action(format!(
+                "run `{}` now (or open a new terminal window) to load the updated shell config",
+                spec.reload_command
+            )))?;
             self.writeln_title(TitleFormat::action(
                 "run `: Hi` after restarting your shell to confirm everything works",
             ))?;
@@ -4430,7 +4421,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
 
     /// Handle prompt command - returns model and conversation stats for shell
     /// integration
-    async fn handle_zsh_rprompt_command(&mut self) -> Option<String> {
+    async fn shell_rprompt(&mut self, shell: Shell) -> String {
         let cid = env_var("_WISSETTY_CONVERSATION_ID")
             .filter(|text| !text.trim().is_empty())
             .and_then(|str| ConversationId::from_str(str.as_str()).ok());
@@ -4471,7 +4462,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
             .map(|val| val == "1")
             .unwrap_or(true); // Default to true
 
-        // Read terminal width from COLUMNS (propagated by the zsh shell plugin)
+        // Read terminal width from COLUMNS (propagated by the shell plugin)
         // so the rprompt can pick a compact or full-length reasoning effort
         // label. Missing or unparseable values fall back to the full-length
         // form in the renderer.
@@ -4479,7 +4470,8 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
             .ok()
             .and_then(|s| s.parse::<usize>().ok());
 
-        let rprompt = ZshRPrompt::from_config(&self.config)
+        let rprompt = ShellRPrompt::from_config(&self.config)
+            .style(shell.spec().prompt_style)
             .agent(agent_id)
             .model(model_id)
             .token_count(conversation.and_then(|conversation| conversation.token_count()))
@@ -4488,7 +4480,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
             .terminal_width(terminal_width)
             .use_nerd_font(use_nerd_font);
 
-        Some(rprompt.to_string())
+        rprompt.to_string()
     }
 
     /// Validates that a model exists, optionally scoped to a specific provider.

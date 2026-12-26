@@ -207,5 +207,68 @@ jobs:
     - name: Test Skill Output
       if: runner.os == 'macOS'
       run: cargo test --locked -p forge_app skill_operation
+  bash_test:
+    name: Test Bash Plugin (${{ matrix.bash }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        bash:
+        - 3.2.57
+        - 4.4.18
+        - '5.0'
+        - '5.3'
+      fail-fast: false
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: 'false'
+    - name: Setup Rust Toolchain
+      uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410
+      with:
+        toolchain: stable
+        build-warnings: warn
+    - name: Build Bash
+      run: ./scripts/bash-test-tools.sh bash "$BASH_VERSION_TO_TEST" "$RUNNER_TEMP/bash"
+      env:
+        BASH_VERSION_TO_TEST: ${{ matrix.bash }}
+    - name: Test with Readline
+      run: WISSETTY_TEST_BASH="$RUNNER_TEMP/bash/bash" cargo test --locked -p forge_main --test bash
+      env:
+        WISSETTY_TEST_BASH_VERSION: ${{ matrix.bash }}
+    - name: Test with the ble.sh Release
+      if: matrix.bash != '3.2.57'
+      run: |-
+        ./scripts/bash-test-tools.sh blesh 1a5c451c8baa71439a6be4ea0f92750de35a7620 "$RUNNER_TEMP/1a5c451c8baa71439a6be4ea0f92750de35a7620"
+        WISSETTY_TEST_BLESH="$RUNNER_TEMP/1a5c451c8baa71439a6be4ea0f92750de35a7620/ble.sh" WISSETTY_TEST_BASH="$RUNNER_TEMP/bash/bash" cargo test --locked -p forge_main --test bash blesh::
+    - name: Test with the ble.sh Nightly
+      if: matrix.bash != '3.2.57'
+      run: |-
+        ./scripts/bash-test-tools.sh blesh 152942758f567e51fd17bdc7b3783d27b3c476aa "$RUNNER_TEMP/152942758f567e51fd17bdc7b3783d27b3c476aa"
+        WISSETTY_TEST_BLESH="$RUNNER_TEMP/152942758f567e51fd17bdc7b3783d27b3c476aa/ble.sh" WISSETTY_TEST_BASH="$RUNNER_TEMP/bash/bash" cargo test --locked -p forge_main --test bash blesh::
+  bash_test_macos:
+    if: 'github.event_name == ''pull_request'' && contains(github.event.pull_request.labels.*.name, ''ci: build all targets'')'
+    name: Test Bash Plugin (macOS)
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: 'false'
+    - name: Setup Rust Toolchain
+      uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410
+      with:
+        toolchain: stable
+        build-warnings: warn
+    - name: Test with the Bash of macOS
+      run: WISSETTY_TEST_BASH=/bin/bash cargo test --locked -p forge_main --test bash
+    - name: Test with the Current Bash
+      run: |-
+        brew install bash
+        WISSETTY_TEST_BASH="$(brew --prefix)/bin/bash" WISSETTY_TEST_BASH_VERSION=5 cargo test --locked -p forge_main --test bash
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

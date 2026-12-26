@@ -4,7 +4,7 @@ The ZSH plugin adds a `:` prefix to your normal shell. A line that starts with `
 
 ## Set up the plugin and theme
 
-The plugin is for ZSH on Linux, macOS and WSL; there is no version for PowerShell or `cmd.exe`. You need ZSH 5.0 or newer and [Oh My Zsh](https://ohmyz.sh/) with the plugins [zsh-autosuggestions](https://github.com/zsh-users/zsh-autosuggestions) and [zsh-syntax-highlighting](https://github.com/zsh-users/zsh-syntax-highlighting) installed. Then run:
+The plugin is for ZSH on Linux, macOS and WSL. For Bash, see [Bash integration](bash.md); there is no version for PowerShell or `cmd.exe`. You need ZSH 5.0 or newer and [Oh My Zsh](https://ohmyz.sh/) with the plugins [zsh-autosuggestions](https://github.com/zsh-users/zsh-autosuggestions) and [zsh-syntax-highlighting](https://github.com/zsh-users/zsh-syntax-highlighting) installed. Then run:
 
 ```bash
 wissetty zsh setup
@@ -144,6 +144,6 @@ These variables change the plugin:
 wissetty zsh doctor
 ```
 
-It checks ZSH, Oh My Zsh, the plugin and its load order, the theme, the optional tools, the editor, the font and leftovers of ForgeCode, and says how to fix what it finds. See also [Troubleshooting](troubleshooting.md#zsh-and-mcp-diagnostics).
+It checks ZSH, Oh My Zsh, the plugin and its load order, the theme, the optional tools, the editor, the font and leftovers of ForgeCode, and says how to fix what it finds. See also [Troubleshooting](troubleshooting.md#shell-and-mcp-diagnostics).
 
 To remove the integration, delete the block from `# >>> wissetty initialize >>>` to `# <<< wissetty initialize <<<` from your `.zshrc` and open a new terminal.

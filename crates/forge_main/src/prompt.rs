@@ -21,7 +21,7 @@ const MODEL_SYMBOL: &str = "\u{ec19}";
 
 /// Terminal width at which the reasoning effort label switches from the
 /// compact three-letter form (e.g. `MED`) to the full uppercase label
-/// (e.g. `MEDIUM`). Matches [`crate::shell::rprompt`] so the CLI and zsh
+/// (e.g. `MEDIUM`). Matches [`crate::shell::ShellRPrompt`] so the CLI and zsh
 /// integration render identically on equivalent terminals.
 const WIDE_TERMINAL_THRESHOLD: usize = 100;
 

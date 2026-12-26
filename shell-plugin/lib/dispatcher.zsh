@@ -130,9 +130,9 @@ function forge-accept-line() {
         ;;
     esac
     
-    # ⚠️  IMPORTANT: When adding a new command here, you MUST also update:
-    #     crates/forge_main/src/built_in_commands.json
-    #     Add a new entry: {"command": "name", "description": "Description [alias: x]"}
+    # ⚠️  IMPORTANT: When adding a new command here, you MUST also add it to:
+    #     shell-plugin/bash/lib/dispatcher.bash (a test compares both files)
+    #     crates/forge_main/src/model.rs, which provides the command list
     #
     # Naming convention: shell commands should follow Object-Action (e.g., provider-login).
     #

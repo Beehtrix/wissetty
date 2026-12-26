@@ -1,0 +1,928 @@
+---
+source: crates/forge_main/src/shell/plugin.rs
+expression: plugin
+---
+function _forge_action_login() {
+    local input_text="$1"
+    echo
+    local provider
+    provider=$(_forge_select_with_query "$input_text" provider)
+    if [[ -n "$provider" ]]; then
+        _forge_exec_interactive provider login "$provider" || return $?
+        _forge_clear_session_model_for_provider "$provider"
+    fi
+}
+function _forge_clear_session_model_for_provider() {
+    [[ -z "$_WISSETTY_SESSION_MODEL" && -z "$_WISSETTY_SESSION_PROVIDER" ]] && return 0
+    local active
+    active=$($_WISSETTY_BIN config get provider 2>/dev/null)
+    if [[ "${(L)active//[^[:alnum:]]/}" == "${(L)1//[^[:alnum:]]/}" ]]; then
+        _WISSETTY_SESSION_MODEL=""
+        _WISSETTY_SESSION_PROVIDER=""
+    fi
+}
+function _forge_action_logout() {
+    local input_text="$1"
+    echo
+    local provider
+    provider=$(_forge_select_with_query "$input_text" provider --configured)
+    if [[ -n "$provider" ]]; then
+        _forge_exec provider logout "$provider"
+    fi
+}
+function _forge_action_agent() {
+    local input_text="$1"
+    echo
+    if [[ -n "$input_text" ]]; then
+        local agent_id="$input_text"
+        local agent_exists=$($_WISSETTY_BIN list agents --porcelain 2>/dev/null | tail -n +2 | grep -q "^${agent_id}\b" && echo "true" || echo "false")
+        if [[ "$agent_exists" == "false" ]]; then
+            _forge_log error "Agent '\033[1m${agent_id}\033[0m' not found"
+            return 0
+        fi
+        _WISSETTY_ACTIVE_AGENT="$agent_id"
+        _forge_log success "Switched to agent \033[1m${agent_id}\033[0m"
+        return 0
+    fi
+    local agent_id
+    agent_id=$(_forge_select_with_query "$input_text" agent)
+    if [[ -n "$agent_id" ]]; then
+        _WISSETTY_ACTIVE_AGENT="$agent_id"
+        _forge_log success "Switched to agent \033[1m${agent_id}\033[0m"
+    fi
+}
+function _forge_action_model() {
+    local input_text="$1"
+    echo
+    local model_id provider_id
+    if _forge_select_model_pair_global "$input_text"; then
+        model_id="${reply[1]}"
+        provider_id="${reply[2]}"
+        _forge_exec config set model "$provider_id" "$model_id"
+    fi
+}
+function _forge_action_commit_model() {
+    local input_text="$1"
+    echo
+    local model_id provider_id
+    if _forge_select_model_pair "$input_text"; then
+        model_id="${reply[1]}"
+        provider_id="${reply[2]}"
+        _forge_exec config set commit "$provider_id" "$model_id"
+    fi
+}
+function _forge_action_suggest_model() {
+    local input_text="$1"
+    echo
+    local model_id provider_id
+    if _forge_select_model_pair "$input_text"; then
+        model_id="${reply[1]}"
+        provider_id="${reply[2]}"
+        _forge_exec config set suggest "$provider_id" "$model_id"
+    fi
+}
+function _forge_action_session_model() {
+    local input_text="$1"
+    echo
+    if _forge_select_model_pair "$input_text"; then
+        _WISSETTY_SESSION_MODEL="${reply[1]}"
+        _WISSETTY_SESSION_PROVIDER="${reply[2]}"
+        _forge_log success "Session model set to \033[1m${_WISSETTY_SESSION_MODEL}\033[0m (provider: \033[1m${_WISSETTY_SESSION_PROVIDER}\033[0m)"
+    fi
+}
+function _forge_action_config_reload() {
+    echo
+    if [[ -z "$_WISSETTY_SESSION_MODEL" && -z "$_WISSETTY_SESSION_PROVIDER" && -z "$_WISSETTY_SESSION_REASONING_EFFORT" ]]; then
+        _forge_log info "No session overrides active (already using global config)"
+        return 0
+    fi
+    _WISSETTY_SESSION_MODEL=""
+    _WISSETTY_SESSION_PROVIDER=""
+    _WISSETTY_SESSION_REASONING_EFFORT=""
+    _forge_log success "Session overrides cleared — using global config"
+}
+function _forge_action_reasoning_effort() {
+    local input_text="$1"
+    echo
+    local selected
+    selected=$(_forge_select_with_query "$input_text" reasoning-effort)
+    if [[ -n "$selected" ]]; then
+        _WISSETTY_SESSION_REASONING_EFFORT="$selected"
+        _forge_log success "Session reasoning effort set to \033[1m${selected}\033[0m"
+    fi
+}
+function _forge_action_config_reasoning_effort() {
+    local input_text="$1"
+    echo
+    local selected
+    selected=$(_forge_select_with_query "$input_text" reasoning-effort)
+    if [[ -n "$selected" ]]; then
+        _forge_exec config set reasoning-effort "$selected"
+    fi
+}
+function _forge_action_config() {
+    echo
+    _forge_exec config list
+}
+function _forge_action_config_edit() {
+    echo
+    local editor_cmd="${WISSETTY_EDITOR:-${FORGE_EDITOR:-${EDITOR:-nano}}}"
+    if ! command -v "${editor_cmd%% *}" &>/dev/null; then
+        _forge_log error "Editor not found: $editor_cmd (set WISSETTY_EDITOR or EDITOR)"
+        return 1
+    fi
+    local config_file
+    config_file=$($_WISSETTY_BIN config path 2>/dev/null)
+    if [[ -z "$config_file" ]]; then
+        _forge_log error "Failed to resolve config path from '$_WISSETTY_BIN config path'"
+        return 1
+    fi
+    local config_dir
+    config_dir=$(dirname "$config_file")
+    if [[ ! -d "$config_dir" ]]; then
+        mkdir -p "$config_dir" || {
+            _forge_log error "Failed to create $config_dir directory"
+            return 1
+        }
+    fi
+    if [[ ! -f "$config_file" ]]; then
+        touch "$config_file" || {
+            _forge_log error "Failed to create $config_file"
+            return 1
+        }
+    fi
+    (eval "$editor_cmd '$config_file'" </dev/tty >/dev/tty 2>&1)
+    local exit_code=$?
+    if [[ $exit_code -ne 0 ]]; then
+        _forge_log error "Editor exited with error code $exit_code"
+    fi
+    _forge_reset
+}
+function _forge_action_tools() {
+    echo
+    local agent_id="${_WISSETTY_ACTIVE_AGENT:-wissetty}"
+    _forge_exec list tools "$agent_id"
+}
+function _forge_action_skill() {
+    echo
+    _forge_exec list skill
+}
+function _forge_switch_conversation() {
+    local new_conversation_id="$1"
+    if [[ -n "$_WISSETTY_CONVERSATION_ID" && "$_WISSETTY_CONVERSATION_ID" != "$new_conversation_id" ]]; then
+        _WISSETTY_PREVIOUS_CONVERSATION_ID="$_WISSETTY_CONVERSATION_ID"
+    fi
+    _WISSETTY_CONVERSATION_ID="$new_conversation_id"
+}
+function _forge_clear_conversation() {
+    if [[ -n "$_WISSETTY_CONVERSATION_ID" ]]; then
+        _WISSETTY_PREVIOUS_CONVERSATION_ID="$_WISSETTY_CONVERSATION_ID"
+    fi
+    _WISSETTY_CONVERSATION_ID=""
+}
+function _forge_action_conversation() {
+    local input_text="$1"
+    echo
+    if [[ "$input_text" == "-" ]]; then
+        if [[ -z "$_WISSETTY_PREVIOUS_CONVERSATION_ID" ]]; then
+            input_text=""
+        else
+            local temp="$_WISSETTY_CONVERSATION_ID"
+            _WISSETTY_CONVERSATION_ID="$_WISSETTY_PREVIOUS_CONVERSATION_ID"
+            _WISSETTY_PREVIOUS_CONVERSATION_ID="$temp"
+            echo
+            _forge_exec conversation show "$_WISSETTY_CONVERSATION_ID"
+            _forge_exec conversation info "$_WISSETTY_CONVERSATION_ID"
+            _forge_log success "Switched to conversation \033[1m${_WISSETTY_CONVERSATION_ID}\033[0m"
+            return 0
+        fi
+    fi
+    if [[ -n "$input_text" ]]; then
+        local conversation_id="$input_text"
+        _forge_switch_conversation "$conversation_id"
+        echo
+        _forge_exec conversation show "$conversation_id"
+        _forge_exec conversation info "$conversation_id"
+        _forge_log success "Switched to conversation \033[1m${conversation_id}\033[0m"
+        return 0
+    fi
+    local conversation_id
+    conversation_id=$(_forge_select conversation)
+    if [[ -n "$conversation_id" ]]; then
+        _forge_switch_conversation "$conversation_id"
+        echo
+        _forge_exec conversation show "$conversation_id"
+        _forge_exec conversation info "$conversation_id"
+        _forge_log success "Switched to conversation \033[1m${conversation_id}\033[0m"
+    fi
+}
+function _forge_action_conversation_tree() {
+    _forge_select conversation --parent "$_WISSETTY_CONVERSATION_ID"
+}
+function _forge_action_clone() {
+    local input_text="$1"
+    local clone_target="$input_text"
+    echo
+    if [[ -n "$clone_target" ]]; then
+        _forge_clone_and_switch "$clone_target"
+        return 0
+    fi
+    local conversation_id
+    conversation_id=$(_forge_select conversation)
+    if [[ -n "$conversation_id" ]]; then
+        _forge_clone_and_switch "$conversation_id"
+    fi
+}
+function _forge_action_copy() {
+    echo
+    if [[ -z "$_WISSETTY_CONVERSATION_ID" ]]; then
+        _forge_log error "No active conversation. Start a conversation first or use :conversation to see existing ones"
+        return 0
+    fi
+    local content
+    content=$($_WISSETTY_BIN conversation show --md "$_WISSETTY_CONVERSATION_ID" 2>/dev/null)
+    if [[ -z "$content" ]]; then
+        _forge_log error "No assistant message found in the current conversation"
+        return 0
+    fi
+    if command -v pbcopy &>/dev/null; then
+        echo -n "$content" | pbcopy
+    elif command -v xclip &>/dev/null; then
+        echo -n "$content" | xclip -selection clipboard
+    elif command -v xsel &>/dev/null; then
+        echo -n "$content" | xsel --clipboard --input
+    else
+        _forge_log error "No clipboard utility found (pbcopy, xclip, or xsel required)"
+        return 0
+    fi
+    local line_count byte_count
+    line_count=$(echo "$content" | wc -l | tr -d ' ')
+    byte_count=$(echo -n "$content" | wc -c | tr -d ' ')
+    _forge_log success "Copied to clipboard \033[90m[${line_count} lines, ${byte_count} bytes]\033[0m"
+}
+function _forge_action_rename() {
+    local input_text="$1"
+    echo
+    if [[ -z "$_WISSETTY_CONVERSATION_ID" ]]; then
+        _forge_log error "No active conversation. Start a conversation first or use :conversation to select one"
+        return 0
+    fi
+    if [[ -z "$input_text" ]]; then
+        _forge_log error "Usage: :rename <name>"
+        return 0
+    fi
+    _forge_exec conversation rename "$_WISSETTY_CONVERSATION_ID" $input_text
+}
+function _forge_action_conversation_rename() {
+    local input_text="$1"
+    echo
+    if [[ -n "$input_text" ]]; then
+        local conversation_id="${input_text%% *}"
+        local new_name="${input_text#* }"
+        if [[ "$conversation_id" == "$new_name" ]]; then
+            _forge_log error "Usage: :conversation-rename <id> <name>"
+            return 0
+        fi
+        _forge_exec conversation rename "$conversation_id" $new_name
+        return 0
+    fi
+    local conversation_id
+    conversation_id=$(_forge_select conversation)
+    if [[ -n "$conversation_id" ]]; then
+        echo -n "Enter new name: "
+        read -r new_name </dev/tty
+        if [[ -n "$new_name" ]]; then
+            _forge_exec conversation rename "$conversation_id" $new_name
+        else
+            _forge_log error "No name provided, rename cancelled"
+        fi
+    fi
+}
+function _forge_clone_and_switch() {
+    local clone_target="$1"
+    local original_conversation_id="$_WISSETTY_CONVERSATION_ID"
+    _forge_log info "Cloning conversation \033[1m${clone_target}\033[0m"
+    local clone_output
+    clone_output=$($_WISSETTY_BIN conversation clone "$clone_target" 2>&1)
+    local clone_exit_code=$?
+    if [[ $clone_exit_code -eq 0 ]]; then
+        local new_id=$(echo "$clone_output" | grep -oE '[a-f0-9-]{36}' | tail -1)
+        if [[ -n "$new_id" ]]; then
+            _forge_switch_conversation "$new_id"
+            _forge_log success "└─ Switched to conversation \033[1m${new_id}\033[0m"
+            if [[ "$clone_target" != "$original_conversation_id" ]]; then
+                echo
+                _forge_exec conversation show "$new_id"
+                echo
+                _forge_exec conversation info "$new_id"
+            fi
+        else
+            _forge_log error "Failed to extract new conversation ID from clone output"
+        fi
+    else
+        _forge_log error "Failed to clone conversation: $clone_output"
+    fi
+}
+function _forge_action_new() {
+    local input_text="$1"
+    _forge_clear_conversation
+    _WISSETTY_ACTIVE_AGENT="wissetty"
+    echo
+    if [[ -n "$input_text" ]]; then
+        local new_id=$($_WISSETTY_BIN conversation new)
+        _forge_switch_conversation "$new_id"
+        _forge_exec_interactive -p "$input_text" --cid "$_WISSETTY_CONVERSATION_ID"
+    else
+        _forge_exec banner
+    fi
+}
+function _forge_action_info() {
+    echo
+    if [[ -n "$_WISSETTY_CONVERSATION_ID" ]]; then
+        _forge_exec info --cid "$_WISSETTY_CONVERSATION_ID"
+    else
+        _forge_exec info
+    fi
+}
+function _forge_action_dump() {
+    local input_text="$1"
+    if [[ "$input_text" == "html" ]]; then
+        _forge_handle_conversation_command "dump" "--html"
+    else
+        _forge_handle_conversation_command "dump"
+    fi
+}
+function _forge_action_compact() {
+    _forge_handle_conversation_command "compact"
+}
+function _forge_action_retry() {
+    _forge_handle_conversation_command "retry"
+}
+function _forge_action_help() {
+    echo
+    $_WISSETTY_BIN list command
+}
+function _forge_handle_conversation_command() {
+    local subcommand="$1"
+    shift  # Remove first argument, remaining args become extra parameters
+    echo
+    if [[ -z "$_WISSETTY_CONVERSATION_ID" ]]; then
+        _forge_log error "No active conversation. Start a conversation first or use :conversation to see existing ones"
+        return 0
+    fi
+    _forge_exec conversation "$subcommand" "$_WISSETTY_CONVERSATION_ID" "$@"
+}
+function _forge_action_editor() {
+    local initial_text="$1"
+    echo
+    local editor_cmd="${WISSETTY_EDITOR:-${FORGE_EDITOR:-${EDITOR:-nano}}}"
+    if ! command -v "${editor_cmd%% *}" &>/dev/null; then
+        _forge_log error "Editor not found: $editor_cmd (set WISSETTY_EDITOR or EDITOR)"
+        return 1
+    fi
+    local forge_dir=".wissetty"
+    if [[ ! -d "$forge_dir" ]]; then
+        mkdir -p "$forge_dir" || {
+            _forge_log error "Failed to create .wissetty directory"
+            return 1
+        }
+    fi
+    local temp_file="${forge_dir}/WISSETTY_EDITMSG.md"
+    touch "$temp_file" || {
+        _forge_log error "Failed to create temporary file"
+        return 1
+    }
+    trap "rm -f '$temp_file'" EXIT INT TERM
+    if [[ -n "$initial_text" ]]; then
+        echo "$initial_text" > "$temp_file"
+    fi
+    (eval "$editor_cmd '$temp_file'" </dev/tty >/dev/tty 2>&1)
+    local editor_exit_code=$?
+    if [ $editor_exit_code -ne 0 ]; then
+        _forge_log error "Editor exited with error code $editor_exit_code"
+        _forge_reset
+        return 1
+    fi
+    local content
+    content=$(cat "$temp_file" | tr -d '\r')
+    if [ -z "$content" ]; then
+        _forge_log info "Editor closed with no content"
+        BUFFER=""
+        CURSOR=0
+        zle reset-prompt
+        return 0
+    fi
+    BUFFER=": $content"
+    CURSOR=${#BUFFER}
+    zle reset-prompt
+}
+function _forge_action_suggest() {
+    local description="$1"
+    if [[ -z "$description" ]]; then
+        _forge_log error "Please provide a command description"
+        return 0
+    fi
+    echo
+    local generated_command
+    generated_command=$(FORCE_COLOR=true CLICOLOR_FORCE=1 _forge_exec suggest "$description")
+    if [[ -n "$generated_command" ]]; then
+        BUFFER="$generated_command"
+        CURSOR=${#BUFFER}
+        zle reset-prompt
+    else
+        _forge_log error "Failed to generate command"
+    fi
+}
+function _forge_action_commit() {
+    local additional_context="$1"
+    local commit_message
+    echo
+    if [[ -n "$additional_context" ]]; then
+        commit_message=$(FORCE_COLOR=true CLICOLOR_FORCE=1 $_WISSETTY_BIN commit --max-diff "$_WISSETTY_MAX_COMMIT_DIFF" $additional_context)
+    else
+        commit_message=$(FORCE_COLOR=true CLICOLOR_FORCE=1 $_WISSETTY_BIN commit --max-diff "$_WISSETTY_MAX_COMMIT_DIFF")
+    fi
+    _forge_reset
+}
+function _forge_action_commit_preview() {
+    local additional_context="$1"
+    local commit_message
+    echo
+    if [[ -n "$additional_context" ]]; then
+        commit_message=$(FORCE_COLOR=true CLICOLOR_FORCE=1 $_WISSETTY_BIN commit --preview --max-diff "$_WISSETTY_MAX_COMMIT_DIFF" $additional_context)
+    else
+        commit_message=$(FORCE_COLOR=true CLICOLOR_FORCE=1 $_WISSETTY_BIN commit --preview --max-diff "$_WISSETTY_MAX_COMMIT_DIFF")
+    fi
+    if [[ -n "$commit_message" ]]; then
+        if git diff --staged --quiet; then
+            BUFFER="git commit -am ${(qq)commit_message}"
+        else
+            BUFFER="git commit -m ${(qq)commit_message}"
+        fi
+        CURSOR=${#BUFFER}
+        zle reset-prompt
+    else
+        _forge_reset
+    fi
+}
+function _forge_action_session_provider() {
+    local input_text="$1"
+    echo
+    local selected
+    selected=$(_forge_select_with_query "$input_text" provider)
+    if [[ -n "$selected" ]]; then
+        _WISSETTY_SESSION_PROVIDER="$selected"
+        _forge_log success "Session provider set to \033[1m${selected}\033[0m"
+    fi
+}
+zle -N forge-accept-line
+zle -N forge-completion
+function forge-bracketed-paste() {
+    zle .$WIDGET "$@"
+    if [[ "$BUFFER" == :* ]]; then
+        local formatted=$("$_WISSETTY_BIN" zsh format --buffer "$BUFFER")
+        if [[ -n "$formatted" && "$formatted" != "$BUFFER" ]]; then
+            BUFFER="$formatted"
+            CURSOR=${#BUFFER}
+        fi
+    fi
+    zle redisplay
+    zle reset-prompt
+}
+function _forge_apply_keybindings() {
+    zle -N bracketed-paste forge-bracketed-paste
+    bindkey '^M' forge-accept-line
+    bindkey '^J' forge-accept-line
+    bindkey '^I' forge-completion
+}
+_forge_apply_keybindings
+typeset -ga zvm_after_init_commands
+zvm_after_init_commands+=('_forge_apply_keybindings')
+function forge-completion() {
+    local current_word="${LBUFFER##* }"
+    if [[ "$current_word" =~ ^@.*$ ]]; then
+        local filter_text="${current_word#@}"
+        local selected
+        selected=$(_forge_select_with_query "$filter_text" file)
+        if [[ -n "$selected" ]]; then
+            selected="@[${selected}]"
+            LBUFFER="${LBUFFER%$current_word}"
+            BUFFER="${LBUFFER}${selected}${RBUFFER}"
+            CURSOR=$((${#LBUFFER} + ${#selected}))
+        fi
+        zle reset-prompt
+        return 0
+    fi
+    if [[ "${LBUFFER}" =~ "^:([a-zA-Z][a-zA-Z0-9_-]*)?$" ]]; then
+        local filter_text="${LBUFFER#:}"
+        local selected
+        selected=$(_forge_select_with_query "$filter_text" command)
+        if [[ -n "$selected" ]]; then
+            BUFFER=":$selected "
+            CURSOR=${#BUFFER}
+        fi
+        zle reset-prompt
+        return 0
+    fi
+    zle expand-or-complete
+}
+typeset -h _WISSETTY_BIN="${WISSETTY_BIN:-wissetty}"
+if [[ -z "$WISSETTY_BIN" && "${FORGE_BIN:t}" == wissetty* ]]; then
+    _WISSETTY_BIN="$FORGE_BIN"
+fi
+typeset -h _WISSETTY_CONVERSATION_PATTERN=":"
+typeset -h _WISSETTY_MAX_COMMIT_DIFF="${WISSETTY_MAX_COMMIT_DIFF:-${FORGE_MAX_COMMIT_DIFF:-100000}}"
+typeset -h _WISSETTY_COMMANDS=""
+typeset -h _WISSETTY_CONVERSATION_ID
+typeset -h _WISSETTY_ACTIVE_AGENT
+typeset -h _WISSETTY_PREVIOUS_CONVERSATION_ID
+typeset -h _WISSETTY_SESSION_MODEL
+typeset -h _WISSETTY_SESSION_PROVIDER
+typeset -h _WISSETTY_SESSION_REASONING_EFFORT
+typeset -h _WISSETTY_TERM="${WISSETTY_TERM:-${FORGE_TERM:-true}}"
+typeset -h _WISSETTY_TERM_MAX_COMMANDS="${WISSETTY_TERM_MAX_COMMANDS:-${FORGE_TERM_MAX_COMMANDS:-5}}"
+typeset -h _WISSETTY_TERM_OSC133="${WISSETTY_TERM_OSC133:-${FORGE_TERM_OSC133:-auto}}"
+typeset -ha _WISSETTY_TERM_COMMANDS=()
+typeset -ha _WISSETTY_TERM_EXIT_CODES=()
+typeset -ha _WISSETTY_TERM_TIMESTAMPS=()
+typeset -g _WISSETTY_TERM_OSC133_CACHED=""
+function _forge_osc133_should_emit() {
+    if [[ -n "$_WISSETTY_TERM_OSC133_CACHED" ]]; then
+        [[ "$_WISSETTY_TERM_OSC133_CACHED" == "1" ]] && return 0 || return 1
+    fi
+    case "$_WISSETTY_TERM_OSC133" in
+        on)  _WISSETTY_TERM_OSC133_CACHED="1"; return 0 ;;
+        off) _WISSETTY_TERM_OSC133_CACHED="0"; return 1 ;;
+        auto)
+            if [[ -n "${KITTY_PID:-}" ]]; then _WISSETTY_TERM_OSC133_CACHED="1"; return 0; fi
+            case "${TERM_PROGRAM:-}" in
+                WezTerm|iTerm.app|vscode|WarpTerminal) _WISSETTY_TERM_OSC133_CACHED="1"; return 0 ;;
+            esac
+            if [[ "${TERM:-}" == "foot"* ]]; then _WISSETTY_TERM_OSC133_CACHED="1"; return 0; fi
+            if [[ "${TERM_PROGRAM:-}" == "ghostty" ]]; then _WISSETTY_TERM_OSC133_CACHED="1"; return 0; fi
+            _WISSETTY_TERM_OSC133_CACHED="0"
+            return 1
+            ;;
+        *)   _WISSETTY_TERM_OSC133_CACHED="0"; return 1 ;;
+    esac
+}
+function _forge_osc133_emit() {
+    _forge_osc133_should_emit || return 0
+    printf '\e]133;%s\a' "$1"
+}
+typeset -g _WISSETTY_TERM_PENDING_CMD=""
+typeset -g _WISSETTY_TERM_PENDING_TS=""
+function _forge_context_preexec() {
+    [[ "$_WISSETTY_TERM" != "true" ]] && return
+    _WISSETTY_TERM_PENDING_CMD="$1"
+    _WISSETTY_TERM_PENDING_TS="$(date +%s)"
+    _forge_osc133_emit "B"
+    _forge_osc133_emit "C"
+}
+function _forge_context_precmd() {
+    local last_exit=$?  # MUST be first line to capture exit code
+    _forge_osc133_emit "D;$last_exit"
+    [[ "$_WISSETTY_TERM" != "true" ]] && return
+    if [[ -n "$_WISSETTY_TERM_PENDING_CMD" ]]; then
+        _WISSETTY_TERM_COMMANDS+=("$_WISSETTY_TERM_PENDING_CMD")
+        _WISSETTY_TERM_EXIT_CODES+=("$last_exit")
+        _WISSETTY_TERM_TIMESTAMPS+=("$_WISSETTY_TERM_PENDING_TS")
+        while (( ${#_WISSETTY_TERM_COMMANDS} > _WISSETTY_TERM_MAX_COMMANDS )); do
+            shift _WISSETTY_TERM_COMMANDS
+            shift _WISSETTY_TERM_EXIT_CODES
+            shift _WISSETTY_TERM_TIMESTAMPS
+        done
+        _WISSETTY_TERM_PENDING_CMD=""
+        _WISSETTY_TERM_PENDING_TS=""
+    fi
+    _forge_osc133_emit "A"
+}
+if [[ "$_WISSETTY_TERM" == "true" ]]; then
+    preexec_functions=(${preexec_functions:#_forge_context_preexec} _forge_context_preexec)
+    precmd_functions=(_forge_context_precmd ${precmd_functions:#_forge_context_precmd})
+fi
+function _forge_action_default() {
+    local user_action="$1"
+    local input_text="$2"
+    local command_type=""
+    if [[ -n "$user_action" ]]; then
+        local commands_list=$(_forge_get_commands)
+        if [[ -n "$commands_list" ]]; then
+            local command_row=$(echo "$commands_list" | grep "^${user_action}\b")
+            if [[ -z "$command_row" ]]; then
+                echo
+                _forge_log error "Command '\033[1m${user_action}\033[0m' not found"
+                return 0
+            fi
+            command_type=$(echo "$command_row" | awk '{print $2}')
+            if [[ "${command_type:l}" == "custom" ]]; then
+                if [[ -z "$_WISSETTY_CONVERSATION_ID" ]]; then
+                    local new_id=$($_WISSETTY_BIN conversation new)
+                    _WISSETTY_CONVERSATION_ID="$new_id"
+                fi
+                echo
+                if [[ -n "$input_text" ]]; then
+                    _forge_exec_interactive cmd execute --cid "$_WISSETTY_CONVERSATION_ID" "$user_action" "$input_text"
+                else
+                    _forge_exec_interactive cmd execute --cid "$_WISSETTY_CONVERSATION_ID" "$user_action"
+                fi
+                return 0
+            fi
+        fi
+    fi
+    if [[ -z "$input_text" ]]; then
+        if [[ -n "$user_action" ]]; then
+            if [[ "${command_type:l}" != "agent" ]]; then
+                echo
+                _forge_log error "Command '\033[1m${user_action}\033[0m' not found"
+                return 0
+            fi
+            echo
+            _WISSETTY_ACTIVE_AGENT="$user_action"
+            _forge_log info "\033[1;37m${_WISSETTY_ACTIVE_AGENT:u}\033[0m \033[90mis now the active agent\033[0m"
+        fi
+        return 0
+    fi
+    if [[ -z "$_WISSETTY_CONVERSATION_ID" ]]; then
+        local new_id=$($_WISSETTY_BIN conversation new)
+        _WISSETTY_CONVERSATION_ID="$new_id"
+    fi
+    echo
+    if [[ -n "$user_action" ]]; then
+        _WISSETTY_ACTIVE_AGENT="$user_action"
+    fi
+    _forge_exec_interactive -p "$input_text" --cid "$_WISSETTY_CONVERSATION_ID"
+}
+function forge-accept-line() {
+    local original_buffer="$BUFFER"
+    local user_action=""
+    local input_text=""
+    if [[ "$BUFFER" =~ "^:([a-zA-Z][a-zA-Z0-9_-]*)( (.*))?$" ]]; then
+        user_action="${match[1]}"
+        if [[ -n "${match[2]}" ]]; then
+            input_text="${match[3]}"
+        else
+            input_text=""
+        fi
+    elif [[ "$BUFFER" =~ "^: (.*)$" ]]; then
+        user_action=""
+        input_text="${match[1]}"
+    else
+        zle accept-line
+        return
+    fi
+    print -s -- "$original_buffer"
+    CURSOR=${#BUFFER}
+    zle redisplay
+    case "$user_action" in
+        ask)
+            user_action="sage"
+        ;;
+        plan)
+            user_action="muse"
+        ;;
+        forge)
+            user_action="wissetty"
+        ;;
+    esac
+    _forge_osc133_emit "B"
+    _forge_osc133_emit "C"
+    case "$user_action" in
+        new|n)
+            _forge_action_new "$input_text"
+        ;;
+        info|i)
+            _forge_action_info
+        ;;
+        dump|d)
+            _forge_action_dump "$input_text"
+        ;;
+        compact)
+            _forge_action_compact
+        ;;
+        retry|r)
+            _forge_action_retry
+        ;;
+        help)
+            _forge_action_help
+        ;;
+        agent|a)
+            _forge_action_agent "$input_text"
+        ;;
+        conversation|c)
+            _forge_action_conversation "$input_text"
+        ;;
+        conversation-tree|ct)
+            _forge_action_conversation_tree
+        ;;
+        config-model|cm)
+            _forge_action_model "$input_text"
+        ;;
+        model|m)
+            _forge_action_session_model "$input_text"
+        ;;
+        config-reload|cr|model-reset|mr)
+            _forge_action_config_reload
+        ;;
+        reasoning-effort|re)
+            _forge_action_reasoning_effort "$input_text"
+        ;;
+        config-reasoning-effort|cre)
+            _forge_action_config_reasoning_effort "$input_text"
+        ;;
+        config-commit-model|ccm)
+            _forge_action_commit_model "$input_text"
+        ;;
+        config-suggest-model|csm)
+            _forge_action_suggest_model "$input_text"
+        ;;
+        tools|t)
+            _forge_action_tools
+        ;;
+        config|env|e)
+            _forge_action_config
+        ;;
+        config-edit|ce)
+            _forge_action_config_edit
+        ;;
+        skill)
+            _forge_action_skill
+        ;;
+        edit|ed)
+            _forge_action_editor "$input_text"
+            local action_status=$?
+            _forge_osc133_emit "D;$action_status"
+            _forge_osc133_emit "A"
+            return $action_status
+        ;;
+        commit)
+            _forge_action_commit "$input_text"
+        ;;
+        commit-preview)
+            _forge_action_commit_preview "$input_text"
+            local action_status=$?
+            _forge_osc133_emit "D;$action_status"
+            _forge_osc133_emit "A"
+            return $action_status
+        ;;
+        suggest|s)
+            _forge_action_suggest "$input_text"
+            local action_status=$?
+            _forge_osc133_emit "D;$action_status"
+            _forge_osc133_emit "A"
+            return $action_status
+        ;;
+        clone)
+            _forge_action_clone "$input_text"
+        ;;
+        rename|rn)
+            _forge_action_rename "$input_text"
+        ;;
+        conversation-rename)
+            _forge_action_conversation_rename "$input_text"
+        ;;
+        copy)
+            _forge_action_copy
+        ;;
+        provider-login|login|provider)
+            _forge_action_login "$input_text"
+        ;;
+        logout)
+            _forge_action_logout "$input_text"
+        ;;
+        *)
+            _forge_action_default "$user_action" "$input_text"
+        ;;
+    esac
+    local action_status=$?
+    _forge_osc133_emit "D;$action_status"
+    _forge_osc133_emit "A"
+    _forge_reset
+    return $action_status
+}
+function _forge_get_commands() {
+    if [[ -z "$_WISSETTY_COMMANDS" ]]; then
+        _WISSETTY_COMMANDS="$(CLICOLOR_FORCE=0 $_WISSETTY_BIN list commands --porcelain 2>/dev/null)"
+    fi
+    echo "$_WISSETTY_COMMANDS"
+}
+function _forge_exec() {
+    local agent_id="${_WISSETTY_ACTIVE_AGENT:-wissetty}"
+    local -a cmd
+    cmd=($_WISSETTY_BIN --agent "$agent_id")
+    if [[ "$_WISSETTY_TERM" == "true" && ${#_WISSETTY_TERM_COMMANDS} -gt 0 ]]; then
+        local _old_ifs="$IFS" _sep=$'\x1f'
+        IFS="$_sep"
+        local -x _WISSETTY_TERM_COMMANDS="${_WISSETTY_TERM_COMMANDS[*]}"
+        local -x _WISSETTY_TERM_EXIT_CODES="${_WISSETTY_TERM_EXIT_CODES[*]}"
+        local -x _WISSETTY_TERM_TIMESTAMPS="${_WISSETTY_TERM_TIMESTAMPS[*]}"
+        IFS="$_old_ifs"
+    fi
+    cmd+=("$@")
+    [[ -n "$_WISSETTY_SESSION_MODEL" ]] && local -x WISSETTY_SESSION__MODEL_ID="$_WISSETTY_SESSION_MODEL"
+    [[ -n "$_WISSETTY_SESSION_PROVIDER" ]] && local -x WISSETTY_SESSION__PROVIDER_ID="$_WISSETTY_SESSION_PROVIDER"
+    [[ -n "$_WISSETTY_SESSION_REASONING_EFFORT" ]] && local -x WISSETTY_REASONING__EFFORT="$_WISSETTY_SESSION_REASONING_EFFORT"
+    "${cmd[@]}"
+}
+function _forge_exec_interactive() {
+    local agent_id="${_WISSETTY_ACTIVE_AGENT:-wissetty}"
+    local -a cmd
+    cmd=($_WISSETTY_BIN --agent "$agent_id")
+    if [[ "$_WISSETTY_TERM" == "true" && ${#_WISSETTY_TERM_COMMANDS} -gt 0 ]]; then
+        local _old_ifs="$IFS" _sep=$'\x1f'
+        IFS="$_sep"
+        local -x _WISSETTY_TERM_COMMANDS="${_WISSETTY_TERM_COMMANDS[*]}"
+        local -x _WISSETTY_TERM_EXIT_CODES="${_WISSETTY_TERM_EXIT_CODES[*]}"
+        local -x _WISSETTY_TERM_TIMESTAMPS="${_WISSETTY_TERM_TIMESTAMPS[*]}"
+        IFS="$_old_ifs"
+    fi
+    cmd+=("$@")
+    [[ -n "$_WISSETTY_SESSION_MODEL" ]] && local -x WISSETTY_SESSION__MODEL_ID="$_WISSETTY_SESSION_MODEL"
+    [[ -n "$_WISSETTY_SESSION_PROVIDER" ]] && local -x WISSETTY_SESSION__PROVIDER_ID="$_WISSETTY_SESSION_PROVIDER"
+    [[ -n "$_WISSETTY_SESSION_REASONING_EFFORT" ]] && local -x WISSETTY_REASONING__EFFORT="$_WISSETTY_SESSION_REASONING_EFFORT"
+    "${cmd[@]}" </dev/tty >/dev/tty
+}
+function _forge_select() {
+    [[ -n "$_WISSETTY_SESSION_MODEL" ]] && local -x WISSETTY_SESSION__MODEL_ID="$_WISSETTY_SESSION_MODEL"
+    [[ -n "$_WISSETTY_SESSION_PROVIDER" ]] && local -x WISSETTY_SESSION__PROVIDER_ID="$_WISSETTY_SESSION_PROVIDER"
+    [[ -n "$_WISSETTY_SESSION_REASONING_EFFORT" ]] && local -x WISSETTY_REASONING__EFFORT="$_WISSETTY_SESSION_REASONING_EFFORT"
+    CLICOLOR_FORCE=0 $_WISSETTY_BIN select "$@" </dev/tty 2>/dev/tty
+}
+function _forge_select_global() {
+    CLICOLOR_FORCE=0 $_WISSETTY_BIN select "$@" </dev/tty 2>/dev/tty
+}
+function _forge_select_with_query() {
+    local query="$1"
+    shift
+    if [[ -n "$query" ]]; then
+        _forge_select "$@" --query "$query"
+    else
+        _forge_select "$@"
+    fi
+}
+function _forge_select_with_query_global() {
+    local query="$1"
+    shift
+    if [[ -n "$query" ]]; then
+        _forge_select_global "$@" --query "$query"
+    else
+        _forge_select_global "$@"
+    fi
+}
+function _forge_select_model_pair() {
+    local result
+    result=$(_forge_select_with_query "$1" model)
+    if [[ -z "$result" ]]; then
+        reply=()
+        return 1
+    fi
+    reply=("${(@f)result}")
+    [[ ${#reply[@]} -ge 2 ]]
+}
+function _forge_select_model_pair_global() {
+    local result
+    result=$(_forge_select_with_query_global "$1" model)
+    if [[ -z "$result" ]]; then
+        reply=()
+        return 1
+    fi
+    reply=("${(@f)result}")
+    [[ ${#reply[@]} -ge 2 ]]
+}
+function _forge_reset() {
+  local pad="${BUFFERLINES:-1}" _i
+  for ((_i=1; _i<pad; _i++)); do print; done
+  BUFFER=""
+  CURSOR=0
+  zle -I
+  zle reset-prompt
+}
+function _forge_log() {
+    local level="$1"
+    local message="$2"
+    local timestamp="\033[90m[$(date '+%H:%M:%S')]\033[0m"
+    case "$level" in
+        error)
+            echo "\033[31m⏺\033[0m ${timestamp} \033[31m${message}\033[0m"
+            ;;
+        info)
+            echo "\033[37m⏺\033[0m ${timestamp} \033[37m${message}\033[0m"
+            ;;
+        success)
+            echo "\033[33m⏺\033[0m ${timestamp} \033[37m${message}\033[0m"
+            ;;
+        warning)
+            echo "\033[93m⚠️\033[0m ${timestamp} \033[93m${message}\033[0m"
+            ;;
+        debug)
+            echo "\033[36m⏺\033[0m ${timestamp} \033[90m${message}\033[0m"
+            ;;
+        *)
+            echo "${message}"
+            ;;
+    esac
+}
+ZSH_HIGHLIGHT_PATTERNS+=('@\[[^]]#\]' 'fg=cyan,bold')
+ZSH_HIGHLIGHT_PATTERNS+=('(#s):[a-zA-Z0-9_-]#' 'fg=yellow,bold')
+ZSH_HIGHLIGHT_PATTERNS+=('(#s):[a-zA-Z0-9_-]# [[:graph:]]*' 'fg=white')
+ZSH_HIGHLIGHT_HIGHLIGHTERS+=(pattern)

@@ -2291,6 +2291,7 @@ dependencies = [
  "include_dir",
  "indexmap 2.15.0",
  "insta",
+ "nix",
  "nu-ansi-term",
  "num-format",
  "open",

@@ -1,28 +1,88 @@
-//! ZSH shell integration.
+//! Integration with interactive shells.
 //!
-//! This module provides all ZSH-related functionality including:
-//! - Plugin generation and installation
-//! - Theme generation
-//! - Shell diagnostics
-//! - Right prompt (rprompt) display
-//! - Prompt styling utilities
+//! Everything that differs between shells is described by [`ShellSpec`] and
+//! the scripts it points to. Generating the plugin, running the embedded
+//! scripts and editing the startup file are shared, so another shell needs a
+//! [`Shell`] variant, a spec and its scripts.
 
+mod detect;
 pub(crate) mod paste;
 mod plugin;
 mod rprompt;
+mod script;
+mod setup;
+mod spec;
 mod style;
+
+pub use rprompt::ShellRPrompt;
+pub use setup::SetupOptions;
+pub use spec::{Shell, ShellSpec};
 
 /// Normalizes shell script content for cross-platform compatibility.
 ///
 /// Strips carriage returns (`\r`) that appear when `include_str!` or
 /// `include_dir!` embed files on Windows (where `git core.autocrlf=true`
-/// converts LF to CRLF on checkout). Zsh cannot parse `\r` in scripts.
+/// converts LF to CRLF on checkout). Shells cannot parse `\r` in scripts.
 pub(crate) fn normalize_script(content: &str) -> String {
     content.replace("\r\n", "\n").replace('\r', "\n")
 }
 
-pub use plugin::{
-    generate_zsh_plugin, generate_zsh_theme, run_zsh_doctor, run_zsh_keyboard,
-    setup_zsh_integration,
-};
-pub use rprompt::ZshRPrompt;
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    /// Lists the branches of every `case "$user_action"` in the dispatcher of a
+    /// shell, each with the agent or the action it selects.
+    ///
+    /// # Arguments
+    ///
+    /// * `shell` - Shell whose dispatcher is read
+    /// * `prefix` - Prefix of the action functions, which is left out
+    fn dispatch_fixture(shell: Shell, prefix: &str) -> Vec<Vec<(String, String)>> {
+        let file = shell
+            .spec()
+            .plugin_lib
+            .files()
+            .find(|file| {
+                file.path()
+                    .file_stem()
+                    .is_some_and(|stem| stem == "dispatcher")
+            })
+            .expect("The dispatcher should exist");
+        normalize_script(file.contents_utf8().unwrap())
+            .split("case \"$user_action\" in\n")
+            .skip(1)
+            .map(|block| {
+                let (block, _) = block.split_once("\n    esac").unwrap();
+                block
+                    .split(";;")
+                    .filter_map(|branch| branch.split_once(')'))
+                    .map(|(names, body)| {
+                        let target = body
+                            .lines()
+                            .map(str::trim)
+                            .find_map(|line| {
+                                line.strip_prefix("user_action=")
+                                    .or_else(|| line.strip_prefix(prefix))
+                            })
+                            .expect("A branch should select an agent or an action");
+                        (names.trim().to_string(), target.to_string())
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn test_dispatchers_know_the_same_commands() {
+        let actual = dispatch_fixture(Shell::Bash, "_wissetty_action_");
+        let expected = dispatch_fixture(Shell::Zsh, "_forge_action_");
+
+        assert_eq!(actual, expected);
+        // Aliases of agents, then actions
+        assert_eq!(expected.len(), 2);
+        assert!(expected.iter().all(|branches| branches.len() > 2));
+    }
+}

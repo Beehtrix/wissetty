@@ -119,7 +119,7 @@ Wissetty has no telemetry and no server of its own. Your prompts go directly to 
 - everything the agent has read in the conversation: files, search results, command output, web pages and results from MCP servers
 - your operating system, shell, home directory and current directory, the names of the files in it, and statistics of the file types in the Git repository
 - your `AGENTS.md` files, and the names and descriptions of your skills
-- in ZSH, your [last commands and their exit codes](zsh.md#terminal-context), unless you turn this off
+- with the shell plugin, your last commands and their exit codes, unless you turn this off in [ZSH](zsh.md#terminal-context) or [Bash](bash.md#terminal-context)
 
 Separate requests create the title of a conversation, commit messages (the diff, the branch name and recent commit subjects) and command suggestions.
 
