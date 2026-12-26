@@ -1,0 +1,198 @@
+# Configuration
+
+Wissetty works without a configuration file. This page lists what you can change.
+
+## Find your configuration
+
+```bash
+wissetty config path   # print the path of the configuration file
+wissetty config list   # print the effective settings
+```
+
+The configuration file is `.wissetty.toml` in the data directory. Wissetty uses the first match as the data directory:
+
+1. the directory in `WISSETTY_CONFIG`, then the one in `FORGE_CONFIG`
+2. `~/.wissetty`, if it exists
+3. `~/forge` or `~/.forge` of an existing ForgeCode installation
+4. `~/.wissetty`, which is then created
+
+If only a `.forge.toml` exists there, that file is used. To give Wissetty its own copy of ForgeCode data, see [Moving from ForgeCode](moving-from-forgecode.md).
+
+Open the file with `/config-edit` in the interactive mode or `:config-edit` in ZSH.
+
+## Defaults and precedence
+
+A later source wins over an earlier one:
+
+1. built-in defaults, in [`crates/forge_config/.wissetty.toml`](../crates/forge_config/.wissetty.toml)
+2. the configuration file
+3. `FORGE_*` environment variables
+4. `WISSETTY_*` environment variables
+
+An [agent definition](customization.md#define-an-agent) can set its own model and limits. There is no configuration file per project.
+
+`wissetty config set` changes the model, the reasoning effort and the models for commits and suggestions. It writes all settings to the file, including those you never changed, so later changes to the built-in defaults do not reach you. To avoid that, edit the file by hand and keep only your own values.
+
+## TOML and schema
+
+```toml
+max_requests_per_turn = 50
+tool_timeout_secs = 600
+
+[session]
+provider_id = "anthropic"
+model_id = "<model-id>"
+
+[reasoning]
+effort = "high"
+
+[retry]
+max_attempts = 5
+```
+
+[`wissetty.schema.json`](../wissetty.schema.json) describes every key and its type. Editors with TOML schema support can use it for completion. An invalid value stops Wissetty at the start with an error.
+
+### Models and output
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `session.provider_id`, `session.model_id` | none | Default provider and model |
+| `commit.provider_id`, `commit.model_id` | default model | Model for commit messages |
+| `suggest.provider_id`, `suggest.model_id` | default model | Model for command suggestions |
+| `reasoning.enabled` | `true` | Ask the model to reason |
+| `reasoning.effort` | `"medium"` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` |
+| `reasoning.max_tokens` | none | Token limit for reasoning, above 1024 |
+| `reasoning.exclude` | none | Reason, but do not return the reasoning |
+| `temperature` | model default | 0 to 2 |
+| `top_p`, `top_k` | `0.8`, `30` | Sampling |
+| `max_tokens` | `20480` | Longest answer in tokens |
+| `tool_supported` | `true` | Set to `false` for models without tool calls |
+| `merge_system_messages` | `false` | Send one system message, for servers that accept only one |
+| `[[providers]]` | none | [Custom providers](providers.md#configure-custom-endpoints) |
+
+### Agent behaviour
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `restricted` | `false` | Check tools against [permission rules](security-and-privacy.md#restricted-mode-and-permission-rules) |
+| `max_requests_per_turn` | `100` | Model requests per prompt before Wissetty asks whether to continue |
+| `max_tool_failure_per_turn` | `3` | Failed tool calls per prompt before Wissetty asks whether to continue |
+| `tool_timeout_secs` | `300` | Time limit for a tool call, including shell commands |
+| `subagents` | `true` | Let the agent delegate work to other agents |
+| `research_subagent` | `false` | Suggest `sage` to the model for delegated work |
+| `verify_todos` | `true` | Remind the agent of open items on its task list before it finishes |
+| `use_forge_committer` | `true` | Set Wissetty as the committer in `wissetty commit` |
+| `max_commit_count` | `20` | Recent commit subjects sent for a commit message |
+
+### Limits for files, search and commands
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `max_read_lines` | `2000` | Lines read from a file at once |
+| `max_line_chars` | `2000` | Characters per line when reading |
+| `max_file_size_bytes` | `104857600` | Largest file that is read |
+| `max_image_size_bytes` | `262144` | Largest image the agent can read |
+| `max_file_read_batch_size` | `50` | Files read in one batch |
+| `max_parallel_file_reads` | `64` | Files read at the same time |
+| `max_search_lines` | `1000` | Lines returned by a search |
+| `max_search_result_bytes` | `10240` | Bytes returned by a search |
+| `max_fetch_chars` | `50000` | Characters returned from a web page |
+| `max_stdout_prefix_lines`, `max_stdout_suffix_lines` | `100`, `100` | Lines kept from the start and end of command output |
+| `max_stdout_line_chars` | `500` | Characters per line of command output |
+| `max_extensions` | `15` | File types listed in the project overview |
+
+### Conversations and display
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `max_conversations` | `100` | Conversations shown in lists |
+| `auto_dump` | none | Save the conversation after each answer as `"json"` or `"html"` |
+| `auto_open_dump` | `false` | Open an exported conversation |
+| `custom_history_path` | data directory | File for the prompt history |
+| `currency_symbol`, `currency_conversion_rate` | `"$"`, `1.0` | Cost display in the ZSH prompt |
+| `model_cache_ttl_secs` | `604800` | How long a remembered model list may be used |
+| `debug_requests` | none | Append every model request to this file. It contains your prompts and code. |
+
+### `[compact]`: shorten long conversations
+
+Wissetty builds the summary itself from the messages and tool calls, without another model request.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `token_threshold` | `100000` | Compact above this number of tokens |
+| `token_threshold_percentage` | none | The same as a share of the model's context, 0 to 1. The lower limit applies. |
+| `message_threshold` | `200` | Compact above this number of messages |
+| `turn_threshold` | none | Compact above this number of user turns |
+| `retention_window` | `6` | Recent messages that are always kept |
+| `eviction_window` | `0.2` | Largest share of the context that is summarised at once |
+| `on_turn_end` | `false` | Compact at every new prompt |
+
+### `[retry]`: repeat failed requests
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `max_attempts` | `8` | Number of attempts |
+| `initial_backoff_ms` | `200` | First wait |
+| `min_delay_ms` | `1000` | Shortest wait |
+| `max_delay_secs` | none | Longest wait |
+| `backoff_factor` | `2` | How much longer each wait is |
+| `status_codes` | 408, 429, 500, 502, 503, 504, 520, 522, 524, 529 | HTTP status codes that are repeated |
+| `suppress_errors` | `false` | Do not show the failed attempts |
+
+### `[http]`: network connections
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `connect_timeout_secs` | `30` | Time to connect |
+| `read_timeout_secs` | `900` | Time without data |
+| `pool_idle_timeout_secs`, `pool_max_idle_per_host` | `90`, `5` | Reuse of connections |
+| `max_redirects` | `10` | Redirects to follow |
+| `keep_alive_interval_secs`, `keep_alive_timeout_secs`, `keep_alive_while_idle` | `60`, `10`, `true` | HTTP/2 keep-alive |
+| `adaptive_window` | `true` | HTTP/2 flow control |
+| `hickory` | `false` | Use the built-in DNS resolver instead of the system's |
+| `tls_backend` | `"default"` | `"default"` or `"rustls"` |
+| `min_tls_version`, `max_tls_version` | none | `"1.0"` to `"1.3"` |
+| `root_cert_paths` | none | Additional certificate files (PEM, CRT, CER), for example of a company proxy |
+| `accept_invalid_certs` | `false` | Accept any certificate |
+
+> **Warning:** `accept_invalid_certs = true` lets anyone on the network path read your prompts and API keys. Add your certificate to `root_cert_paths` instead.
+
+## Environment variables and `.env`
+
+Every key above can be set by a variable: `WISSETTY_` and the key in capitals, with two underscores between levels.
+
+```bash
+export WISSETTY_TOOL_TIMEOUT_SECS=600
+export WISSETTY_SESSION__PROVIDER_ID=anthropic
+export WISSETTY_RETRY__MAX_ATTEMPTS=5
+export WISSETTY_HTTP__ROOT_CERT_PATHS=/etc/ssl/company.pem,/etc/ssl/other.pem
+```
+
+`retry.status_codes` and `http.root_cert_paths` take a list separated by commas.
+
+These settings exist only as variables:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `WISSETTY_CONFIG` | see above | Data directory |
+| `WISSETTY_EDITOR` | `$EDITOR`, then `nano` | Editor for prompts and the configuration file |
+| `WISSETTY_BANNER` | Wissetty logo | Text shown instead of the logo at the start |
+| `WISSETTY_LOG` | `forge=info` | [Log level](troubleshooting.md#collect-and-redact-logs), for example `forge=debug` |
+| `NERD_FONT`, `USE_NERD_FONT` | on | `0` shows no icons in the ZSH prompt |
+| `SHELL` | `/bin/sh` | Shell that runs the agent's commands. On Windows it is `COMSPEC`. |
+
+The variables of the ZSH plugin are described in [ZSH integration](zsh.md#terminal-context). The names from ForgeCode that start with `FORGE_` still work; `WISSETTY_` wins if both are set.
+
+Wissetty also reads `.env` files, in the current directory and in all directories above it. The closest file wins, and variables that are already set are not changed. Be careful in projects you do not trust: a `.env` file there can change the settings of Wissetty.
+
+## Project files and their scopes
+
+| What | In the project | For all projects, in the data directory |
+| --- | --- | --- |
+| [Instructions](customization.md#write-agentsmd-instructions) | `AGENTS.md` | `AGENTS.md` |
+| [Agents](customization.md#define-an-agent) | `.wissetty/agents/` | `agents/` |
+| [Skills](customization.md#create-a-skill) | `.wissetty/skills/` | `skills/` |
+| [Commands](customization.md#create-and-run-a-custom-command) | `.wissetty/commands/` | `commands/` |
+| [MCP servers](mcp.md) | `.mcp.json` | `.mcp.json` |
+| Settings | – | `.wissetty.toml` |
+| [Permission rules](security-and-privacy.md#restricted-mode-and-permission-rules) | – | `permissions.yaml` |
