@@ -1,0 +1,27 @@
+# Wissetty documentation
+
+Wissetty is an AI assistant for the terminal. These pages describe how to use it.
+
+## Start here
+
+- [Getting started](getting-started.md): install Wissetty, sign in and ask your first question
+- [Moving from ForgeCode](moving-from-forgecode.md): keep your settings and conversations
+
+## Everyday workflows
+
+- [Usage](usage.md): interactive mode, single prompts, conversations, attachments and commits
+- [ZSH integration](zsh.md): ask from your normal shell prompt with `:`
+- [Command-line reference](cli.md): all commands and options, output for scripts
+
+## Configure and extend
+
+- [Providers and models](providers.md): sign in, choose a model, add your own endpoint
+- [Configuration](configuration.md): settings, environment variables and files
+- [Customization](customization.md): agents, `AGENTS.md`, skills and your own commands
+- [MCP servers](mcp.md): connect external tools
+
+## Security and support
+
+- [Security and privacy](security-and-privacy.md): what the agent can do, what is sent and what is stored
+- [Troubleshooting](troubleshooting.md): solve common problems and collect logs
+- [Community and contributing](../README.md#community-and-contributing): ask a question or help with the project
