@@ -146,6 +146,8 @@ A change that users can see must update the matching page in `docs/` in the same
 - Look in `plans/` first. If the branch has a plan, continue from its `Status` section.
 - For a change with several steps, commit a plan before the code. Use the `create-plan` skill. It is built into Wissetty; if your build or your tool does not have it, follow `crates/forge_repo/src/skills/create-plan/SKILL.md`.
 - Update the plan in the same commit as the code. Edit the existing file instead of adding a new version.
+- Keep the plan small: at most 10 tasks and 1200 words, otherwise split the change. No task, setting or mechanism that the request does not need. A rare case is one line as a known limit.
+- A review of a plan follows the review rules in `create-plan`: only a blocking finding must be fixed, removing comes before adding, and after three rounds the user decides.
 - Record decisions and rejected approaches when they are made, so the next agent does not repeat the work.
 - Before the merge, move lasting decisions to `docs/decisions/`, behaviour to `docs/` and unfinished work to an issue. Then remove the plan. Never remove it without moving its content.
 - Never put credentials, private data or details of an unfixed vulnerability in a plan.
