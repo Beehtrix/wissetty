@@ -32,9 +32,15 @@ wissetty --agent sage         # start with another agent
 wissetty --sandbox experiment # work in a separate Git worktree
 ```
 
-Text you type is sent to the agent. Commands start with `/` or `:`, and `!` runs a shell command yourself, for example `!git status`. Press Tab to complete commands.
+Text you type is sent to the agent. Commands start with `/` or `:`, and `!` runs a shell command yourself, for example `!git status`.
 
-Ctrl+C stops the current answer. At an empty prompt it does not close Wissetty: use `/exit` or Ctrl+D.
+| Key | Action |
+| --- | --- |
+| Tab | Complete a command, or choose a file after `@` |
+| Alt+Enter | Insert a new line |
+| Ctrl+K | Clear the screen |
+| Ctrl+C | Stop the current answer. At the prompt it does not close Wissetty. |
+| Ctrl+D | Leave, like `/exit` |
 
 | Command | Action |
 | --- | --- |
