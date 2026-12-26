@@ -9,6 +9,7 @@ use num_format::{Locale, ToFormattedString};
 
 use crate::display_constants::markers;
 use crate::model::ForgeCommandManager;
+use crate::utils::format_duration;
 
 #[derive(Debug, PartialEq)]
 pub enum Section {
@@ -418,8 +419,7 @@ impl From<&Metrics> for Info {
         if let Some(duration) = metrics.duration(chrono::Utc::now())
             && duration.as_secs() > 0
         {
-            let duration =
-                humantime::format_duration(Duration::from_secs(duration.as_secs())).to_string();
+            let duration = format_duration(Duration::from_secs(duration.as_secs())).to_string();
             info = info.add_title(format!("TASK COMPLETED [in {duration}]"));
         } else {
             info = info.add_title("TASK COMPLETED".to_string())

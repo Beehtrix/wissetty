@@ -48,6 +48,7 @@ use crate::state::UIState;
 use crate::stream_renderer::{SharedSpinner, StreamingWriter};
 use crate::title_display::TitleDisplayExt;
 use crate::tools_display::format_tools;
+use crate::utils::format_duration;
 use crate::zsh::ZshRPrompt;
 
 // File-specific constants
@@ -538,7 +539,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                                     let time_ago = if duration.is_zero() {
                                         "now".to_string()
                                     } else {
-                                        format!("{} ago", humantime::format_duration(duration))
+                                        format!("{} ago", format_duration(duration))
                                     };
 
                                     info = info
@@ -2077,7 +2078,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                 .map(|t| t.to_string())
                 .unwrap_or_else(|| markers::EMPTY.to_string());
 
-            // Format time using humantime library (same as
+            // Format time with format_duration (same as
             // conversation_selector.rs)
             let duration = chrono::Utc::now().signed_duration_since(
                 conv.metadata.updated_at.unwrap_or(conv.metadata.created_at),
@@ -2087,7 +2088,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
             let time_ago = if duration.is_zero() {
                 "now".to_string()
             } else {
-                format!("{} ago", humantime::format_duration(duration))
+                format!("{} ago", format_duration(duration))
             };
 
             // Add conversation: Title=<title>, Updated=<time_ago>, with ID as
