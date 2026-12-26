@@ -9,6 +9,7 @@
 <p align="center"><code>cargo install --locked --path crates/forge_main</code></p>
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=for-the-badge)](LICENSE)
+[![Discord](https://img.shields.io/discord/1586359833467166761?style=for-the-badge&cacheSeconds=120&logo=discord)](https://discord.gg/2HmEMf9YKv)
 
 > **Wissetty is an independent continuation of [ForgeCode](https://github.com/tailcallhq/forgecode)**, based on the work of its original authors. See [About this fork](#about-this-fork).
 >
