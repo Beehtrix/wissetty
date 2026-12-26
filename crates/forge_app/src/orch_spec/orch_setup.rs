@@ -60,10 +60,10 @@ impl Default for TestContext {
             initial_metrics: None,
             env: Environment {
                 os: "MacOS".to_string(),
-                cwd: PathBuf::from("/Users/tushar"),
-                home: Some(PathBuf::from("/Users/tushar")),
+                cwd: PathBuf::from("/Users/user"),
+                home: Some(PathBuf::from("/Users/user")),
                 shell: "bash".to_string(),
-                base_path: PathBuf::from("/Users/tushar/projects"),
+                base_path: PathBuf::from("/Users/user/projects"),
             },
             config: ForgeConfig::default()
                 .tool_supported(true)
