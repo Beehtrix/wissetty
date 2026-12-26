@@ -28,6 +28,18 @@ Review snapshot changes with `cargo insta review` before you commit them.
 - Update the matching page in `docs/` in the same pull request when users can see the change. `AGENTS.md` lists which page covers what.
 - The files in `.github/workflows` that start with a generated-file warning come from `crates/forge_ci`. Change the generator, not the YAML.
 
+## Plans
+
+A change that takes several steps or may be continued by someone else starts with a plan. A small fix needs only the description of its pull request.
+
+1. Commit the plan first, as `plans/YYYY-MM-DD-topic-v1.md` on your branch.
+2. Update it in the same commits as the code: what is done, what is next, what was decided and what was rejected. Whoever continues the work reads it first.
+3. Before the merge, move what stays useful: lasting decisions to [`docs/decisions/`](docs/decisions/README.md), behaviour to `docs/`, unfinished work to an issue. Then remove the plan in the last commit.
+
+The Plans check fails while a file exists in `plans/`, so a red check during the work is normal. Draft pull requests are not checked.
+
+Plans are public and stay in the git history. Do not write credentials, private data or details of an unfixed vulnerability in them. Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
+
 ## Dependencies
 
 Every dependency must come from crates.io and have a license that `deny.toml` allows. GPL, AGPL and LGPL are not allowed. The check runs on every pull request and before the release binaries are built. To run it locally:

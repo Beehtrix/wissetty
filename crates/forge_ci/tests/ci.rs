@@ -49,3 +49,8 @@ fn test_npm_workflow() {
 fn test_sign_off_workflow() {
     workflow::generate_sign_off_workflow();
 }
+
+#[test]
+fn test_plans_workflow() {
+    workflow::generate_plans_workflow();
+}

@@ -138,6 +138,17 @@ A change that users can see must update the matching page in `docs/` in the same
 - Start each page with one `# ` title and use relative links between pages.
 - The website renders these files. A new, renamed or removed page also needs a change to `site/build.mjs` in the `wissetty-web` repository.
 
+## Plans
+
+`CONTRIBUTING.md` describes how plans are used. When you work on a branch:
+
+- Look in `plans/` first. If the branch has a plan, continue from its `Status` section.
+- For a change with several steps, commit a plan before the code. Use the `create-plan` skill.
+- Update the plan in the same commit as the code. Edit the existing file instead of adding a new version.
+- Record decisions and rejected approaches when they are made, so the next agent does not repeat the work.
+- Before the merge, move lasting decisions to `docs/decisions/`, behaviour to `docs/` and unfinished work to an issue. Then remove the plan. Never remove it without moving its content.
+- Never put credentials, private data or details of an unfixed vulnerability in a plan.
+
 ## Refactoring
 
 - If asked to fix failing tests, always confirm whether to update the implementation or the tests.

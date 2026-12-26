@@ -6,17 +6,17 @@ A plan travels with the branch, so another person or agent can continue the work
 
 ## Status
 
-- Done: nothing yet
-- Next: the check in CI
+- Done: the check, the rules, the skill and the first decision records
+- Next: remove this plan before the merge
 - Open questions: none
 
 ## Implementation Plan
 
-- [ ] 1. Add a workflow through the generator in `crates/forge_ci` that fails while a file exists in `plans/`, on pull requests and on `main`
-- [ ] 2. Describe the life of a plan in `AGENTS.md` and `CONTRIBUTING.md`, so people and agents follow the same rule
-- [ ] 3. Extend the `create-plan` skill of this repository with a status section and the steps for handing over and closing a plan
-- [ ] 4. Start `docs/decisions/` with the first records and check their links in `crates/forge_ci/tests/docs.rs`
-- [ ] 5. Move the lasting content of this plan to a decision record and remove the plan
+- [x] 1. Add a workflow through the generator in `crates/forge_ci` that fails while a file exists in `plans/`, on pull requests and on `main`
+- [x] 2. Describe the life of a plan in `AGENTS.md` and `CONTRIBUTING.md`, so people and agents follow the same rule
+- [x] 3. Extend the `create-plan` skill of this repository with a status section and the steps for handing over and closing a plan
+- [x] 4. Start `docs/decisions/` with the first records and check their links in `crates/forge_ci/tests/docs.rs`
+- [x] 5. Move the lasting content of this plan to a decision record and remove the plan
 
 ## Verification Criteria
 

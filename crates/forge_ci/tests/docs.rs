@@ -20,6 +20,17 @@ fn pages() -> Vec<PathBuf> {
     pages
 }
 
+/// Lists the decision records and the contributing guide that links to them.
+fn project_pages() -> Vec<PathBuf> {
+    let mut pages: Vec<PathBuf> = fs::read_dir(root().join("docs/decisions"))
+        .unwrap()
+        .map(|entry| Path::new("docs/decisions").join(entry.unwrap().file_name()))
+        .collect();
+    pages.push(PathBuf::from("CONTRIBUTING.md"));
+    pages.sort();
+    pages
+}
+
 /// Returns the lines of a page outside fenced code blocks.
 fn prose(markdown: &str) -> Vec<&str> {
     let mut fenced = false;
@@ -90,7 +101,8 @@ fn normalize(path: &Path) -> PathBuf {
 
 #[test]
 fn test_relative_links_and_anchors_resolve() {
-    let fixture = pages();
+    let mut fixture = pages();
+    fixture.extend(project_pages());
 
     let actual: Vec<String> = fixture
         .iter()
@@ -121,7 +133,8 @@ fn test_relative_links_and_anchors_resolve() {
 
 #[test]
 fn test_every_page_has_one_title() {
-    let fixture = pages();
+    let mut fixture = pages();
+    fixture.extend(project_pages());
 
     let actual: Vec<PathBuf> = fixture
         .into_iter()
@@ -152,6 +165,21 @@ fn test_index_links_to_every_page() {
         .into_iter()
         .filter(|page| page.starts_with("docs") && !page.ends_with("README.md"))
         .filter(|page| !linked.contains(page.file_name().unwrap().to_str().unwrap()))
+        .collect();
+
+    let expected: Vec<PathBuf> = vec![];
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_decision_index_links_to_every_record() {
+    let fixture = fs::read_to_string(root().join("docs/decisions/README.md")).unwrap();
+
+    let linked = links(&fixture);
+    let actual: Vec<PathBuf> = project_pages()
+        .into_iter()
+        .filter(|page| page.starts_with("docs") && !page.ends_with("README.md"))
+        .filter(|page| !linked.iter().any(|link| page.ends_with(link)))
         .collect();
 
     let expected: Vec<PathBuf> = vec![];
