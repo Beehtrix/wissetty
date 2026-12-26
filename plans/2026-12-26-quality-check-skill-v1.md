@@ -6,8 +6,8 @@ An agent (or a person) that works on this repository runs the same formatter, li
 
 ## Out of Scope
 
-- The command `check` in `wissetty-extras`. It works with the commands of any project and already forbids passing by changing expected results.
-- The other CI jobs: coverage figures, the ZSH prompt benchmark, the Bash 4.4 and macOS tests, the skill tests on macOS and Windows, `cargo audit`. The skill names them as not covered.
+- The command `check` in `wissetty-extras`.
+- The other CI jobs: coverage figures, the ZSH prompt benchmark, the separate Bash version matrix and macOS Bash job, the skill tests on macOS and Windows, `cargo audit`. The skill names them as not covered.
 - Fixing what the checks report. The skill only reports; fixing is a separate request.
 - User documentation and release notes: nothing changes for users of the application. `docs/customization.md:179` and `docs/zsh.md:45` use `check` only as an example of a user's own command.
 
@@ -21,12 +21,12 @@ An agent (or a person) that works on this repository runs the same formatter, li
 
 - [ ] 1. Add `.wissetty/skills/run-quality-check/scripts/quality_check.py`, Python standard library only, next to the skills that are already there.
   - Arguments: nothing for all checks, or one or more of `fmt`, `clippy`, `clippy-strings`, `test`, `licenses`. With `test`, `-p <crate>` limits the tests to a crate.
-  - The commands follow the CI, without the parts that change files: `cargo +nightly fmt --all --check`; the two clippy calls of `.github/workflows/autofix.yml` without `--fix --allow-dirty`; `cargo test --workspace --all-features --no-fail-fast`, which is what the coverage job of `.github/workflows/ci.yml` runs, without the coverage; `cargo deny --locked check licenses sources` from `.github/workflows/licenses.yml`.
-  - Every command runs from the root of the repository, with an empty standard input, `CI=1` and `INSTA_UPDATE=no`. With `CI=1` the test in `crates/forge_config/tests/schema.rs:15` and the workflow tests compare the generated files instead of writing them.
+  - The commands follow the CI, without the parts that change files: `cargo +nightly fmt --all --check`; the two clippy calls of `.github/workflows/autofix.yml` without `--fix --allow-dirty` and with `--locked`; `cargo test --locked --workspace --all-features --no-fail-fast`, the local equivalent of the coverage job in `.github/workflows/ci.yml`; `cargo deny --locked check licenses sources` from `.github/workflows/licenses.yml`.
+  - Every command runs from the root of the repository, with an empty standard input, `CI=1`, `INSTA_UPDATE=no`, the `RUSTFLAGS=-Dwarnings` of both workflows, and `INSTA_PENDING_DIR` set to an empty directory below the temporary one. Without the last one, Insta deletes an existing `.snap.new` file when its snapshot matches. With `CI=1` the test in `crates/forge_config/tests/schema.rs:15` and the workflow tests compare the generated files instead of writing them.
   - The checks run one after another, because they share the build directory. A failed check does not stop the next one.
   - The complete output of each check goes to its own file in a new temporary directory outside the repository.
 - [ ] 2. In the same script, print one JSON object to standard output, and nothing else there. Depends on task 1.
-  - For all: `status` and the list `checks`. For each check: `name`, `command`, `status` (`success`, `failure`, or `error` when the tool is missing or cannot run), `exit_code`, `summary`, `issues`, `log`.
+  - For all: `status`, `passed` with only the names of the checks that passed, and `failures`. For each failure: `name`, `status` (`failure`, or `error` when the tool is missing or cannot run), `exit_code`, `summary`, `issues`, `log`. The log starts with the command.
   - An issue has `file`, `line`, `code`, `message` and, for tests, `test`, as far as they are known. Clippy problems come from `--message-format=json`; a problem reported for several targets appears once. For tests: the names of failed tests with the place and text of the panic. For the formatter: the files.
   - The exit code of the tool decides the status, never the parser. A check that failed without a recognised issue says so in its summary and gives the last lines of its log, so that nothing is lost.
   - The script ends with 0 when all checks passed, 1 when one failed and 2 when one could not run or the arguments are wrong.
@@ -38,11 +38,11 @@ An agent (or a person) that works on this repository runs the same formatter, li
 
 ## Verification Criteria
 
-- On a clean tree the script ends with 0, prints one valid JSON object, and `git status` shows no change.
+- On a clean tree the script ends with 0, prints one valid JSON object with an empty list `failures`, and `git status` shows no change. Build output in `target/` is allowed.
 - Each deliberate error is reported with its file or test name, the exit code is 1, and the other checks still run.
-- A changed snapshot makes the check `test` fail; no `.snap` file changes. Pending `.snap.new` files do not appear either.
+- A changed snapshot makes the check `test` fail; no `.snap` file changes. No `.snap.new` file appears, and one that was there before keeps its content.
 - `python3 -m unittest` passes for the new test file, and the tests of `forge_services` pass.
-- Nothing in the repository refers to `.wissetty/commands/check.md`, except the fixture `crates/forge_app/src/fixtures/git_ls_files_many_extensions.txt`, which is recorded data with the old path.
+- The project command and the test that reads it are gone.
 
 ## Decisions
 
