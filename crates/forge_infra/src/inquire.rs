@@ -1,8 +1,15 @@
+use std::sync::Arc;
+
 use anyhow::Result;
 use forge_app::UserInfra;
 use forge_select::ForgeWidget;
+use tokio::sync::Mutex;
 
-pub struct ForgeInquire;
+pub struct ForgeInquire {
+    /// Held while a prompt is on the screen, so that agents working in parallel
+    /// ask one after another.
+    active: Arc<Mutex<()>>,
+}
 
 impl Default for ForgeInquire {
     fn default() -> Self {
@@ -12,7 +19,7 @@ impl Default for ForgeInquire {
 
 impl ForgeInquire {
     pub fn new() -> Self {
-        Self
+        Self { active: Default::default() }
     }
 
     async fn prompt<T, F>(&self, f: F) -> Result<Option<T>>
@@ -20,7 +27,14 @@ impl ForgeInquire {
         F: FnOnce() -> Result<Option<T>> + Send + 'static,
         T: Send + 'static,
     {
-        tokio::task::spawn_blocking(f).await?
+        let active = self.active.clone().lock_owned().await;
+        tokio::task::spawn_blocking(move || {
+            // The guard belongs to the blocking task: if the caller is
+            // cancelled, the prompt stays on the screen until it is answered.
+            let _active = active;
+            f()
+        })
+        .await?
     }
 }
 
@@ -58,5 +72,77 @@ impl UserInfra for ForgeInquire {
         let message = message.to_string();
         self.prompt(move || ForgeWidget::multi_select(&message, options).prompt())
             .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex as StdMutex;
+    use std::time::Duration;
+
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    /// Records when a prompt with the given name opens and closes.
+    fn prompt_fixture(
+        events: &Arc<StdMutex<Vec<String>>>,
+        name: &'static str,
+    ) -> impl FnOnce() -> Result<Option<()>> + Send + 'static {
+        let events = events.clone();
+        move || {
+            events.lock().unwrap().push(format!("{name} opened"));
+            std::thread::sleep(Duration::from_millis(50));
+            events.lock().unwrap().push(format!("{name} closed"));
+            Ok(Some(()))
+        }
+    }
+
+    #[tokio::test]
+    async fn test_concurrent_prompts_are_shown_one_after_another() {
+        let fixture = ForgeInquire::new();
+        let events = Arc::new(StdMutex::new(Vec::new()));
+
+        let (first, second) = tokio::join!(
+            fixture.prompt(prompt_fixture(&events, "first")),
+            fixture.prompt(prompt_fixture(&events, "second")),
+        );
+        first.unwrap();
+        second.unwrap();
+
+        let actual = events.lock().unwrap().clone();
+        let expected = vec![
+            "first opened",
+            "first closed",
+            "second opened",
+            "second closed",
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_cancelled_prompt_blocks_the_next_one_until_it_closes() {
+        let fixture = ForgeInquire::new();
+        let events = Arc::new(StdMutex::new(Vec::new()));
+
+        let first = tokio::time::timeout(
+            Duration::from_millis(10),
+            fixture.prompt(prompt_fixture(&events, "first")),
+        )
+        .await;
+        assert!(first.is_err());
+        fixture
+            .prompt(prompt_fixture(&events, "second"))
+            .await
+            .unwrap();
+
+        let actual = events.lock().unwrap().clone();
+        let expected = vec![
+            "first opened",
+            "first closed",
+            "second opened",
+            "second closed",
+        ];
+        assert_eq!(actual, expected);
     }
 }

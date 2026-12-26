@@ -27,6 +27,28 @@ pub enum PolicyPermission {
     AcceptAndRemember,
 }
 
+/// Longest part of a command shown in a question. The full command is printed
+/// above it.
+const MAX_COMMAND_LENGTH: usize = 60;
+
+/// Fits a command into the single line of a question: control characters are
+/// escaped and a long command is cut with an ellipsis.
+fn shorten_command(command: &str) -> String {
+    let mut line = String::new();
+    for character in command.trim().chars() {
+        if character.is_control() {
+            line.extend(character.escape_default());
+        } else {
+            line.push(character);
+        }
+    }
+    if line.chars().count() > MAX_COMMAND_LENGTH {
+        line = line.chars().take(MAX_COMMAND_LENGTH).collect();
+        line.push('…');
+    }
+    line
+}
+
 #[derive(Clone)]
 pub struct ForgePolicyService<I> {
     infra: Arc<I>,
@@ -179,8 +201,11 @@ where
                     PermissionOperation::Write { message, .. } => {
                         format!("{message}. How would you like to proceed?")
                     }
-                    PermissionOperation::Execute { .. } => {
-                        "How would you like to proceed?".to_string()
+                    PermissionOperation::Execute { command, .. } => {
+                        format!(
+                            "Run command: `{}`. How would you like to proceed?",
+                            shorten_command(command)
+                        )
                     }
                     PermissionOperation::Fetch { message, .. } => {
                         format!("{message}. How would you like to proceed?")
@@ -270,6 +295,23 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn test_shorten_command_keeps_a_short_command() {
+        let actual = shorten_command("git status");
+        let expected = "git status";
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_shorten_command_fits_one_line() {
+        let fixture = format!("echo a\n\u{1b}[2K{}", "b".repeat(80));
+
+        let actual = shorten_command(&fixture);
+
+        let expected = format!("echo a\\n\\u{{1b}}[2K{}…", "b".repeat(43));
+        assert_eq!(actual, expected);
+    }
 
     #[test]
     fn test_create_policy_for_read_operation() {
