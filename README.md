@@ -33,7 +33,7 @@ Use it to write software and scripts, set up systems and tools, debug problems, 
 - **Agents for different work.** `wissetty` does the work, `sage` researches without changing anything, and `muse` writes a plan. You can [define your own](docs/customization.md) with their own instructions, model and tools.
 - **Work in parallel.** An agent can hand parts of a task to several other agents that run at the same time. Separate Git worktrees keep experiments away from your working copy.
 - **Skills, commands and project instructions** are Markdown files that you can share in your repository. Skills for planning, pull request descriptions and writing your own agents are built in.
-- **Part of your shell.** Ask from the normal ZSH prompt with `:`, pipe output into it, or call it from scripts.
+- **Part of your shell.** Ask from the normal ZSH or [Bash](docs/bash.md) prompt with `:`, pipe output into it, or call it from scripts.
 - **[MCP servers](docs/mcp.md)** connect external tools.
 - **Your data stays under your control.** No telemetry; conversations are stored on your computer, and prompts go directly to the provider you choose.
 
@@ -41,7 +41,7 @@ Use it to write software and scripts, set up systems and tools, debug problems, 
 
 Wissetty is built on [ForgeCode](https://github.com/tailcallhq/forgecode), an open source coding agent that Tailcall started in December 2024 and that more than 70 people contributed to. ForgeCode is no longer actively developed: its last release, v2.14.0, came out on 1 October 2026.
 
-Wissetty continues that work as an independent project. It keeps the agents, the ZSH integration and the full Git history, removes telemetry and the connection to ForgeCode's own servers, and adds fixes, current models and built-in skills. It is also meant for more than programming: setting up systems, finding faults and routine administration are part of the job.
+Wissetty continues that work as an independent project. It keeps the agents, the ZSH integration and the full Git history, removes telemetry and the connection to ForgeCode's own servers, and adds native Bash support, fixes, current models and built-in skills. It is also meant for more than programming: setting up systems, finding faults and routine administration are part of the job.
 
 ## Coming from ForgeCode?
 

@@ -1,6 +1,6 @@
 # Bash integration
 
-The Bash plugin adds a `:` prefix to your normal shell. A line that starts with `:` goes to Wissetty, everything else runs as usual. It offers the same commands as the [ZSH integration](zsh.md); this page describes the setup and what is different in Bash.
+The Bash plugin adds a `:` prefix to your normal shell. A line that starts with `:` goes to Wissetty, everything else runs as usual. It offers the same commands as the [ZSH integration](zsh.md); this page describes the setup and what is different in Bash. ForgeCode, which Wissetty continues, supports only ZSH.
 
 ## Set up the plugin and theme
 
