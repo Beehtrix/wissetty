@@ -5,6 +5,8 @@
 # Register ZLE widgets
 zle -N forge-accept-line
 zle -N forge-completion
+zle -N forge-colon-prefix
+zle -N forge-edit-line
 
 # Custom bracketed-paste handler that wraps dropped file paths in @[] syntax
 # and fixes syntax highlighting after paste.
@@ -35,6 +37,45 @@ function forge-bracketed-paste() {
     zle reset-prompt
 }
 
+# Puts ": " before the typed text, so that it is sent as a prompt. A line that
+# already starts with ":" stays as it is.
+function forge-colon-prefix() {
+    [[ "$BUFFER" == :* ]] && return 0
+    BUFFER=": $BUFFER"
+    CURSOR=${#BUFFER}
+}
+
+# Opens the typed text in the editor. A ":command" before the text is kept out
+# of the editor and put back afterwards. The line is restored if the editor fails.
+function forge-edit-line() {
+    local original_buffer="$BUFFER" original_cursor=$CURSOR
+    local input_text="$BUFFER" prefix=":"
+    local match mbegin mend
+
+    if [[ "$BUFFER" =~ "^(:[a-zA-Z][a-zA-Z0-9_-]*)( (.*))?$" ]]; then
+        prefix="${match[1]}"
+        input_text="${match[3]}"
+        # With ":edit" in front, Enter would open the editor again
+        [[ "$prefix" == (:edit|:ed) ]] && prefix=":"
+    elif [[ "$BUFFER" == :* ]]; then
+        input_text="${${BUFFER#:}# }"
+    fi
+
+    _forge_osc133_emit "B"
+    _forge_osc133_emit "C"
+    _forge_action_editor "$input_text" "$prefix"
+    local action_status=$?
+    _forge_osc133_emit "D;$action_status"
+    _forge_osc133_emit "A"
+
+    if (( action_status != 0 )); then
+        BUFFER="$original_buffer"
+        CURSOR=$original_cursor
+        zle reset-prompt
+    fi
+    return $action_status
+}
+
 # Re-applied after zsh-vi-mode's `zvm_init` precmd hook, which rebuilds the
 # main/viins/vicmd keymaps and otherwise silently clobbers these bindings.
 function _forge_apply_keybindings() {
@@ -42,6 +83,14 @@ function _forge_apply_keybindings() {
     bindkey '^M' forge-accept-line
     bindkey '^J' forge-accept-line
     bindkey '^I' forge-completion
+
+    # Alt+: needs Shift on most keyboards, so Alt+; works too
+    local keymap
+    for keymap in main vicmd; do
+        bindkey -M "$keymap" '^[:' forge-colon-prefix
+        bindkey -M "$keymap" '^[;' forge-colon-prefix
+        bindkey -M "$keymap" '^[e' forge-edit-line
+    done
 }
 
 _forge_apply_keybindings
