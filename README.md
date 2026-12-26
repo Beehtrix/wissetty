@@ -1,4 +1,4 @@
-<h1 align="center"><code>&gt;&gt;:</code> Wissetty</h1>
+<h1 align="center"><img width="599" height="159" alt="Zrzut ekranu z 2026-12-26 02-06-37" src="https://github.com/user-attachments/assets/bea4f1ed-f2c3-4bde-b793-425a9d522446" /></h1>
 <p align="center">An AI assistant for developers, DevOps, SysOps, SRE and everyone else who works in the terminal</p>
 
 <p align="center"><code>cargo install --locked --path crates/forge_main</code></p>
