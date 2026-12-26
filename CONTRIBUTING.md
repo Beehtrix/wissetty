@@ -15,8 +15,11 @@ You need the Rust toolchain pinned in `rust-toolchain.toml`.
 cargo check --workspace
 cargo test --workspace --all-features
 cargo clippy --workspace --all-features --all-targets -- -D warnings
-cargo fmt --all -- --check
+cargo +nightly clippy --workspace --all-features -- -D clippy::string_slice -D clippy::indexing_slicing -D clippy::disallowed_methods
+cargo +nightly fmt --all -- --check
 ```
+
+The last two commands are the ones of the Lint Fix check. They need the nightly toolchain with `clippy` and `rustfmt`.
 
 Review snapshot changes with `cargo insta review` before you commit them.
 
