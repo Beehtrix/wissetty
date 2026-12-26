@@ -218,7 +218,7 @@ mod tests {
 
     /// Root for the files below a data directory that does not exist yet
     fn fixture_root(dir: &tempfile::TempDir) -> PathBuf {
-        dir.path().join("data/builtin_skills")
+        dir.path().join("data").join("builtin_skills")
     }
 
     fn contents(paths: &[PathBuf]) -> Vec<Vec<u8>> {
