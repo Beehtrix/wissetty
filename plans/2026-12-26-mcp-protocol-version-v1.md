@@ -23,8 +23,8 @@ Out of scope: automatic detection, HTTP+SSE, sampling, roots, tasks, prompts, re
 
 ## Status
 
-- Done: code and rmcp 3.12.0 source read; plan written, reduced to the core of the issue (Decision 8) and approved in review round 15; tasks 1–8, the field, the handshake and the errors with their tests.
-- Next: task 9.
+- Done: code and rmcp 3.12.0 source read; plan written, reduced to the core of the issue (Decision 8) and approved in review round 15; tasks 1–9, the field, the handshake and the errors with their tests, and the docs.
+- Next: task 10.
 - Open questions: none.
 
 ## Implementation Plan
@@ -37,7 +37,7 @@ Out of scope: automatic detection, HTTP+SSE, sampling, roots, tasks, prompts, re
 - [x] 6. Introduce one private handshake function that maps the version to the rmcp lifecycle and the client info, and use it at all three connection points: stdio (`crates/forge_infra/src/mcp_client.rs:132`), standard HTTP (`crates/forge_infra/src/mcp_client.rs:186`) and HTTP with a token (`crates/forge_infra/src/mcp_client.rs:231`). See Decision 3.
 - [x] 7. Keep typed version errors away from the OAuth check at `crates/forge_infra/src/mcp_client.rs:149`, and attach the hint to failed handshakes. See Decision 4.
 - [x] 8. Add the tests listed under Verification Criteria, each in the file of the code it covers. Connection tests use a recording HTTP server and a child process for stdio, both with a time limit.
-- [ ] 9. Describe the field in `docs/mcp.md` with a row in the table at `docs/mcp.md:51` and a short section on the values, which also says to remove a custom `MCP-Protocol-Version` header. Extend the MCP list at `docs/troubleshooting.md:51` with a server that rejects the version, and mention `wissetty mcp reload`.
+- [x] 9. Describe the field in `docs/mcp.md` with a row in the table at `docs/mcp.md:51` and a short section on the values, which also says to remove a custom `MCP-Protocol-Version` header. Extend the MCP list at `docs/troubleshooting.md:51` with a server that rejects the version, and mention `wissetty mcp reload`.
 - [ ] 10. Run the tests of the changed crates, review snapshots with `cargo insta review`, then `cargo insta test --accept` and the four checks from `CONTRIBUTING.md:14`. No release build.
 - [ ] 11. Before the merge, move lasting decisions to `docs/decisions/`, behaviour to `docs/mcp.md` and open work to an issue, then remove this plan in the last commit (`CONTRIBUTING.md:37`).
 

@@ -57,8 +57,31 @@ A server with `command` is a program that Wissetty starts. A server with `url` i
 | `oauth` | remote | [OAuth settings](#authenticate-with-oauth) |
 | `timeout` | both | Time limit for a call in seconds, default `tool_timeout_secs` (300) |
 | `disable` | both | `true` turns the server off |
+| `protocolVersion` | both | [MCP protocol version](#set-the-protocol-version), default `2025-11-25` |
 
 Write `{{env.NAME}}` in `headers`, or in the `clientId` and `clientSecret` of `oauth`, to insert an environment variable. This keeps tokens out of the file. It does not work in the other fields. If the variable is not set, the text is sent unchanged.
+
+## Set the protocol version
+
+Most servers need no `protocolVersion`. Set it if a server does not support the default:
+
+```json
+{
+  "mcpServers": {
+    "tracker": {
+      "url": "https://mcp.example.com/mcp",
+      "protocolVersion": "2026-07-28"
+    }
+  }
+}
+```
+
+| Value | How Wissetty connects |
+| --- | --- |
+| `2024-11-05`, `2025-03-26`, `2025-06-18`, `2025-11-25` | Offers this version in the `initialize` handshake. The server may choose another one. |
+| `2026-07-28` | Uses `server/discover`. The server must support this version, there is no fallback. |
+
+Wissetty does not try other versions by itself. An invalid value stops only its own server, and the error lists the allowed values. If `headers` contains `MCP-Protocol-Version`, remove it and use this field instead.
 
 ## Authenticate with OAuth
 
