@@ -1,0 +1,13 @@
+{
+  // Static files only, there is no Worker script
+  "name": "wissetty-site",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "404-page"
+  },
+  "routes": [{ "pattern": "wissetty.dev", "custom_domain": true }],
+  // Only the real domain serves the site
+  "workers_dev": false,
+  "preview_urls": false
+}
