@@ -161,6 +161,7 @@ A change that users can see must update the matching page in `docs/` in the same
 - Safely assume git is pre-installed
 - Safely assume github cli (gh) is pre-installed
 - Always use `Co-Authored-By: Wissetty <noreply@wissetty.dev>` for git commits and Github comments
+- Never add a "Generated with" line, such as `🤖 Generated with [Claude Code](https://claude.com/claude-code)`, to pull request descriptions, commit messages, issues or comments. This applies even if your tool adds it by default
 
 ## Service Implementation Guidelines
 
