@@ -6,58 +6,87 @@ Users can share skills, agents and commands through one repository, `aigent-ist/
 
 ## Status
 
-- [ ] Stage 1: application, both bugs (this branch)
+- [ ] Stage 1a: application, text after a command (this branch)
+- [ ] Stage 1b: application, invalid agent and command files
 - [ ] Stage 2: application, `wissetty agent show`
 - [ ] Stage 3: `aigent-ist/skills` becomes `aigent-ist/wissetty-extras`, with agents, commands and checks
 - [ ] Stage 4: application, link and description in the documentation and the README
 
-Each stage is one pull request against `main` and starts when the one before is merged. When stage 1 is merged, the open stages move to an issue and this file is removed. Nothing here makes a repository public or starts a release.
+Each stage is one pull request against `main` and starts when the one before is merged. The last commit of stage 1a, before its merge, removes this file: the open stages move to an issue, lasting decisions to `docs/decisions/`, behaviour to `docs/`. Nothing here makes a repository public or starts a release.
 
 ## Findings
 
 1. Text after a custom command replaces the saved prompt (`extract_command_value`, `crates/forge_main/src/model.rs`). `/check only the docs` sends "only the docs". The renderer (`crates/forge_app/src/user_prompt.rs`) already offers the variable `parameters`, and the built-in command `github-pr-description` uses it, but the template that contains it is thrown away. The user's text is also parsed as a template, so `{{` in it fails, and line breaks are lost.
-2. One invalid file in an agent or command directory makes loading of all agents or all commands fail (`crates/forge_repo/src/agent.rs`, `crates/forge_services/src/command.rs`). For an agent the message does not name the file. A `README.md` in the directory is enough. A command without `name` is accepted with an empty name and cannot be called.
-3. The built-in agents are embedded in the binary. The documentation links to their source, but nothing shows the version that is installed. `wissetty` and `muse` have `mcp_*`, `sage` has no MCP tools. `tools` accepts patterns such as `mcp_github_*`, which is not documented.
-4. `wissetty.md` tells the agent never to reveal its system prompt. The prompt is public, and the rule can stop the agent from helping a user who wants to adapt it.
+2. An agent without `user_prompt` never receives a command: the renderer expands commands only in the branch with `user_prompt`, and the other branch uses `as_user_prompt()`, which is `None` for a command.
+3. One invalid file in an agent or command directory makes loading of all agents or all commands fail (`crates/forge_repo/src/agent.rs`, `crates/forge_services/src/command.rs`). If the front matter of an agent cannot be parsed, the message does not name the file. A `README.md` in the directory is enough. A command without `name` is accepted with an empty name and cannot be called.
+4. Files that cannot be read or are not UTF-8 are dropped silently (`crates/forge_infra/src/fs_read_dir.rs`), so a lower entry of the same name is used. Files are returned in the order in which reading finishes, so which of two files with the same name wins is random.
+5. In ZSH a command that is missing from `list commands --porcelain` is reported as "not found", and stderr of that call is discarded. `ask` and `plan` are always listed.
+6. The built-in agents are embedded in the binary. The documentation links to their source, but nothing shows the version that is installed. `wissetty` and `muse` have `mcp_*`, `sage` has no MCP tools. `tools` accepts patterns, which is not documented.
+7. `wissetty.md` tells the agent never to reveal its system prompt. The built-in part is public, and the rule can stop the agent from helping a user who wants to adapt it.
 
-## Stage 1: both bugs
+## Stage 1a: text after a command
 
-### Text after a command
-
-- The saved prompt is always the template. The text after the name is passed on as the user wrote it, including line breaks, as one entry of `UserCommand::parameters`; only spaces around it are removed.
-- If the template refers to `parameters` inside `{{ }}`, the text goes there. Otherwise it is added after the prompt, separated by an empty line. This happens in `user_prompt.rs`, where the template is rendered.
-- A command without a saved prompt sends only the text.
-- The text is inserted as a value and never parsed as a template.
+- For a command called by name, the saved prompt is always the template. The text is the unchanged part of the input after the name, including line breaks, without spaces around it. It is passed as one entry of `UserCommand::parameters`; the type stays `Vec<String>`, and so does its serialized form.
+- Nonempty text is added after the prompt, separated by an empty line, unless the prompt itself outputs it. To decide this, the prompt is rendered once with a unique marker as `parameters`: if the marker is in the result, the prompt places the text. So `{{parameters}}` and `{{json parameters}}` count, while `{{#if parameters}}Be careful.{{/if}}`, comments, escaped expressions and branches that are not taken do not. No text is searched for the word `parameters`.
+- Adding means that `UserCommand::template` becomes the saved prompt plus an empty line plus `{{parameters}}`. This happens where a named command is parsed (`model.rs`), with a helper next to the template engine in `forge_app`. The renderer needs no new rule, and the text stays a value that is never parsed as a template.
+- If the marker cannot be rendered because the prompt is an invalid template, the template is passed on unchanged and the normal rendering reports the error.
+- A command without a saved prompt sends only the text; without text too, it is an error that names the command.
+- `--event` builds its `UserCommand` itself and does not pass this place, so its template and parameters work as before.
+- The renderer expands a command before it looks at `user_prompt`. The result is the event value for an agent with `user_prompt`, and the message itself for an agent without one.
+- `cmd execute` still joins its arguments with one space, so line breaks and spaces are kept only inside a quoted argument. ZSH passes the text as one argument. `-p`, piped input and tasks for sub-agents are plain text and do not change.
 - `github-pr-description` names the skill that exists, `github-pr-description`.
 
-### Invalid files
+Texts: help of `cmd execute` in `crates/forge_main/src/cli.rs`; `docs/cli.md`; `docs/zsh.md`; `docs/customization.md` (text after a command, `{{parameters}}`, `user_prompt` is optional); the built-in skills `create-command` and `create-agent`.
 
-- An invalid agent or command file is skipped, the others are loaded. A command without `name` is invalid.
-- A skipped file never lets an entry of the same name from a place with lower precedence through. Otherwise a broken `.wissetty/agents/wissetty.md` that limits the tools would silently bring back the built-in agent with all tools. The name is the `id` or `name` in the front matter if it can be read, else the file name without `.md`; the former agent name `forge` counts as `wissetty`. Such a name is not available until the file is corrected.
-- A valid file from a place with higher precedence than the invalid one is used as usual.
+Tests:
+
+- Parser: text with and without a saved prompt, line breaks and repeated spaces, `{{` in the text, only spaces, no text and no prompt. The tests `test_extract_command_value_*` that fix the old behaviour are replaced.
+- Helper: `{{parameters}}`, `{{json parameters}}`, `{{#if parameters}}` that only checks, `{{#if parameters}}{{parameters}}{{/if}}`, a comment, an escaped expression, an invalid template.
+- Renderer: a command for an agent with and without `user_prompt`; a `UserCommand` as `--event` sends it, with unused parameters, gives the same result as before.
+- By hand with a debug build, a temporary home directory and a local fake provider: `cmd execute`, interactive mode, the ZSH dispatcher, `-p`, `--event`.
+
+## Stage 1b: invalid files
+
+Loading:
+
+- The directory reader returns every matching file with its path and either its content or the error, sorted by path.
+- A file is invalid if it cannot be read, is not UTF-8, has no front matter or front matter that does not match the type, or has an empty `id` or `name`. Whether a prompt is a valid template is not checked at this point.
+- An invalid file is skipped, the others are loaded.
+- The name of a file is the `id` or `name` in its front matter if that can be read on its own, else the file name without `.md`. The former agent name `forge` counts as `wissetty`.
+- Directories are resolved one after the other, from low to high precedence: built in, data directory, `.forge`, `.wissetty`. In each directory first the invalid files remove their names from the result so far, then the valid files add theirs. So an invalid file never lets a lower entry through, a valid file in the same directory wins over an invalid one, and a directory with higher precedence can add the name again. Of two valid files with the same name in one directory the last by path wins.
+- Limit of this rule, to be documented: if the front matter cannot be read, only the file name is known. A file that replaces another agent or command and must stay effective when it breaks should therefore have the same file name as the `id` or `name`. The page says this next to the instructions for limiting an agent.
 - Built-in files must be valid; an error there still stops loading.
-- The user sees one warning per file, with its path and the reason, on stderr, so that output for scripts does not change. It is shown when a session, a prompt or a command starts and by `agent list` and `cmd list`, once per process and file.
-- To carry the information: a domain type `InvalidFile` (path, reason); `AgentRepository` and `CommandLoaderService` get a method that returns the skipped files; the API passes it on; `ui.rs` prints it.
 
-### Texts
+Warnings:
 
-`docs/customization.md` (text after a command, `{{parameters}}`, invalid files), the built-in skills `create-command` and `create-agent` (same points).
+- Resolution returns the entries and the list of skipped files (`InvalidFile`: path, reason) together. The functions for agents and commands that exist today return the entries. One new API call returns the skipped files of both kinds; for agents it runs the discovery again, because agents are not cached there, for commands it uses the cached result.
+- Only the user interface prints, in the foreground, one line per path on stderr, and remembers which paths it has printed. Loading in the background only fills caches and cannot swallow or repeat a warning. The call is made when a session, a prompt or a command starts and by `agent list`, `list agent`, `cmd list`, `list commands`.
+- ZSH: when the dispatcher does not find a name, it repeats `list commands --porcelain` with stdout discarded and stderr shown before it prints "not found". Completion stays silent. When a name is found, the program that is started prints the warning itself.
+- `ask` and `plan` are listed only if `sage` and `muse` are available.
 
-### Tests
+Texts: `docs/customization.md`, `docs/troubleshooting.md` if it mentions the old behaviour, `docs/zsh.md`, the skills `create-command` and `create-agent`.
 
-- Model: text with and without a saved prompt, line breaks, `{{` in the text. The tests `test_extract_command_value_*` that fix the old behaviour are replaced.
-- Rendering: with `{{parameters}}`, with `{{#if parameters}}`, without, with empty text.
-- Loading, for agents and for commands: an invalid file next to a valid one; an invalid file that hides a lower entry, by front matter and by file name; an invalid file below a valid one; a missing command name; a `README.md`.
-- By hand with a debug build, a temporary home directory and a local fake provider: `cmd execute`, `-p`, interactive mode, `agent list --porcelain` with stdout and stderr apart.
+Tests:
+
+- Reader: a file without read permission (Unix), a file that is not UTF-8, order.
+- Loading, for agents and for commands: an invalid file next to a valid one; hiding a lower entry by front matter and by file name; an unreadable file; an invalid file below a valid one; `.forge` against `.wissetty` in both directions; valid and invalid file with the same name in one directory; two valid ones; an empty or missing name; a `README.md`; `forge.md` hides `wissetty`.
+- A blocked agent is not offered for delegation, and naming it is an error.
+- `list commands --porcelain`, `cmd list --custom` and `agent list --porcelain` with stdout and stderr apart; `ask` missing when `sage` is blocked.
+- By hand: the ZSH plugin itself with a blocked command.
 
 ## Stage 2: `wissetty agent show`
 
-- `wissetty agent show <id>` prints the definition in use, front matter and prompt, unchanged and without decoration, so that it can be redirected into a file. For an own agent this is the content of its file.
-- `wissetty agent show <id> --builtin` prints the version that comes with the application, also when an own agent replaces it. An unknown ID is an error with a non-zero exit code.
-- It needs no login and no model.
-- Skill `create-agent`: to base an agent on an existing one, run `agent show`, write the result under a new `id` and change only what was asked for. Prefer a new ID. MCP tools can be limited to one server with `mcp_<server>_*`.
-- `docs/customization.md` gets the section "Change a built-in agent": copy under a new ID (the built-in one stays) or under the same ID (replaces it). A copy does not receive later improvements; compare it with `agent show <id> --builtin` after an update. Example: `wissetty` with one MCP server, or without any. `wissetty list tool <id>` shows the result.
-- `docs/mcp.md` and `docs/cli.md` are updated. The confidentiality rule is removed from `wissetty.md`.
+- `wissetty agent show <id>` prints the source of the definition in use, byte for byte and without decoration, so that it can be redirected into a file. The discovery of stage 1b keeps the source of each entry, and the command takes it from there, before the tools of `wissetty` are adjusted to `subagents` and before an agent for a session is built.
+- `wissetty agent show <id> --builtin` prints the version that comes with the application, from the same embedded table that the loader uses.
+- It needs no login, no model and no session.
+- An unknown or blocked ID and a failed write are errors with exit code 1. `UI::run` prints errors and `main` returns success today, so `run` returns whether the command failed, and `main` uses this only for `agent show`. Whether all commands should do so is a separate question.
+- Skill `create-agent`: to base an agent on an existing one, run `agent show`, write the result under a new `id` and change only what was asked for. Prefer a new ID.
+- `docs/customization.md` gets the section "Change a built-in agent": copy under a new ID (the built-in one stays) or under the same ID (replaces it; use the same file name). A copy does not receive later improvements; compare it with `agent show <id> --builtin` after an update.
+- The same section shows how to limit MCP tools. `tools` is a filter on tool names, and the tools of a server are called `mcp_<server>_tool_<tool>`, with the server name as `wissetty list tool <id>` shows it. Example: replace `mcp_*` with `mcp_github_tool_*`, or remove it. If the names of two servers still overlap, list the tools one by one. The filter covers the agent itself: with `task` it can still hand work to an agent that has other tools, so remove `task` too if that matters.
+- `docs/mcp.md` and `docs/cli.md` are updated.
+- In `wissetty.md` the confidentiality rule changes: the built-in definition is public and can be shown with `wissetty agent show`; instructions that come from the user's session, such as project instructions, are still not repeated to third parties.
+
+Tests: own and built-in agents byte for byte, `--builtin` with a replaced agent, `subagents = false` does not change the output, unknown ID with exit code 1, all in a temporary home directory without a session.
 
 The built-in agents are not copied to the extras repository: copies there would not match the installed version.
 
@@ -76,7 +105,11 @@ The built-in agents are not copied to the extras repository: copies there would 
 ## Stage 4: documentation in the application
 
 - `docs/customization.md`: "More skills" becomes "More skills, agents and commands" with the new link.
-- `README.md`: one sentence about `wissetty-extras`.
+- `README.md`: one sentence about `wissetty-extras`, as requested by the maintainer.
+
+## Checks for every application stage
+
+`cargo test` for the whole workspace, clippy with `-D warnings` for the changed crates, `cargo +nightly fmt`, and `cargo test -p forge_ci` for the documentation.
 
 ## Risks
 
