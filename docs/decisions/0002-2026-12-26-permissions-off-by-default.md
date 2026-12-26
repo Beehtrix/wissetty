@@ -1,6 +1,8 @@
-# The agent does not ask by default
+# 0002: The agent does not ask by default
 
-Decided in December 2026 for v1.0.0.
+- **Date:** 2026-12-26
+- **Status:** in force
+- **Source:** [#78](https://github.com/aigent-ist/wissetty/pull/78)
 
 ## Decision
 

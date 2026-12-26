@@ -186,6 +186,97 @@ fn test_decision_index_links_to_every_record() {
     assert_eq!(actual, expected);
 }
 
+/// Returns what is wrong with the number, date, status or source of a decision
+/// record, or with its row in the index.
+fn decision_faults(number: usize, name: &str, record: &str, index: &str) -> Vec<String> {
+    let mut parts = name.splitn(5, '-');
+    let prefix = parts.next().unwrap_or_default();
+    let date = parts.by_ref().take(3).collect::<Vec<_>>().join("-");
+    let field = |label: &str| {
+        record
+            .lines()
+            .find_map(|line| line.strip_prefix(&format!("- **{label}:** ")))
+            .unwrap_or_default()
+    };
+    let is_date = date.len() == 10
+        && date.split('-').map(str::len).eq([4, 2, 2])
+        && date.chars().all(|c| c.is_ascii_digit() || c == '-');
+    let source = "https://github.com/aigent-ist/wissetty/";
+    let status = field("Status");
+    let row = index
+        .lines()
+        .find(|line| line.starts_with(&format!("| {prefix} | {date} | ")))
+        .unwrap_or_default();
+
+    [
+        (
+            prefix == format!("{number:04}"),
+            "number is not the next one",
+        ),
+        (is_date, "file name has no date"),
+        (
+            record.starts_with(&format!("# {prefix}: ")),
+            "title has no number",
+        ),
+        (field("Date") == date, "date differs from the file name"),
+        (
+            status == "in force" || status.starts_with("replaced by "),
+            "status is missing or unknown",
+        ),
+        (
+            field("Source").contains(source),
+            "source has no pull request or issue",
+        ),
+        (
+            row.contains(&format!("]({name})")) && row.contains(&format!(" | {status} | ")),
+            "row in the index is missing or different",
+        ),
+    ]
+    .into_iter()
+    .filter(|(ok, _)| !ok)
+    .map(|(_, fault)| format!("{name}: {fault}"))
+    .collect()
+}
+
+#[test]
+fn test_decisions_have_a_number_a_date_and_a_source() {
+    let fixture = fs::read_to_string(root().join("docs/decisions/README.md")).unwrap();
+
+    let actual: Vec<String> = project_pages()
+        .into_iter()
+        .filter(|page| page.starts_with("docs") && !page.ends_with("README.md"))
+        .enumerate()
+        .flat_map(|(index, page)| {
+            let record = fs::read_to_string(root().join(&page)).unwrap();
+            let name = page.file_name().unwrap().to_str().unwrap();
+            decision_faults(index + 1, name, &record, &fixture)
+        })
+        .collect();
+
+    let expected: Vec<String> = vec![];
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_decision_faults_are_found() {
+    let fixture = "# Topic\n\nDecided in December 2026.\n";
+
+    let actual = decision_faults(2, "0001-topic.md", fixture, "");
+
+    let expected = [
+        "number is not the next one",
+        "file name has no date",
+        "title has no number",
+        "date differs from the file name",
+        "status is missing or unknown",
+        "source has no pull request or issue",
+        "row in the index is missing or different",
+    ]
+    .map(|fault| format!("0001-topic.md: {fault}"))
+    .to_vec();
+    assert_eq!(actual, expected);
+}
+
 #[test]
 fn test_provider_tables_match_the_built_in_providers() {
     let fixture = fs::read_to_string(root().join("docs/providers.md")).unwrap();
