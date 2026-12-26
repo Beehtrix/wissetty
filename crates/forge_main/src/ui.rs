@@ -834,8 +834,16 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
 
                 match &cmd.command {
                     SelectCommand::File { query } => {
-                        if let Some(file) =
-                            crate::completer::select_workspace_file(&self.state.cwd, query.clone())?
+                        let files = crate::completer::list_workspace_files(&self.state.cwd);
+                        if files.is_empty() {
+                            // The shell plugin reads the choice from stdout. The blank lines
+                            // keep the message clear of the prompt that is drawn again.
+                            let title = TitleFormat::info(
+                                "No files found. Files ignored by Git are left out.",
+                            );
+                            self.writeln_to_stderr(format!("\n{}\n", title.display()))?;
+                        } else if let Some(file) =
+                            crate::completer::select_workspace_file(files, query.clone())?
                         {
                             self.writeln(file)?;
                         }

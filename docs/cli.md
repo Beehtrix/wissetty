@@ -112,7 +112,7 @@ Names in parentheses are aliases. `<…>` is required and `[…]` is optional.
 
 ### Pickers for scripts
 
-`select` opens a list in the terminal and prints your choice, or nothing if you cancel. `--query` fills in the search.
+`select` opens a list in the terminal and prints your choice, or nothing if you cancel. `select file` says on stderr when there are no files. `--query` fills in the search.
 
 | Command | Prints |
 | --- | --- |
