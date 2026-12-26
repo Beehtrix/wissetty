@@ -25,7 +25,7 @@ A project's `.mcp.json` can start programs on your machine, so Wissetty asks bef
 - **Accept:** the servers in the file are used. A project server replaces your own server of the same name.
 - **Reject:** nothing in the file is used. Your own servers stay as they are, also when the file uses one of their names.
 
-Wissetty remembers both answers in `.mcp_trust.json` in the data directory and asks again when the file changes. Without a terminal, for example in a script, it cannot ask, and the file is recorded as rejected. To decide again, delete the entry from `.mcp_trust.json`. Your user configuration is always trusted.
+Wissetty remembers both answers in `.mcp_trust.json` in the data directory and asks again when the file changes. If you close the question without an answer, or there is no terminal, for example in a script, the file is not used this time, and Wissetty asks at the next start. To use a project server in a script, accept the file once in a terminal. To change an answer, delete the entry from `.mcp_trust.json`. Your user configuration is always trusted.
 
 ## Connect local and remote servers
 
@@ -110,6 +110,6 @@ wissetty mcp remove --scope user <name>    # from the user file
 
 The agents `wissetty` and `muse` can use all MCP tools. For your own agent add `mcp_*` to its [`tools`](customization.md#define-an-agent).
 
-[Restricted mode](security-and-privacy.md#restricted-mode-and-permission-rules) does not check calls to MCP tools. Connect only servers you trust. What a server returns becomes part of the conversation and is sent to your model provider.
+In [restricted mode](security-and-privacy.md#restricted-mode-and-permission-rules) calls to MCP tools are checked against the `mcp` rules in `permissions.yaml`. The rules see the name of a tool, not what it does. Connect only servers you trust. What a server returns becomes part of the conversation and is sent to your model provider.
 
 If a server does not start, see [Troubleshooting](troubleshooting.md#zsh-and-mcp-diagnostics).

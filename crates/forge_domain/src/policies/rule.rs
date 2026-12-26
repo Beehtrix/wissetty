@@ -39,6 +39,14 @@ pub struct Fetch {
     pub dir: Option<String>,
 }
 
+/// Rule for calls of MCP tools with a pattern for the tool name
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+pub struct McpRule {
+    pub mcp: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dir: Option<String>,
+}
+
 /// Rules that define what operations are covered by a policy
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
@@ -51,6 +59,8 @@ pub enum Rule {
     Execute(ExecuteRule),
     /// Rule for network fetch operations with a URL pattern
     Fetch(Fetch),
+    /// Rule for calls of MCP tools with a pattern for the tool name
+    Mcp(McpRule),
 }
 
 impl Rule {
@@ -93,6 +103,15 @@ impl Rule {
                                    * directory */
                 };
                 url_matches && dir_matches
+            }
+            (Rule::Mcp(rule), PermissionOperation::Mcp { tool, cwd }) => {
+                let tool_matches = match_pattern(&rule.mcp, tool);
+                let dir_matches = match &rule.dir {
+                    Some(wd_pattern) => match_pattern(wd_pattern, cwd),
+                    None => true, /* If no working directory pattern is specified, it matches any
+                                   * directory */
+                };
+                tool_matches && dir_matches
             }
             _ => false,
         }
@@ -157,6 +176,16 @@ impl Display for Fetch {
     }
 }
 
+impl Display for McpRule {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        if let Some(wd) = &self.dir {
+            write!(f, "mcp '{}' in '{}'", self.mcp, wd)
+        } else {
+            write!(f, "mcp '{}'", self.mcp)
+        }
+    }
+}
+
 impl Display for Rule {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -164,6 +193,7 @@ impl Display for Rule {
             Rule::Read(rule) => write!(f, "{rule}"),
             Rule::Execute(rule) => write!(f, "{rule}"),
             Rule::Fetch(rule) => write!(f, "{rule}"),
+            Rule::Mcp(rule) => write!(f, "{rule}"),
         }
     }
 }
@@ -175,6 +205,30 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn test_mcp_rule_matches_tool_name_and_directory() {
+        let fixture = |mcp: &str, dir: Option<&str>| {
+            Rule::Mcp(McpRule { mcp: mcp.to_string(), dir: dir.map(str::to_string) })
+        };
+        let operation = PermissionOperation::Mcp {
+            tool: "mcp_github_tool_create_issue".to_string(),
+            cwd: PathBuf::from("/home/user/project"),
+        };
+
+        let actual = [
+            fixture("*", None),
+            fixture("mcp_github_*", None),
+            fixture("mcp_github_*", Some("/home/user/*")),
+            fixture("mcp_github_*", Some("/srv/*")),
+            fixture("mcp_notes_*", None),
+            Rule::Execute(ExecuteRule { command: "*".to_string(), dir: None }),
+        ]
+        .map(|rule| rule.matches(&operation));
+
+        let expected = [true, true, true, false, false, false];
+        assert_eq!(actual, expected);
+    }
 
     fn fixture_write_operation() -> PermissionOperation {
         PermissionOperation::Write {

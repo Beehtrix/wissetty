@@ -129,6 +129,15 @@ async fn run() -> Result<()> {
             );
             eprintln!("{}", TitleFormat::warning(message).display());
         }
+
+        let names = ConfigReader::ignored_dotenv_vars();
+        if !names.is_empty() {
+            let message = format!(
+                "Ignored these variables, a .env file may not set them: {}",
+                names.join(", ")
+            );
+            eprintln!("{}", TitleFormat::warning(message).display());
+        }
     }
 
     // Handle worktree creation if specified

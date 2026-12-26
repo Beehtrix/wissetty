@@ -4,8 +4,8 @@ use std::sync::{Arc, LazyLock};
 use anyhow::Context;
 use bytes::Bytes;
 use forge_app::domain::{
-    ExecuteRule, Fetch, Permission, PermissionOperation, Policy, PolicyConfig, PolicyEngine,
-    ReadRule, Rule, WriteRule,
+    ExecuteRule, Fetch, McpRule, Permission, PermissionOperation, Policy, PolicyConfig,
+    PolicyEngine, ReadRule, Rule, WriteRule,
 };
 use forge_app::{
     DirectoryReaderInfra, EnvironmentInfra, FileInfoInfra, FileReaderInfra, FileWriterInfra,
@@ -26,6 +26,28 @@ pub enum PolicyPermission {
     /// Accept the operation and remember this choice for similar operations
     #[strum(to_string = "Accept and Remember")]
     AcceptAndRemember,
+}
+
+/// Longest part of a command shown in a question. The full command is printed
+/// above it.
+const MAX_COMMAND_LENGTH: usize = 60;
+
+/// Fits a command into the single line of a question: control characters are
+/// escaped and a long command is cut with an ellipsis.
+fn shorten_command(command: &str) -> String {
+    let mut line = String::new();
+    for character in command.trim().chars() {
+        if character.is_control() {
+            line.extend(character.escape_default());
+        } else {
+            line.push(character);
+        }
+    }
+    if line.chars().count() > MAX_COMMAND_LENGTH {
+        line = line.chars().take(MAX_COMMAND_LENGTH).collect();
+        line.push('…');
+    }
+    line
 }
 
 #[derive(Clone)]
@@ -180,11 +202,17 @@ where
                     PermissionOperation::Write { message, .. } => {
                         format!("{message}. How would you like to proceed?")
                     }
-                    PermissionOperation::Execute { .. } => {
-                        "How would you like to proceed?".to_string()
+                    PermissionOperation::Execute { command, .. } => {
+                        format!(
+                            "Run command: `{}`. How would you like to proceed?",
+                            shorten_command(command)
+                        )
                     }
                     PermissionOperation::Fetch { message, .. } => {
                         format!("{message}. How would you like to proceed?")
+                    }
+                    PermissionOperation::Mcp { tool, .. } => {
+                        format!("Call MCP tool: {tool}. How would you like to proceed?")
                     }
                 };
 
@@ -240,6 +268,11 @@ fn create_policy_for_operation(
             permission: Permission::Allow,
             rule: Rule::Fetch(Fetch { url: site_pattern(url), dir: None }),
         }),
+        // Only this one tool is remembered, not the whole server
+        PermissionOperation::Mcp { tool, cwd: _ } => Some(Policy::Simple {
+            permission: Permission::Allow,
+            rule: Rule::Mcp(McpRule { mcp: Pattern::escape(tool), dir: None }),
+        }),
         // Only the exact command is remembered. A pattern such as `git status*`
         // would also allow `git status; rm -rf .`.
         PermissionOperation::Execute { command, cwd: _ } => {
@@ -269,6 +302,64 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    fn mcp_fixture(tool: &str) -> PermissionOperation {
+        PermissionOperation::Mcp { tool: tool.to_string(), cwd: PathBuf::from("/test/cwd") }
+    }
+
+    #[test]
+    fn test_default_policies_allow_mcp_tools() {
+        let fixture = PolicyEngine::new(&DEFAULT_POLICIES);
+        let actual = fixture.can_perform(&mcp_fixture("mcp_github_tool_search"));
+        let expected = Permission::Allow;
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_policies_without_mcp_rule_ask_about_mcp_tools() {
+        let fixture: PolicyConfig = serde_norway::from_str(
+            "policies:\n  - permission: allow\n    rule:\n      command: \"*\"\n",
+        )
+        .unwrap();
+        let actual =
+            PolicyEngine::new(&fixture).can_perform(&mcp_fixture("mcp_github_tool_search"));
+        let expected = Permission::Confirm;
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_remembered_mcp_tool_allows_only_that_tool() {
+        let fixture = create_policy_for_operation(&mcp_fixture("mcp_github_tool_search"), None);
+        let policies = PolicyConfig::new().add_policy(fixture.unwrap());
+        let engine = PolicyEngine::new(&policies);
+
+        let actual = [
+            "mcp_github_tool_search",
+            "mcp_github_tool_search_code",
+            "mcp_notes_tool_search",
+        ]
+        .map(|tool| engine.can_perform(&mcp_fixture(tool)));
+
+        let expected = [Permission::Allow, Permission::Confirm, Permission::Confirm];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_shorten_command_keeps_a_short_command() {
+        let actual = shorten_command("git status");
+        let expected = "git status";
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_shorten_command_fits_one_line() {
+        let fixture = format!("echo a\n\u{1b}[2K{}", "b".repeat(80));
+
+        let actual = shorten_command(&fixture);
+
+        let expected = format!("echo a\\n\\u{{1b}}[2K{}…", "b".repeat(43));
+        assert_eq!(actual, expected);
+    }
 
     #[test]
     fn test_create_policy_for_read_operation() {

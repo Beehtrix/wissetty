@@ -55,7 +55,7 @@ wissetty mcp show <name>
 wissetty mcp reload
 ```
 
-- **A project server is ignored:** the project's `.mcp.json` was rejected, perhaps because Wissetty ran without a terminal and could not ask. See [Trust a project server](mcp.md#trust-a-project-server).
+- **A project server is ignored:** the project's `.mcp.json` was rejected, or not accepted yet. Without a terminal Wissetty cannot ask. See [Trust a project server](mcp.md#trust-a-project-server).
 - **A local server does not start:** run its `command` with its `args` in the terminal and read the error.
 - **A remote server refuses access:** sign in again with `wissetty mcp logout <name>` and `wissetty mcp login <name>`. If a header uses `{{env.NAME}}`, check that the variable is set.
 - **A server is slow:** raise its `timeout`.
