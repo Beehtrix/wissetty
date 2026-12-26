@@ -51,3 +51,6 @@ bench/__pycache__
 
 # Syntax fixtures must be tracked
 !crates/forge_repo/src/fixtures/syntax/javascript/*.js
+
+# The command of the npm package
+!npm/cli/bin/wissetty.js
