@@ -76,7 +76,7 @@ Names in parentheses are aliases. `<…>` is required and `[…]` is optional.
 | `commit [--preview] [--max-diff <bytes>] [hint…]` | Commit with a [generated message](usage.md#work-with-git), or only print it. The limit is 100000 bytes by default and at least 5000. |
 | `suggest <description>` | Print a shell command for the description |
 | `cmd list [--custom]` | List commands (`command`, `commands`) |
-| `cmd execute <name> [text…]` | Send the saved prompt of a [custom command](customization.md#create-and-run-a-custom-command). Text after the name is sent instead of the saved prompt. |
+| `cmd execute <name> [text…]` | Send the saved prompt of a [custom command](customization.md#create-and-run-a-custom-command). Text after the name is sent together with it. Put `--` before the name if the text has words that start with a hyphen: `cmd execute -- check --diff`. |
 
 `git diff | wissetty commit --preview` uses the diff from the pipe.
 

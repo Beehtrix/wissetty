@@ -34,7 +34,7 @@ Report what you fixed and what is still open. Do not commit anything.
 
 - Always give both `name` and `description`. The name comes from the front matter, not from the file name.
 - Use lowercase letters, digits and hyphens in the name, starting with a verb if possible, and the same name for the file.
-- Write a complete prompt that works without further input. Do not rely on text that the user types after the name.
+- Write a complete prompt that works without further input. Text that the user types after the name is added to the end of the prompt. Write `{{parameters}}` where it should go instead.
 - Name the exact commands to run when the project has them.
 - Say what the result should be and what the agent must not do.
 
