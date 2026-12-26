@@ -541,8 +541,8 @@ pub enum AppCommand {
     #[strum(props(usage = "Exit the application"))]
     Exit,
 
-    /// Reports that updates are disabled in this build
-    #[strum(props(usage = "Show how to update Wissetty (automatic updates are disabled)"))]
+    /// Shows how to update Wissetty
+    #[strum(props(usage = "Show how to update Wissetty (it never updates itself)"))]
     Update,
 
     /// Switch to "wissetty" agent.

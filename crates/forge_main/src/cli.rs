@@ -134,8 +134,7 @@ pub enum TopLevelCommand {
     /// Process JSONL data through LLM with schema-constrained tools.
     Data(DataCommandGroup),
 
-    /// Show how to update Wissetty (automatic updates are disabled in this
-    /// build).
+    /// Show how to update Wissetty (it never updates itself).
     Update(UpdateArgs),
 
     /// Setup zsh integration by updating .zshrc with plugin and theme (alias
@@ -815,7 +814,7 @@ impl From<DataCommandGroup> for forge_domain::DataGenerationParameters {
 /// Update command arguments.
 #[derive(Parser, Debug, Clone)]
 pub struct UpdateArgs {
-    /// Reserved for future use; has no effect while updates are disabled.
+    /// Reserved for future use; has no effect, because nothing is installed.
     #[arg(long, default_value_t = false)]
     pub no_confirm: bool,
 }
