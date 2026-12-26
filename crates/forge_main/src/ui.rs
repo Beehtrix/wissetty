@@ -4570,7 +4570,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                     "Wissetty no longer reads API keys from environment variables.",
                 )
                 .sub_title(
-                    "Learn more: https://github.com/aigent-ist/wissetty#provider-configuration",
+                    "Learn more: https://github.com/aigent-ist/wissetty/blob/main/docs/providers.md",
                 ),
             )?;
 
