@@ -1,0 +1,79 @@
+# Troubleshooting
+
+## Check the binary and effective settings
+
+```bash
+wissetty --version
+command -v wissetty       # which program runs
+wissetty config path      # which configuration file is used
+wissetty config list      # the settings after files and variables are applied
+wissetty info             # version, paths, provider and model
+```
+
+- **`command not found`:** add `~/.cargo/bin` to your `PATH` and open a new terminal.
+- **`Failed to read the Wissetty configuration`:** the configuration file or a `WISSETTY_*` variable has an invalid value. Compare it with [Configuration](configuration.md#toml-and-schema).
+- **A change in the file has no effect:** an environment variable or a `.env` file sets the same key and wins. `wissetty config list` shows the result. In ZSH, a session choice may also apply; `:config-reload` removes it.
+- **Settings or conversations of ForgeCode appear:** Wissetty still uses the ForgeCode directory. See [Moving from ForgeCode](moving-from-forgecode.md).
+- **Boxes or question marks instead of icons:** install a [Nerd Font](https://www.nerdfonts.com/) or set `NERD_FONT=0`.
+- **`No such device or address`:** the command needs a terminal, for example to show a picker. Name everything it could ask for as an argument.
+
+## Provider and model failures
+
+[Diagnose authentication and model errors](providers.md#diagnose-authentication-and-model-errors) lists the common messages. In addition:
+
+- **Certificate errors behind a company proxy:** add the proxy's certificate to [`http.root_cert_paths`](configuration.md#http-network-connections).
+- **Timeouts with slow local models:** raise `http.read_timeout_secs`.
+- **Errors about several system messages:** set `merge_system_messages = true`.
+- **Errors about tools:** the model does not support tool calls. Choose another one, or set `tool_supported = false` to chat without tools.
+- **The agent stops and asks whether to continue:** it reached `max_requests_per_turn` or `max_tool_failure_per_turn`.
+- **A long command is cut off:** raise `tool_timeout_secs`.
+
+To see exactly what is sent, set `debug_requests` to a file path, repeat the prompt, and remove the setting again. The file contains your prompts and code.
+
+## Missing conversations or commands
+
+- **A conversation is missing from the list:** lists show only conversations of the current directory. Change to the directory where you started it, or open it by its ID with `wissetty conversation resume <id>`.
+- **A deleted conversation is still there:** run `conversation delete` in the directory it belongs to.
+- **Your agent, skill or command is missing:** start Wissetty in the directory that contains `.wissetty/`, not below it. Check the front matter; one invalid agent or command file stops all files of that kind from loading. See [Discovery and precedence](customization.md#discovery-and-precedence).
+- **`:doctor`, `:kb` or `:usage` does not work in ZSH:** use `wissetty zsh doctor` and `wissetty zsh keyboard`. `/usage` exists only in the interactive mode.
+
+## ZSH and MCP diagnostics
+
+```bash
+wissetty zsh doctor
+```
+
+- **`command not found: :` or nothing happens:** the plugin is not loaded. Run `wissetty zsh setup`, then `exec zsh`.
+- **`:` commands start `forge`:** the ForgeCode plugin is still loaded in `.zshrc`. See [Switch the ZSH integration](moving-from-forgecode.md#switch-the-zsh-integration).
+- **The setup reports incomplete markers:** `.zshrc` contains only one of the two marker lines. Restore the other one or delete the rest of the block, then run the setup again.
+
+For MCP:
+
+```bash
+wissetty mcp list
+wissetty mcp show <name>
+wissetty mcp reload
+```
+
+- **A project server is ignored:** the project's `.mcp.json` was rejected, perhaps because Wissetty ran without a terminal and could not ask. See [Trust a project server](mcp.md#trust-a-project-server).
+- **A local server does not start:** run its `command` with its `args` in the terminal and read the error.
+- **A remote server refuses access:** sign in again with `wissetty mcp logout <name>` and `wissetty mcp login <name>`. If a header uses `{{env.NAME}}`, check that the variable is set.
+- **A server is slow:** raise its `timeout`.
+
+## Collect and redact logs
+
+```bash
+wissetty logs                  # follow the current log
+wissetty logs -n 200 --no-follow
+wissetty logs --list           # all log files
+```
+
+Logs are in `logs/` in the data directory, one file per day, kept for 7 days. For more detail set the level for one run:
+
+```bash
+WISSETTY_LOG=forge=debug wissetty
+```
+
+`wissetty logs` needs the `tail` program.
+
+If you cannot solve the problem, open an [issue](https://github.com/aigent-ist/wissetty/issues) with the version, your operating system, what you did and the error message. Before you attach a log or an exported conversation, remove API keys, private paths, prompts and code. Report security problems [privately](../SECURITY.md).
