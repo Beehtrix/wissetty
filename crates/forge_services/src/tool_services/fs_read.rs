@@ -29,6 +29,18 @@ fn truncate_line(line: &str, max_length: usize) -> String {
     }
 }
 
+/// Extensions of files that are always read as text, whatever bytes they
+/// contain. Formats that can also be shown as an image, such as SVG, are left
+/// out on purpose.
+const TEXT_EXTENSIONS: &[&str] = &[
+    "bash", "c", "cc", "cjs", "conf", "cpp", "cs", "css", "csv", "cts", "cxx", "dart", "ex", "exs",
+    "fish", "go", "gradle", "graphql", "h", "hpp", "hs", "htm", "html", "ini", "java", "js",
+    "json", "jsonc", "jsonl", "jsx", "kt", "kts", "less", "lua", "md", "mdx", "mjs", "mts", "php",
+    "pl", "proto", "ps1", "py", "pyi", "r", "rb", "rs", "rst", "sass", "scala", "scss", "sh",
+    "sql", "svelte", "swift", "tf", "toml", "ts", "tsx", "txt", "vue", "xml", "yaml", "yml", "zig",
+    "zsh",
+];
+
 /// Detects the MIME type of a file based on extension and content
 fn detect_mime_type(path: &Path, content: &[u8]) -> String {
     let extension = path
@@ -39,10 +51,8 @@ fn detect_mime_type(path: &Path, content: &[u8]) -> String {
     // Text extensions are authoritative because source files can contain
     // embedded magic-byte literals that infer would otherwise misclassify.
     match extension.as_deref() {
-        Some(
-            "txt" | "md" | "rs" | "toml" | "yaml" | "yml" | "json" | "js" | "ts" | "py" | "sh",
-        ) => return "text/plain".to_string(),
         Some("ipynb") => return "application/json".to_string(),
+        Some(ext) if TEXT_EXTENSIONS.contains(&ext) => return "text/plain".to_string(),
         _ => {}
     }
 
@@ -365,7 +375,8 @@ mod tests {
     #[test]
     fn test_detect_mime_type_prefers_known_text_extensions() {
         let fixture = [
-            "txt", "md", "rs", "toml", "yaml", "yml", "json", "js", "ts", "py", "sh",
+            "txt", "md", "rs", "toml", "yaml", "yml", "json", "js", "ts", "py", "sh", "tsx", "jsx",
+            "go", "java", "c", "h", "cpp", "html", "css", "sql", "TSX",
         ];
         let content = typescript_with_embedded_pdf_magic();
         let actual = fixture.map(|extension| {
