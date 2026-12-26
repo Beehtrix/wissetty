@@ -93,15 +93,6 @@ impl Cli {
             Some(TopLevelCommand::Config(group)) if matches!(group.command, ConfigCommand::Migrate)
         )
     }
-
-    /// Returns true for `agent show`, which ends with an exit code other than 0
-    /// if it fails.
-    pub fn is_agent_show(&self) -> bool {
-        matches!(
-            &self.subcommands,
-            Some(TopLevelCommand::Agent(group)) if matches!(group.command, AgentCommand::Show { .. })
-        )
-    }
 }
 
 #[derive(Subcommand, Debug, Clone)]
@@ -1924,18 +1915,6 @@ mod tests {
         let fixture = Cli::parse_from(["wissetty", "doctor"]);
         let actual = matches!(fixture.subcommands, Some(TopLevelCommand::Doctor(_)));
         assert_eq!(actual, true);
-    }
-
-    #[test]
-    fn test_is_agent_show() {
-        let actual = [
-            Cli::parse_from(["wissetty", "agent", "show", "sage"]),
-            Cli::parse_from(["wissetty", "agent", "list"]),
-            Cli::parse_from(["wissetty"]),
-        ]
-        .map(|fixture| fixture.is_agent_show());
-        let expected = [true, false, false];
-        assert_eq!(actual, expected);
     }
 
     #[test]

@@ -1,5 +1,6 @@
 //! Runs the real binary behind a proxy that records and refuses every request,
-//! to check that it contacts only the provider the user has chosen.
+//! to check that it contacts only the provider the user has chosen and that a
+//! failed command is visible to scripts.
 #![cfg(unix)]
 
 use std::collections::BTreeSet;
@@ -65,9 +66,10 @@ fn fixture_config(dir: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Runs the binary with nothing from the environment of the test
-fn run(args: &[&str], dir: &Path, proxy: &RecordingProxy) -> anyhow::Result<()> {
-    Command::new(env!("CARGO_BIN_EXE_wissetty"))
+/// Runs the binary with nothing from the environment of the test and returns
+/// its exit code
+fn run(args: &[&str], dir: &Path, proxy: &RecordingProxy) -> anyhow::Result<Option<i32>> {
+    let output = Command::new(env!("CARGO_BIN_EXE_wissetty"))
         .args(args)
         .current_dir(dir)
         .env_clear()
@@ -79,7 +81,7 @@ fn run(args: &[&str], dir: &Path, proxy: &RecordingProxy) -> anyhow::Result<()> 
         .env("ALL_PROXY", &proxy.url)
         .stdin(Stdio::null())
         .output()?;
-    Ok(())
+    Ok(output.status.code())
 }
 
 #[test]
@@ -110,6 +112,34 @@ fn test_only_the_chosen_provider_is_contacted() {
         ("list provider".to_string(), vec![]),
         ("list model".to_string(), vec![]),
         ("-p hi".to_string(), vec!["api.openai.com:443".to_string()]),
+    ];
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_failed_commands_exit_with_an_error_code() {
+    let fixture = tempfile::tempdir().unwrap();
+    fixture_config(fixture.path()).unwrap();
+    let proxy = RecordingProxy::start().unwrap();
+    let commands: &[&[&str]] = &[
+        &["info"],
+        &["agent", "show", "sage"],
+        &["agent", "show", "missing"],
+        &["mcp", "show", "missing"],
+        &["-p", "hi"],
+    ];
+
+    let actual: Vec<_> = commands
+        .iter()
+        .map(|args| (args.join(" "), run(args, fixture.path(), &proxy).unwrap()))
+        .collect();
+
+    let expected = vec![
+        ("info".to_string(), Some(0)),
+        ("agent show sage".to_string(), Some(0)),
+        ("agent show missing".to_string(), Some(1)),
+        ("mcp show missing".to_string(), Some(1)),
+        ("-p hi".to_string(), Some(1)),
     ];
     assert_eq!(actual, expected);
 }
