@@ -1038,7 +1038,7 @@ nix run .
 
 ## Community
 
-Report bugs and suggest features in [GitHub issues](https://github.com/aigent-ist/wissetty/issues). See [CONTRIBUTING.md](CONTRIBUTING.md) before you send a change and [SECURITY.md](SECURITY.md) to report a vulnerability.
+Report bugs and suggest features in [GitHub issues](https://github.com/aigent-ist/wissetty/issues). See [CONTRIBUTING.md](CONTRIBUTING.md) before you send a change and [SECURITY.md](SECURITY.md) to report a vulnerability. Everyone who takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ---
 
