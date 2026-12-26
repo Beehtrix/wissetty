@@ -25,6 +25,15 @@ Review snapshot changes with `cargo insta review` before you commit them.
 - Keep one topic per pull request and add tests for behaviour changes.
 - The files in `.github/workflows` that start with a generated-file warning come from `crates/forge_ci`. Change the generator, not the YAML.
 
+## Dependencies
+
+Every dependency must come from crates.io and have a license that `deny.toml` allows. GPL, AGPL and LGPL are not allowed. The check runs on every pull request and before the release binaries are built. To run it locally:
+
+```bash
+cargo install cargo-deny --locked
+cargo deny --locked check licenses sources
+```
+
 ## Releases
 
 Release Drafter keeps a draft of the next release, starting at v1.0.0. To release it:

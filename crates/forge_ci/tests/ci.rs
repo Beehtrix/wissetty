@@ -34,3 +34,8 @@ fn test_autofix_workflow() {
 fn test_audit_workflow() {
     workflow::generate_audit_workflow();
 }
+
+#[test]
+fn test_licenses_workflow() {
+    workflow::generate_licenses_workflow();
+}
