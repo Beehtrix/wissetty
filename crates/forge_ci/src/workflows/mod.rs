@@ -8,6 +8,7 @@ mod licenses;
 mod npm;
 mod release_drafter;
 mod release_publish;
+mod sign_off;
 mod stale;
 
 pub use audit::*;
@@ -18,4 +19,5 @@ pub use licenses::*;
 pub use npm::*;
 pub use release_drafter::*;
 pub use release_publish::*;
+pub use sign_off::*;
 pub use stale::*;

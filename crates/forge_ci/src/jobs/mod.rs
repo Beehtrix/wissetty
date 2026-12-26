@@ -8,6 +8,7 @@ mod npm_publish_job;
 mod release_build_job;
 mod release_draft_pr;
 mod release_publish_job;
+mod sign_off_job;
 
 pub use draft_release_update_job::*;
 pub use label_sync_job::*;
@@ -17,3 +18,4 @@ pub use npm_publish_job::*;
 pub use release_build_job::*;
 pub use release_draft_pr::*;
 pub use release_publish_job::*;
+pub use sign_off_job::*;
