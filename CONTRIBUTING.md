@@ -47,7 +47,7 @@ The workflow builds every binary, starts those that its runners can start, and u
 
 The npm workflow publishes the binaries of a published release as `@wissetty/cli`. Run it on `main` with the tag of the release. It can be run again for the same tag, because it skips the packages that are already published.
 
-There is no npm token in this repository. Each of the eight packages has the workflow file `npm.yml` as its trusted publisher in the npm settings. npm can only trust a workflow for a package that exists, so an owner of the npm organization publishes the first version by hand, with Node.js 24:
+There is no npm token in this repository. Each of the eight packages has the workflow file `npm.yml` as its trusted publisher in the npm settings. npm can only trust a workflow for a package that exists, so the owner of the npm account `wissetty` publishes the first version by hand, with Node.js 24:
 
 ```bash
 gh release download v1.0.0 --repo aigent-ist/wissetty --dir files
