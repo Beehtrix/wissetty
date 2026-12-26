@@ -87,7 +87,7 @@ impl From<ReleaseBuilderJob> for Job {
             .add_step(
                 actions::cargo("Build Binary")
                     .add_with(("command", "build --release"))
-                    .add_with(("args", "--target ${{ matrix.target }}"))
+                    .add_with(("args", "--locked --target ${{ matrix.target }}"))
                     .add_with(("use-cross", "${{ matrix.cross }}"))
                     .add_with(("cross-version", "0.2.5"))
                     .add_env(("RUSTFLAGS", "${{ env.RUSTFLAGS }}"))
