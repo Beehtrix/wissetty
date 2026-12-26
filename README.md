@@ -7,6 +7,7 @@
 <p align="center">An AI assistant for developers, DevOps, SysOps, SRE and everyone else who works in the terminal</p>
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=for-the-badge)](LICENSE)
+[![DCO](https://img.shields.io/badge/DCO-sign--off-blue?style=for-the-badge)](CONTRIBUTING.md)
 [![Discord](https://img.shields.io/discord/1586359833467166761?style=for-the-badge&cacheSeconds=120&logo=discord)](https://discord.gg/2HmEMf9YKv)
 
 ## What Wissetty does
