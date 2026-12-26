@@ -254,7 +254,11 @@ mod tests {
 
         assert_eq!(command.name.as_str(), "github-pr-description");
         assert!(!command.description.is_empty());
-        assert!(command.prompt.is_some());
+        let prompt = command
+            .prompt
+            .as_ref()
+            .expect("The command should have a prompt");
+        assert!(prompt.contains("`github-pr-description` skill"));
     }
 
     #[test]
