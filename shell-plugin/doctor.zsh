@@ -563,7 +563,7 @@ fi
 if [[ "$nerd_font_disabled" == "false" ]]; then
     echo ""
     echo "$(yellow "Visual Check [Manual Verification Required]")"
-echo "   $(bold "󱙺 FORGE 33.0k") $(cyan " tonic-1.0")"
+echo "   $(bold "󱙺 WISSETTY 33.0k") $(cyan " tonic-1.0")"
     echo ""
     echo "   Wissetty uses Nerd Fonts to enrich cli experience, can you see all the icons clearly without any overlap?"
     echo "   If you see boxes (□) or question marks (?), install a Nerd Font from:"

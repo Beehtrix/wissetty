@@ -60,7 +60,7 @@ Wissetty continues ForgeCode as a separate project. The code comes from ForgeCod
 
 ## Moving from ForgeCode
 
-Wissetty reads the settings of ForgeCode, so nothing has to be changed right away:
+Wissetty reads the settings of ForgeCode, so nothing has to be changed right away. To move an existing setup step by step, follow the [migration guide](docs/moving-from-forgecode.md). In short:
 
 - **Global directory:** `~/.wissetty` is used when it exists. Otherwise Wissetty works directly in `~/.forge` (or `~/forge`), which it then shares with ForgeCode. To give it a directory of its own, run `wissetty config migrate`. This copies your settings, credentials, conversations, agents, skills and commands to `~/.wissetty` and leaves the old directory unchanged. Logs and caches are not copied.
 - **Project directories:** `.forge/agents`, `.forge/skills` and `.forge/commands` are still loaded. When the same name exists in both places, `.wissetty/` wins.
