@@ -39,3 +39,8 @@ fn test_audit_workflow() {
 fn test_licenses_workflow() {
     workflow::generate_licenses_workflow();
 }
+
+#[test]
+fn test_npm_workflow() {
+    workflow::generate_npm_workflow();
+}
