@@ -43,6 +43,7 @@ Compared with the last state of ForgeCode, commit `a22b49288` of 31 October 2026
 - A missing attachment stops the message and names every path that was not found.
 - One stray Windows line ending no longer converts the whole file.
 - Agents that work in parallel ask one question at a time.
+- Text after the name of your own command, as in `/check only the docs`, is sent together with the saved prompt. ForgeCode sent the text instead of the prompt.
 - Your own commands in ZSH can ask questions and read the answer.
 - The waiting animation is drawn only in a terminal, so log files and CI output stay clean.
 - A damaged character in a response ends with an error instead of a hang.

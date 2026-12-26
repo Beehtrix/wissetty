@@ -37,11 +37,12 @@ function _forge_action_default() {
                 fi
                 
                 echo
-                # Execute custom command with execute subcommand
+                # Execute custom command with execute subcommand. The `--` keeps
+                # text such as "--diff" from being read as an option.
                 if [[ -n "$input_text" ]]; then
-                    _forge_exec_interactive cmd execute --cid "$_WISSETTY_CONVERSATION_ID" "$user_action" "$input_text"
+                    _forge_exec_interactive cmd execute --cid "$_WISSETTY_CONVERSATION_ID" -- "$user_action" "$input_text"
                 else
-                    _forge_exec_interactive cmd execute --cid "$_WISSETTY_CONVERSATION_ID" "$user_action"
+                    _forge_exec_interactive cmd execute --cid "$_WISSETTY_CONVERSATION_ID" -- "$user_action"
                 fi
                 return 0
             fi
