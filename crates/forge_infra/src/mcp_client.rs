@@ -14,8 +14,8 @@ use forge_domain::{
 use http::{HeaderName, HeaderValue};
 use rmcp::RoleClient;
 use rmcp::model::{
-    CallToolRequestParams, ClientConfig, ErrorCode, Implementation, InitializeRequestParams,
-    ProtocolVersion,
+    CallToolRequestParams, CallToolResult, ClientConfig, ContentBlock, ErrorCode, Implementation,
+    InitializeRequestParams, ProtocolVersion, ResourceContents,
 };
 use rmcp::service::{ClientInitializeError, ClientLifecycleMode, ClientServiceExt, RunningService};
 use rmcp::transport::auth::{
@@ -136,10 +136,31 @@ impl ForgeMcpClient {
         if let Some(client) = self.get_client() {
             Ok(client.clone())
         } else {
-            let client = self.create_connection().await?;
+            let client = self
+                .within_connect_timeout(self.create_connection())
+                .await?;
             self.set_client(client.clone());
             Ok(client.clone())
         }
+    }
+
+    /// Stops the work when the connect limit of this server is over.
+    ///
+    /// # Errors
+    /// Returns the error of the work, or one that names `connectTimeout` if
+    /// the limit is over.
+    async fn within_connect_timeout<T>(
+        &self,
+        work: impl Future<Output = anyhow::Result<T>>,
+    ) -> anyhow::Result<T> {
+        let limit = self.config.connect_timeout();
+        tokio::time::timeout(limit, work).await.map_err(|_| {
+            anyhow::anyhow!(
+                "Connecting to the MCP server took longer than {} seconds. To allow more time, \
+                 set 'connectTimeout' for it in .mcp.json.",
+                limit.as_secs()
+            )
+        })?
     }
 
     fn get_client(&self) -> Option<Arc<RmcpClient>> {
@@ -261,7 +282,10 @@ impl ForgeMcpClient {
         ))
     }
 
-    /// Connect to an MCP server using a bearer token.
+    /// Connect to an MCP server using a bearer token and the custom headers.
+    ///
+    /// Leaves out a configured `Authorization`, because the token replaces it,
+    /// and the headers that `rmcp` sets itself and refuses as custom ones.
     ///
     /// Uses StreamableHTTP transport only - does NOT fall back to SSE
     /// since SSE transport doesn't support auth headers in the same way.
@@ -272,17 +296,22 @@ impl ForgeMcpClient {
         http: &McpHttpServer,
         token: &str,
     ) -> anyhow::Result<Arc<RmcpClient>> {
-        let config =
-            StreamableHttpClientTransportConfig::with_uri(http.url.clone()).auth_header(token);
+        let mut headers = build_header_map(&http.headers);
+        headers.retain(|name, _| {
+            !["authorization", "accept", "mcp-session-id", "last-event-id"].contains(&name.as_str())
+        });
+        let config = StreamableHttpClientTransportConfig::with_uri(http.url.clone())
+            .custom_headers(headers)
+            .auth_header(token);
         let transport = StreamableHttpClientTransport::from_config(config);
         Ok(Arc::new(self.handshake(transport).await?))
     }
 
     async fn list(&self) -> anyhow::Result<Vec<ToolDefinition>> {
         let client = self.connect().await?;
-        let tools = client.list_tools(None).await?;
+        // Reads all pages, and fails if there are more than 64
+        let tools = client.list_all_tools().await?;
         Ok(tools
-            .tools
             .into_iter()
             .filter_map(|tool| {
                 Some(
@@ -311,31 +340,7 @@ impl ForgeMcpClient {
             })
             .await?;
 
-        let tool_contents: Vec<ToolOutput> = result
-            .content
-            .into_iter()
-            .map(|content| match content {
-                rmcp::model::ContentBlock::Text(raw_text_content) => {
-                    Ok(ToolOutput::text(raw_text_content.text))
-                }
-                rmcp::model::ContentBlock::Image(raw_image_content) => Ok(ToolOutput::image(
-                    Image::new_base64(raw_image_content.data, raw_image_content.mime_type.as_str()),
-                )),
-                rmcp::model::ContentBlock::Resource(_) => {
-                    Err(Error::UnsupportedMcpResponse("Resource").into())
-                }
-                rmcp::model::ContentBlock::ResourceLink(_) => {
-                    Err(Error::UnsupportedMcpResponse("ResourceLink").into())
-                }
-                rmcp::model::ContentBlock::Audio(_) => {
-                    Err(Error::UnsupportedMcpResponse("Audio").into())
-                }
-                _ => Err(Error::UnsupportedMcpResponse("Unknown").into()),
-            })
-            .collect::<anyhow::Result<Vec<ToolOutput>>>()?;
-
-        Ok(ToolOutput::from(tool_contents.into_iter())
-            .is_error(result.is_error.unwrap_or_default()))
+        tool_output(result)
     }
 
     async fn attempt_with_retry<T, F>(&self, call: impl Fn() -> F) -> anyhow::Result<T>
@@ -371,13 +376,68 @@ impl ForgeMcpClient {
 #[async_trait::async_trait]
 impl McpClientInfra for ForgeMcpClient {
     async fn list(&self) -> anyhow::Result<Vec<ToolDefinition>> {
-        self.attempt_with_retry(|| self.list()).await
+        self.within_connect_timeout(self.attempt_with_retry(|| self.list()))
+            .await
     }
 
     async fn call(&self, tool_name: &ToolName, input: Value) -> anyhow::Result<ToolOutput> {
         self.attempt_with_retry(|| self.call(tool_name, &input))
             .await
     }
+}
+
+/// Converts the result of a tool call. All texts become one text before the
+/// images, because some providers get only the first text of a result.
+///
+/// # Errors
+/// Returns an error if the result has a kind of content that is not known.
+fn tool_output(result: CallToolResult) -> anyhow::Result<ToolOutput> {
+    let mut texts = Vec::new();
+    let mut images = Vec::new();
+    if result.content.is_empty() {
+        texts.push(match result.structured_content {
+            Some(value) => value.to_string(),
+            None => "The tool returned no content.".to_string(),
+        });
+    }
+    for content in result.content {
+        match content {
+            ContentBlock::Text(text) => texts.push(text.text),
+            ContentBlock::Image(image) => images.push(ToolOutput::image(Image::new_base64(
+                image.data,
+                image.mime_type.as_str(),
+            ))),
+            ContentBlock::Resource(resource) => texts.push(match resource.resource {
+                ResourceContents::TextResourceContents { uri, text, .. } => {
+                    format!("Resource {uri}:\n{text}")
+                }
+                ResourceContents::BlobResourceContents { uri, mime_type, blob, .. } => format!(
+                    "[Binary resource {uri} ({}, {} bytes) is not shown]",
+                    mime_type.as_deref().unwrap_or("unknown type"),
+                    decoded_size(&blob)
+                ),
+                _ => return Err(Error::UnsupportedMcpResponse("Resource").into()),
+            }),
+            ContentBlock::ResourceLink(link) => {
+                texts.push(format!("Resource link {}: {}", link.name, link.uri))
+            }
+            ContentBlock::Audio(audio) => texts.push(format!(
+                "[Audio ({}, {} bytes) is not shown]",
+                audio.mime_type,
+                decoded_size(&audio.data)
+            )),
+            _ => return Err(Error::UnsupportedMcpResponse("Unknown").into()),
+        }
+    }
+
+    let text = (!texts.is_empty()).then(|| ToolOutput::text(texts.join("\n")));
+    Ok(ToolOutput::from(text.into_iter().chain(images))
+        .is_error(result.is_error.unwrap_or_default()))
+}
+
+/// Returns the number of bytes in Base64 data.
+fn decoded_size(base64: &str) -> usize {
+    base64.trim_end_matches('=').len() * 3 / 4
 }
 
 /// Returns true if the server refused the handshake because a login is needed.
@@ -556,7 +616,10 @@ async fn stored_access_token(
         manager.configure_client(client)?;
     }
 
-    Ok(Some(manager.get_access_token().await?))
+    // In its own task, because a time limit must not stop a refresh: the server
+    // may have replaced the old refresh token already
+    let token = tokio::spawn(async move { manager.get_access_token().await }).await??;
+    Ok(Some(token))
 }
 
 /// Returns the local address on which to wait for the OAuth callback.
@@ -777,9 +840,9 @@ mod tests {
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicU16, Ordering};
 
-    use forge_domain::McpConfig;
     #[cfg(unix)]
     use forge_domain::McpStdioServer;
+    use forge_domain::{Context, McpConfig, ToolCallId, ToolResult};
     use pretty_assertions::assert_eq;
     use tempfile::TempDir;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -852,6 +915,7 @@ mod tests {
             disable: false,
             oauth: Default::default(),
             protocol_version: Default::default(),
+            connect_timeout: Default::default(),
         };
 
         let resolved = resolve_http_templates(http, &env_vars).unwrap();
@@ -884,6 +948,7 @@ mod tests {
                     .client_secret("{{env.SECRET}}"),
             ),
             protocol_version: Default::default(),
+            connect_timeout: Default::default(),
         };
 
         let actual = resolve_http_templates(fixture, &env_vars).unwrap().oauth;
@@ -1227,6 +1292,7 @@ mod tests {
             disable: false,
             oauth: Default::default(),
             protocol_version: Default::default(),
+            connect_timeout: Default::default(),
         };
 
         let resolved = resolve_http_templates(http, &env_vars).unwrap();
@@ -1249,6 +1315,7 @@ mod tests {
             disable: true,
             oauth: Default::default(),
             protocol_version: Default::default(),
+            connect_timeout: Default::default(),
         };
 
         let resolved = resolve_http_templates(http, &env_vars).unwrap();
@@ -1714,5 +1781,245 @@ mod tests {
             );
             assert_eq!(actual, expected, "{error}");
         }
+    }
+
+    /// Answers `tools/list` with pages of one tool: `first`, `second`, and so
+    /// on up to the number of pages.
+    fn paged_answer(request: &str, pages: usize) -> HttpAnswer {
+        let page = message(request)
+            .and_then(|message| message["params"]["cursor"].as_str()?.parse().ok())
+            .unwrap_or(1);
+        mcp_answer(request, |method, version| {
+            let mut reply = mcp_reply(method, version);
+            if method == "tools/list" {
+                reply["result"]["tools"][0]["name"] = format!("tool_{page}").into();
+                if page < pages {
+                    reply["result"]["nextCursor"] = (page + 1).to_string().into();
+                }
+            }
+            reply
+        })
+    }
+
+    #[tokio::test]
+    async fn test_list_reads_all_pages_up_to_a_limit() {
+        let fixture = [3, usize::MAX];
+
+        let mut actual = Vec::new();
+        for pages in fixture {
+            let dir = TempDir::new().unwrap();
+            let (url, _) = http_server_fixture(move |_, request| paged_answer(request, pages))
+                .await
+                .unwrap();
+            let client =
+                ForgeMcpClient::new(http_config(&url, None), &BTreeMap::new(), env_fixture(&dir));
+            let tools = McpClientInfra::list(&client).await.ok();
+            actual.push(tools.map(|tools| {
+                tools
+                    .iter()
+                    .map(|tool| tool.name.to_string())
+                    .collect::<Vec<_>>()
+            }));
+        }
+
+        let expected = vec![
+            Some(["tool_1", "tool_2", "tool_3"].map(str::to_string).to_vec()),
+            None,
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_connect_timeout_stops_waiting_for_a_silent_server() {
+        let dir = TempDir::new().unwrap();
+        // Accepts connections but never answers
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let config = McpServerConfig::Http(McpHttpServer::default().url(url).connect_timeout(1u64));
+        let fixture = ForgeMcpClient::new(config, &BTreeMap::new(), env_fixture(&dir));
+
+        let list = McpClientInfra::list(&fixture).await.unwrap_err();
+        let call = McpClientInfra::call(&fixture, &ToolName::new("greet"), serde_json::json!({}))
+            .await
+            .unwrap_err();
+
+        let actual = [list, call].map(|error| error.to_string());
+        let expected =
+            ["Connecting to the MCP server took longer than 1 seconds. To allow more time, \
+             set 'connectTimeout' for it in .mcp.json."; 2]
+                .map(str::to_string);
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn test_connect_timeout_does_not_stop_a_token_refresh() {
+        let dir = TempDir::new().unwrap();
+        let env = env_fixture(&dir);
+        let (url, _) = http_server_fixture(|url, request| {
+            if request.starts_with("POST /token ") {
+                std::thread::sleep(std::time::Duration::from_millis(1500));
+            }
+            protected_mcp_answer(url, request)
+        })
+        .await
+        .unwrap();
+        save_token_fixture(&url, Some(1), &env).await.unwrap();
+        let config = McpServerConfig::Http(
+            McpHttpServer::default()
+                .url(url.clone())
+                .connect_timeout(1u64),
+        );
+        let fixture = ForgeMcpClient::new(config, &BTreeMap::new(), env.clone());
+
+        let error = McpClientInfra::list(&fixture).await.unwrap_err();
+
+        let saved = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            loop {
+                let store = McpCredentialStore::load(&env).await.unwrap();
+                let token = store.get(&url).unwrap().tokens.access_token.clone();
+                if token != "old-access" {
+                    break token;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .unwrap();
+        let actual = (error.to_string().contains("connectTimeout"), saved);
+        let expected = (true, "new-access".to_string());
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_custom_headers_are_sent_with_a_token() {
+        let dir = TempDir::new().unwrap();
+        let env = env_fixture(&dir);
+        let (url, requests) = http_server_fixture(protected_mcp_answer).await.unwrap();
+        save_token_fixture(&url, None, &env).await.unwrap();
+        let headers = [
+            ("X-Tenant", "blue"),
+            ("AUTHORIZATION", "Basic wrong"),
+            ("Accept", "text/plain"),
+            ("Mcp-Session-Id", "wrong"),
+            ("Last-Event-Id", "wrong"),
+        ]
+        .map(|(name, value)| (name.to_string(), value.to_string()));
+        let fixture = McpHttpServer::default()
+            .url(url)
+            .headers(BTreeMap::from(headers))
+            .oauth(McpOAuthSetting::Configured(McpOAuthConfig::default()));
+
+        let output = use_server(McpServerConfig::Http(fixture), &env)
+            .await
+            .unwrap();
+
+        let requests = requests.lock().unwrap();
+        let call = requests
+            .iter()
+            .find(|request| request.contains("tools/call"))
+            .unwrap();
+        let mut sent: Vec<_> = call
+            .lines()
+            .filter_map(|line| line.split_once(": "))
+            .map(|(name, value)| (name.to_ascii_lowercase(), value.to_string()))
+            .filter(|(name, value)| {
+                ["x-tenant", "authorization"].contains(&name.as_str())
+                    || ["text/plain", "wrong"].contains(&value.as_str())
+            })
+            .collect();
+        sent.sort();
+        let actual = (output, sent);
+        let expected = (
+            greeting(),
+            vec![
+                ("authorization".to_string(), "Bearer old-access".to_string()),
+                ("x-tenant".to_string(), "blue".to_string()),
+            ],
+        );
+        assert_eq!(actual, expected);
+    }
+
+    fn result_fixture(result: Value) -> anyhow::Result<ToolOutput> {
+        tool_output(serde_json::from_value(result)?)
+    }
+
+    /// Returns the text of a tool result in a request to Anthropic, and the one
+    /// that Bedrock gets, which is `as_str` of the output.
+    fn sent_to_models(output: ToolOutput) -> [Option<String>; 2] {
+        let bedrock = output.as_str().map(str::to_string);
+        let result = ToolResult::new("greet")
+            .call_id(ToolCallId::new("1"))
+            .output(Ok(output));
+        let context = Context::default().add_tool_results(vec![result]);
+        let request = forge_app::dto::anthropic::Request::try_from(context).unwrap();
+        let request = serde_json::to_value(request).unwrap();
+        let anthropic = request["messages"][0]["content"][0]["content"]
+            .as_str()
+            .map(str::to_string);
+        [anthropic, bedrock]
+    }
+
+    #[test]
+    fn test_every_kind_of_result_is_text_for_the_model() {
+        let fixture = [
+            serde_json::json!({"content": [
+                {"type": "resource", "resource": {"uri": "file:///a.txt", "text": "content of a"}}
+            ]}),
+            serde_json::json!({"content": [
+                {"type": "resource", "resource": {
+                    "uri": "file:///a.zip", "mimeType": "application/zip", "blob": "aGVsbG8="
+                }}
+            ]}),
+            serde_json::json!({"content": [
+                {"type": "resource_link", "name": "Report", "uri": "https://example.com/r"}
+            ]}),
+            serde_json::json!({"content": [
+                {"type": "audio", "mimeType": "audio/wav", "data": "aGVsbG8="}
+            ]}),
+            serde_json::json!({"content": [], "structuredContent": {"count": 2}}),
+            serde_json::json!({"content": []}),
+            serde_json::json!({
+                "content": [{"type": "text", "text": "two"}],
+                "structuredContent": {"count": 2}
+            }),
+        ];
+
+        let actual = fixture.map(|result| sent_to_models(result_fixture(result).unwrap()));
+
+        let expected = [
+            "Resource file:///a.txt:\ncontent of a",
+            "[Binary resource file:///a.zip (application/zip, 5 bytes) is not shown]",
+            "Resource link Report: https://example.com/r",
+            "[Audio (audio/wav, 5 bytes) is not shown]",
+            r#"{"count":2}"#,
+            "The tool returned no content.",
+            "two",
+        ]
+        .map(|text| [Some(text.to_string()), Some(text.to_string())]);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_texts_are_joined_before_the_images() {
+        let fixture = serde_json::json!({
+            "content": [
+                {"type": "image", "mimeType": "image/png", "data": "aGVsbG8="},
+                {"type": "text", "text": "one"},
+                {"type": "resource_link", "name": "Report", "uri": "https://example.com/r"}
+            ],
+            "isError": true
+        });
+
+        let actual = result_fixture(fixture).unwrap();
+
+        let expected = ToolOutput::from(
+            [
+                ToolOutput::text("one\nResource link Report: https://example.com/r"),
+                ToolOutput::image(Image::new_base64("aGVsbG8=".to_string(), "image/png")),
+            ]
+            .into_iter(),
+        )
+        .is_error(true);
+        assert_eq!(actual, expected);
     }
 }

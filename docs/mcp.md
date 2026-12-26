@@ -56,6 +56,7 @@ A server with `command` is a program that Wissetty starts. A server with `url` i
 | `headers` | remote | HTTP headers |
 | `oauth` | remote | [OAuth settings](#authenticate-with-oauth) |
 | `timeout` | both | Time limit for a call in seconds, default `tool_timeout_secs` (300) |
+| `connectTimeout` | both | Time limit in seconds for connecting and reading the tools, default 30 |
 | `disable` | both | `true` turns the server off |
 | `protocolVersion` | both | [MCP protocol version](#set-the-protocol-version), default `2025-11-25` |
 
@@ -117,7 +118,23 @@ Most servers need no settings. For a server that requires a registered client, u
 | `authUrl`, `tokenUrl` | Addresses, if the server does not announce them |
 | `redirectUri` | Local callback address, default `http://127.0.0.1:8765/callback` |
 
+The `headers` of the server are sent with OAuth too, except `Authorization`, because the token of the login takes its place.
+
 Set `"oauth": false` to turn OAuth off for a server. Tokens are saved in `.mcp-credentials.json` in the data directory.
+
+## Slow servers
+
+All servers connect at the same time, in the background. A message waits at most about 2 seconds for them. The tools of a slower server are available with a later message, as soon as it is connected.
+
+Prompts without a next message, such as `wissetty -p`, piped input, `cmd execute` and `:` commands in ZSH or Bash, wait until every server is connected or has reached its `connectTimeout`. This is needed only while there is no [stored tool list](#inspect-reload-and-remove-servers).
+
+## What the agent gets from a tool
+
+- **Text** and the text of resources are passed on. A link to a resource is passed on as its name and address.
+- **Images** are passed on as images, after the text.
+- **Audio** and binary resources are replaced by a short note with their type and size.
+- **Structured data** is passed on as JSON if the result has no other content.
+- **Long texts** and errors are cut after [`max_fetch_chars`](configuration.md) characters. The full text is saved to a file in the system's temporary directory, and the agent gets its path.
 
 ## Inspect, reload, and remove servers
 
@@ -129,7 +146,7 @@ wissetty mcp remove <name>                 # from the project file
 wissetty mcp remove --scope user <name>    # from the user file
 ```
 
-`mcp list` needs a default model. Tool lists are cached, so run `mcp reload` after a server has got new tools.
+`mcp list` needs a default model. Tool lists are stored when all servers are done, including which servers failed. Run `mcp reload` after a server has got new tools or works again.
 
 The agents `wissetty` and `muse` can use all MCP tools. For your own agent add `mcp_*` to its [`tools`](customization.md#define-an-agent). To give an agent only some of them, see [Limit the MCP tools](customization.md#limit-the-mcp-tools).
 

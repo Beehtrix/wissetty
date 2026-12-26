@@ -6,7 +6,7 @@ use forge_domain::{
     AgentId, AnyProvider, Attachment, AuthContextRequest, AuthContextResponse, AuthMethod,
     ChatCompletionMessage, CommandOutput, Context, Conversation, ConversationId, File, FileInfo,
     Image, McpConfig, McpServers, Model, ModelId, Provider, ProviderId, ResultStream, Scope,
-    SyntaxError, Template, ToolCallFull, ToolOutput,
+    ServerName, SyntaxError, Template, ToolCallFull, ToolOutput,
 };
 use url::Url;
 
@@ -219,10 +219,41 @@ pub trait McpConfigManager: Send + Sync {
     async fn read_trusted_mcp_config(&self) -> anyhow::Result<McpConfig>;
 }
 
+/// How long to wait for MCP servers that are still connecting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum McpWait {
+    /// Until every server is connected or has failed.
+    All,
+    /// At most about 2 seconds, so slow servers can be missing.
+    Briefly,
+}
+
 #[async_trait::async_trait]
 pub trait McpService: Send + Sync {
-    async fn get_mcp_servers(&self) -> anyhow::Result<McpServers>;
-    async fn execute_mcp(&self, call: ToolCallFull) -> anyhow::Result<ToolOutput>;
+    /// Returns the tools of the servers and the servers that failed. A stored
+    /// list is returned at once.
+    ///
+    /// # Arguments
+    /// * `wait` - How long to wait for servers that are still connecting
+    ///
+    /// # Errors
+    /// Returns an error if the configuration or the stored list can't be read.
+    async fn get_mcp_servers(&self, wait: McpWait) -> anyhow::Result<McpServers>;
+    /// Calls a tool. Waits for its server if that is still connecting. A long
+    /// text in the result is cut, and all of it is saved to a file.
+    ///
+    /// # Arguments
+    /// * `server` - The server that offers the tool
+    /// * `call` - The tool call
+    ///
+    /// # Errors
+    /// Returns an error if the server has failed, does not offer the tool, or
+    /// answers with an error.
+    async fn execute_mcp(
+        &self,
+        server: &ServerName,
+        call: ToolCallFull,
+    ) -> anyhow::Result<ToolOutput>;
     /// Refresh the MCP cache by fetching fresh data
     async fn reload_mcp(&self) -> anyhow::Result<()>;
     /// Applies the interactive trust gate for any project-local MCP config.
@@ -665,12 +696,16 @@ impl<I: Services> McpConfigManager for I {
 
 #[async_trait::async_trait]
 impl<I: Services> McpService for I {
-    async fn get_mcp_servers(&self) -> anyhow::Result<McpServers> {
-        self.mcp_service().get_mcp_servers().await
+    async fn get_mcp_servers(&self, wait: McpWait) -> anyhow::Result<McpServers> {
+        self.mcp_service().get_mcp_servers(wait).await
     }
 
-    async fn execute_mcp(&self, call: ToolCallFull) -> anyhow::Result<ToolOutput> {
-        self.mcp_service().execute_mcp(call).await
+    async fn execute_mcp(
+        &self,
+        server: &ServerName,
+        call: ToolCallFull,
+    ) -> anyhow::Result<ToolOutput> {
+        self.mcp_service().execute_mcp(server, call).await
     }
 
     async fn reload_mcp(&self) -> anyhow::Result<()> {
