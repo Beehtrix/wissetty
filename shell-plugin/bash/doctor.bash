@@ -210,6 +210,7 @@ print_section "Dependencies"
 print_result pass "Interactive picker: built-in (nucleo-picker)"
 
 # Usage: check_tool <minimum version> <purpose> <url> <name>...
+# Wissetty works without these tools, so an old version is only a warning.
 check_tool() {
     local minimum="$1" purpose="$2" url="$3" name version
     shift 3
@@ -221,7 +222,7 @@ check_tool() {
             elif version_gte "$version" "$minimum"; then
                 print_result pass "$name: $version"
             else
-                print_result fail "$name: $version" "Version $minimum or higher required. Update: $url"
+                print_result warn "$name: $version" "Version $minimum or higher recommended. Update: $url"
             fi
             return
         fi

@@ -259,7 +259,7 @@ if command -v fd &> /dev/null; then
         if version_gte "$fd_version" "10.0.0"; then
             print_result pass "fd: ${fd_version}"
         else
-            print_result fail "fd: ${fd_version}" "Version 10.0.0 or higher required. Update: https://github.com/sharkdp/fd#installation"
+            print_result warn "fd: ${fd_version}" "Version 10.0.0 or higher recommended. Update: https://github.com/sharkdp/fd#installation"
         fi
     else
         print_result pass "fd: installed"
@@ -270,7 +270,7 @@ elif command -v fdfind &> /dev/null; then
         if version_gte "$fd_version" "10.0.0"; then
             print_result pass "fdfind: ${fd_version}"
         else
-            print_result fail "fdfind: ${fd_version}" "Version 10.0.0 or higher required. Update: https://github.com/sharkdp/fd#installation"
+            print_result warn "fdfind: ${fd_version}" "Version 10.0.0 or higher recommended. Update: https://github.com/sharkdp/fd#installation"
         fi
     else
         print_result pass "fdfind: installed"
@@ -286,7 +286,7 @@ if command -v bat &> /dev/null; then
         if version_gte "$bat_version" "0.20.0"; then
             print_result pass "bat: ${bat_version}"
         else
-            print_result fail "bat: ${bat_version}" "Version 0.20.0 or higher required. Update: https://github.com/sharkdp/bat#installation"
+            print_result warn "bat: ${bat_version}" "Version 0.20.0 or higher recommended. Update: https://github.com/sharkdp/bat#installation"
         fi
     else
         print_result pass "bat: installed"
