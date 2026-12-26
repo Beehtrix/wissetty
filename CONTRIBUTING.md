@@ -4,6 +4,7 @@
 
 - Open an issue before a larger change, so the approach can be agreed first.
 - Read `AGENTS.md`. Its code, test and documentation rules apply to everyone.
+- Follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Setup
 
