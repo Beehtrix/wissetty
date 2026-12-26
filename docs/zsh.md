@@ -20,13 +20,7 @@ eval "$(wissetty zsh plugin)"   # the : commands, completion and highlighting
 eval "$(wissetty zsh theme)"    # agent, model and token usage in the right prompt
 ```
 
-Optional tools: [`fd`](https://github.com/sharkdp/fd) 10.0 or newer and [`bat`](https://github.com/sharkdp/bat) 0.20 or newer. They improve file search and previews.
-
-| System | Command |
-| --- | --- |
-| macOS | `brew install fd bat` |
-| Ubuntu, Debian | `sudo apt install fd-find bat` |
-| Arch Linux | `sudo pacman -S fd bat` |
+Optional: with [`bat`](https://github.com/sharkdp/bat) 0.20 or newer installed as `bat`, file previews have syntax highlighting. `wissetty zsh doctor` also looks for [`fd`](https://github.com/sharkdp/fd), but Wissetty lists files without it.
 
 ## Prompt with `:`
 
