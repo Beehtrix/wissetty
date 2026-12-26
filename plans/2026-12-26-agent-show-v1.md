@@ -10,7 +10,6 @@ The built-in agents `wissetty`, `muse` and `sage` are compiled into the program,
 - A command that creates the copy. The documentation gives the shell commands.
 - Exit codes of other commands: they return 0 after an error today and stay as they are.
 - A warning when a copy is older than the built-in agent. Known limit, documented: a copy does not receive later improvements.
-- The shared repository `wissetty-extras`: the next pull request.
 
 ## Status
 
@@ -30,7 +29,7 @@ The built-in agents `wissetty`, `muse` and `sage` are compiled into the program,
 - [ ] 5. `docs/customization.md`, new section "Change a built-in agent" after "Define an agent":
   - Look at an agent, then copy it: write to a temporary file first and move it to `.wissetty/agents/` with `mv -i`, which asks before it overwrites a file, only if the command succeeded. If the file exists already, edit it or choose another name. The shell empties a target file before Wissetty starts, and an empty `sage.md` hides the built-in agent.
   - A new `id` adds an agent; the same `id` replaces the built-in one. The file name should equal the `id`.
-  - Limit MCP tools: replace `mcp_*` with the full names of the wanted tools from `wissetty list tool <id>`, or remove it. `mcp_<server>_tool_*` is the short form, but it is a filter on names, not a boundary between servers: `mcp_github_tool_*` also matches a server named `github_tool_enterprise`. Full names need servers whose names differ after the conversion to lower case and `_`: `sales-prod` and `sales_prod` give the same tool names, and only one of the tools is kept. Check the result with `wissetty list tool <id>`, which needs a configured default model.
+  - Limit MCP tools: replace `mcp_*` with the full names of the wanted tools from `wissetty list tool <id>`, or remove it. A pattern such as `mcp_github_tool_*` is a filter on names, not a boundary between servers: it also matches a server named `github_tool_enterprise`. The full names must be unique across all configured servers; if two tools get the same name, for example from servers `sales-prod` and `sales_prod`, only one is kept, so rename a server. Check the result with `wissetty list tool <id>`, which needs a configured default model.
   - The filter covers only this agent. It can reach the tools of agents it calls, so also remove `task` and the IDs of other agents; for a replacement of `wissetty` set `subagents = false` as well, because `task` is added when it loads (`crates/forge_repo/src/agent.rs`, `apply_subagent_tool_config`).
   - After an update compare the copy with `wissetty agent show <id> --builtin`.
   - Check: run the shell commands of the section in a temporary home, with two local MCP servers. `list tool` shows the tools of both, and only those of the intended one are enabled. Run them again and see that the existing file is not overwritten without a question.
