@@ -86,7 +86,7 @@ Wissetty does not try other versions by itself. An invalid value stops only its 
 
 ## Authenticate with OAuth
 
-If a remote server asks for a login, Wissetty opens your browser when it first connects. You can also sign in and out yourself:
+If a remote server asks for a login, it is reported as failed until you sign in. Only `mcp login` opens your browser:
 
 ```bash
 wissetty mcp login tracker
