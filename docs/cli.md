@@ -1,0 +1,175 @@
+# Command-line reference
+
+`wissetty --help` and `wissetty <command> --help` show the options of your installed version.
+
+## Invocation and global flags
+
+```text
+wissetty [OPTIONS] [COMMAND]
+```
+
+Without a command, `wissetty` starts the [interactive mode](usage.md#interactive-tui). With `-p` or text from a pipe it answers once and exits.
+
+| Option | Meaning |
+| --- | --- |
+| `-p`, `--prompt <text>` | Run one prompt and exit. Piped text is added as context. |
+| `-C`, `--directory <path>` | Work in this directory. It must exist. |
+| `--agent <id>` | Use this [agent](customization.md#choose-an-agent) |
+| `--conversation-id <id>` | Continue this conversation, or create it with this ID |
+| `--conversation <file>` | Load a conversation from a JSON file, such as one saved by `conversation dump` |
+| `--sandbox <name>` | Work in a Git worktree and branch with this name, created next to the repository if needed |
+| `-e`, `--event <json>` | Send an event in JSON format to the agent |
+| `--verbose` | Print more details |
+| `-h`, `--help` | Show help |
+| `-V`, `--version` | Show the version |
+
+A failed command prints an error and exits with a status other than 0.
+
+## Subcommands and aliases
+
+Names in parentheses are aliases. `<…>` is required and `[…]` is optional.
+
+### Setup and settings
+
+| Command | Meaning |
+| --- | --- |
+| `provider login [provider]` | Sign in to a [provider](providers.md) |
+| `provider logout [provider]` | Sign out |
+| `provider list [--type <type>]` | List providers |
+| `config path` | Print the path of the [configuration file](configuration.md) |
+| `config list` | Print the effective configuration |
+| `config get <key>` | Print `model`, `provider`, `commit`, `suggest` or `reasoning-effort` |
+| `config set model <provider> <model>` | Set the default model |
+| `config set commit <provider> <model>` | Set the model for commit messages |
+| `config set suggest <provider> <model>` | Set the model for command suggestions |
+| `config set reasoning-effort <effort>` | Set the reasoning effort |
+| `config migrate` | [Copy ForgeCode data](moving-from-forgecode.md#copy-settings-and-data) to `~/.wissetty` |
+| `zsh setup` (`setup`) | Set up the [ZSH integration](zsh.md) |
+| `zsh doctor` (`doctor`) | Check the ZSH integration |
+| `zsh plugin`, `zsh theme` | Print the plugin or theme for `eval` |
+| `zsh keyboard` | Show keyboard shortcuts |
+| `update` | Show how to update. It does not change anything. |
+
+### Conversations
+
+`conversation` can also be written `session`.
+
+| Command | Meaning |
+| --- | --- |
+| `conversation list` | List the conversations of the current directory |
+| `conversation new` | Create a conversation and print its ID |
+| `conversation resume <id>` | Continue in the interactive mode |
+| `conversation show <id> [--md]` | Print the last answer, with `--md` as unformatted Markdown |
+| `conversation info <id>` | Show details |
+| `conversation stats <id>` | Show token usage and cost |
+| `conversation retry <id>` | Repeat the last request |
+| `conversation compact <id>` | Shorten the conversation |
+| `conversation clone <id>` | Copy the conversation |
+| `conversation rename <id> <name>` | Rename it |
+| `conversation dump <id> [--html]` | Save it as JSON or HTML in the current directory |
+| `conversation delete <id>` | Delete it. Run this in the directory it belongs to. |
+
+### Git, commands and suggestions
+
+| Command | Meaning |
+| --- | --- |
+| `commit [--preview] [--max-diff <bytes>] [hint…]` | Commit with a [generated message](usage.md#work-with-git), or only print it. The limit is 100000 bytes by default and at least 5000. |
+| `suggest <description>` | Print a shell command for the description |
+| `cmd list [--custom]` | List commands (`command`, `commands`) |
+| `cmd execute <name> [arguments…]` | Run a [custom command](customization.md#create-and-run-a-custom-command) |
+
+`git diff | wissetty commit --preview` uses the diff from the pipe.
+
+### MCP
+
+| Command | Meaning |
+| --- | --- |
+| `mcp list`, `mcp show <name>` | Show [MCP servers](mcp.md) |
+| `mcp import <json> [--scope local\|user]` | Add servers |
+| `mcp remove <name> [--scope local\|user]` | Remove a server |
+| `mcp reload` | Read the servers and tools again |
+| `mcp login <name>`, `mcp logout <name\|all>` | Sign in to a server with OAuth, or sign out |
+
+### Lists and information
+
+| Command | Meaning |
+| --- | --- |
+| `agent list` (`agent ls`) | List agents |
+| `list agent [--custom]` | List agents |
+| `list provider [--type <type>]` | List providers |
+| `list model` | List models of the providers you are signed in to |
+| `list config`, `list mcp`, `list cmd` | The same as `config list`, `mcp list` and `cmd list` |
+| `list conversation [--parent <id>]` | List conversations, or those started by sub-agents of the given one |
+| `list tool <agent>` | List the tools of an agent |
+| `list skill [--custom]` | List skills |
+| `list file` | List the files of the current directory, without those ignored by Git |
+| `info [--conversation-id <id>]` | Show version, paths and session |
+| `logs [-n <lines>] [--no-follow] [--list] [--file <file>]` | Show the [logs](troubleshooting.md#collect-and-redact-logs) |
+| `banner` | Print the banner |
+
+`list` also accepts plural names, such as `list agents`.
+
+### Pickers for scripts
+
+`select` opens a list in the terminal and prints your choice, or nothing if you cancel. `--query` fills in the search.
+
+| Command | Prints |
+| --- | --- |
+| `select model` | Model ID, then provider ID |
+| `select provider [--configured]` | Provider ID |
+| `select agent`, `select command`, `select file`, `select reasoning-effort` | The chosen value |
+| `select conversation [--parent <id>]` | Conversation ID |
+
+## Machine-readable output
+
+`--porcelain` prints a plain table without colours: a header line, then one line per entry, in columns separated by at least two spaces. It works with `agent list`, `list`, `info`, `config`, `mcp`, `provider`, `cmd` and with `conversation list`, `stats` and `clone`.
+
+```bash
+wissetty list model --porcelain
+wissetty conversation list --porcelain
+```
+
+`conversation dump <id>` saves a whole conversation as JSON.
+
+## JSONL processing
+
+`data` sends each line of a JSONL file to the default model and forces the answer into a JSON schema. Use it to classify or extract data in bulk.
+
+`tickets.jsonl`:
+
+```json
+{"id": 1, "text": "I cannot log in since the update"}
+{"id": 2, "text": "Please add a dark mode"}
+```
+
+`schema.json`:
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "category": { "type": "string", "enum": ["bug", "feature", "question"] }
+  },
+  "required": ["category"]
+}
+```
+
+`prompt.md`:
+
+```text
+Classify this support ticket: {{text}}
+```
+
+```bash
+wissetty data --input tickets.jsonl --schema schema.json --user-prompt prompt.md
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--input <file>` | JSONL file with one JSON value per line |
+| `--schema <file>` | JSON schema of the answer |
+| `--system-prompt <file>` | Text of the system prompt |
+| `--user-prompt <file>` | [Handlebars](https://handlebarsjs.com/) template, filled with the fields of the line. Without it, the line itself is sent. |
+| `--concurrency <n>` | Requests at the same time, default 10 |
+
+The output has one line per answer, `{"input": …, "output": …}`, in the order in which the answers arrive. Keep an ID in the input to match them. Every line is a separate request that your provider may charge for.
