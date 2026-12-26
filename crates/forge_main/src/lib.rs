@@ -15,6 +15,7 @@ mod oauth_callback;
 mod porcelain;
 mod prompt;
 mod sandbox;
+mod shell;
 mod state;
 mod stream_renderer;
 mod title_display;
@@ -22,7 +23,6 @@ mod tools_display;
 mod ui;
 mod update;
 mod utils;
-mod zsh;
 
 pub use cli::{Cli, ListCommand, ListCommandGroup, TopLevelCommand};
 pub use migrate::migrate_config;

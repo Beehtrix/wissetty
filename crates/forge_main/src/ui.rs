@@ -43,12 +43,12 @@ use crate::input::Console;
 use crate::model::{AppCommand, ForgeCommandManager};
 use crate::porcelain::Porcelain;
 use crate::prompt::ForgePrompt;
+use crate::shell::ZshRPrompt;
 use crate::state::UIState;
 use crate::stream_renderer::{SharedSpinner, StreamingWriter};
 use crate::title_display::TitleDisplayExt;
 use crate::tools_display::format_tools;
 use crate::utils::format_duration;
-use crate::zsh::ZshRPrompt;
 
 // File-specific constants
 const MISSING_AGENT_TITLE: &str = "<missing agent.title>";
@@ -603,7 +603,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                         self.on_zsh_keyboard().await?;
                     }
                     crate::cli::ZshCommandGroup::Format { buffer } => {
-                        print!("{}", crate::zsh::paste::wrap_pasted_text(&buffer));
+                        print!("{}", crate::shell::paste::wrap_pasted_text(&buffer));
                         return Ok(());
                     }
                 }
@@ -1816,14 +1816,14 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
 
     /// Generate ZSH plugin script
     async fn on_zsh_plugin(&self) -> anyhow::Result<()> {
-        let plugin = crate::zsh::generate_zsh_plugin()?;
+        let plugin = crate::shell::generate_zsh_plugin()?;
         println!("{plugin}");
         Ok(())
     }
 
     /// Generate ZSH theme
     async fn on_zsh_theme(&self) -> anyhow::Result<()> {
-        let theme = crate::zsh::generate_zsh_theme()?;
+        let theme = crate::shell::generate_zsh_theme()?;
         println!("{theme}");
         Ok(())
     }
@@ -1834,7 +1834,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         self.spinner.stop(None)?;
 
         // Stream the diagnostic output in real-time
-        crate::zsh::run_zsh_doctor()?;
+        crate::shell::run_zsh_doctor()?;
 
         Ok(())
     }
@@ -1845,7 +1845,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         self.spinner.stop(None)?;
 
         // Stream the keyboard shortcuts output in real-time
-        crate::zsh::run_zsh_keyboard()?;
+        crate::shell::run_zsh_keyboard()?;
 
         Ok(())
     }
@@ -1940,7 +1940,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
 
         // Setup ZSH integration with nerd font and editor configuration
         self.spinner.start(Some("Configuring ZSH"))?;
-        let result = crate::zsh::setup_zsh_integration(disable_nerd_font, forge_editor)?;
+        let result = crate::shell::setup_zsh_integration(disable_nerd_font, forge_editor)?;
         self.spinner.stop(None)?;
 
         // Log backup creation if one was made
