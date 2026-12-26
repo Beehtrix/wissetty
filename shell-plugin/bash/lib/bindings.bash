@@ -116,7 +116,8 @@ _wissetty_take_line() {
 _wissetty_on_edit() {
     if [[ $_WISSETTY_AT_PROMPT == 1 ]] &&
         [[ "${1-}" == any || "$READLINE_LINE" =~ $_WISSETTY_LINE_PATTERN ]]; then
-        _WISSETTY_PENDING_LINE=":edit ${READLINE_LINE#: }"
+        _WISSETTY_EDIT_LINE="$READLINE_LINE"
+        _WISSETTY_PENDING_LINE=":edit"
         READLINE_LINE=""
         READLINE_POINT=0
         _wissetty_bind_sequence f accept-line
@@ -133,8 +134,7 @@ _wissetty_on_edit() {
 # Puts `: ` in front of the typed text, so that Enter sends it to wissetty
 _wissetty_on_prefix() {
     [[ $_WISSETTY_AT_PROMPT == 1 && "$READLINE_LINE" != :* ]] || return 0
-    _wissetty_split_line
-    _wissetty_set_line ": $_WISSETTY_LEFT" "$_WISSETTY_RIGHT"
+    _wissetty_set_line ": $READLINE_LINE" ""
 }
 
 # Runs when the terminal answers the status request. Places the text of an
@@ -196,15 +196,10 @@ _wissetty_bind_keys() {
         _wissetty_replace_key "$keymap" '\C-j' ab accept-line
         _wissetty_replace_key "$keymap" '\C-o' op operate-and-get-next
         _wissetty_replace_key "$keymap" '\C-x\C-e' ef edit-and-execute-command
-        if [[ "$keymap" != vi-command ]]; then
-            _wissetty_replace_key "$keymap" '\e:' hi ""
-        fi
-        if [[ "$keymap" == emacs-standard ]]; then
-            # The same key without Shift. Escape and then `;` or `e` are common
-            # in the Vi mode, and the terminal sends the same bytes for them.
-            _wissetty_replace_key "$keymap" '\e;' hi ""
-            _wissetty_replace_key "$keymap" '\ee' gf ""
-        fi
+        # Alt+: needs Shift on most keyboards, so Alt+; works too
+        _wissetty_replace_key "$keymap" '\e:' hi ""
+        _wissetty_replace_key "$keymap" '\e;' hi ""
+        _wissetty_replace_key "$keymap" '\ee' gf ""
         if [[ "$keymap" == vi-command ]]; then
             _wissetty_replace_key "$keymap" v ef edit-and-execute-command vi-edit-and-execute-command
         else

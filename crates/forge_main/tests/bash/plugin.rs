@@ -482,8 +482,8 @@ fn test_alt_colon_puts_the_prefix_in_front() {
         return;
     }
     let mut fixture = session().start().unwrap();
-    // The cursor stays where it was, and a second prefix is not added
-    fixture.send("one three\x1bb\x1b:\x1b:two ");
+    // The cursor moves to the end, and a second prefix is not added
+    fixture.send("one two\x1bb\x1b:\x1b: three");
     fixture.run("");
     fixture.send("four\x1b;");
     fixture.run("");
@@ -493,15 +493,38 @@ fn test_alt_colon_puts_the_prefix_in_front() {
 }
 
 #[test]
-fn test_alt_colon_in_vi_mode() {
+fn test_alt_keys_in_vi_mode() {
     if !is_supported() {
         return;
     }
-    let mut fixture = session().before("set -o vi").start().unwrap();
-    fixture.send("some text\x1b:");
-    fixture.run("");
+    let mut fixture = session()
+        .before("set -o vi")
+        .env(vec![(
+            "WISSETTY_EDITOR",
+            "sh -c 'printf edited >>\"$1\"' 'an editor'".to_string(),
+        )])
+        .start()
+        .unwrap();
+    // In the insert mode, and after Escape in the command mode
+    for escape in ["", "\x1b"] {
+        fixture.send(&format!("some text{escape}"));
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        fixture.send("\x1b;");
+        fixture.run("");
+        fixture.send(&format!("more text{escape}"));
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        fixture.send("\x1be");
+        fixture.wait_for_prompt();
+        fixture.wait_for("edited");
+        fixture.run("");
+    }
     let actual = fixture.prompts();
-    let expected = vec!["some text"];
+    let expected = vec![
+        "some text",
+        "more text\nedited",
+        "some text",
+        "more text\nedited",
+    ];
     assert_eq!(actual, expected);
 }
 
@@ -523,8 +546,16 @@ fn test_alt_e_opens_the_editor_on_any_line() {
         fixture.wait_for(" edited");
         fixture.run("");
     }
-    let actual = fixture.prompts();
-    let expected = vec!["plain text\n edited", "question\n edited"];
+    let actual: Vec<_> = fixture
+        .calls()
+        .into_iter()
+        .map(|call| call.args.join(" "))
+        .filter(|args| args.contains(" -p "))
+        .collect();
+    let expected = vec![
+        "--agent wissetty -p plain text\n edited --cid c1",
+        "--agent sage -p question\n edited --cid c1",
+    ];
     assert_eq!(actual, expected);
 }
 
@@ -537,12 +568,13 @@ fn test_alt_e_keeps_the_text_when_the_editor_fails() {
         .env(vec![("WISSETTY_EDITOR", "false".to_string())])
         .start()
         .unwrap();
-    fixture.send("long text\x1be");
+    // The line comes back as it was, without a prefix
+    fixture.send("echo $((40 + 2))\x1be");
     fixture.wait_for_prompt();
-    fixture.wait_for("long text");
-    fixture.run("");
-    let actual = fixture.prompts();
-    let expected = vec!["long text"];
+    fixture.wait_for("echo");
+    let output = fixture.run("");
+    let actual = (output.contains("42"), fixture.prompts());
+    let expected = (true, vec![]);
     assert_eq!(actual, expected);
 }
 

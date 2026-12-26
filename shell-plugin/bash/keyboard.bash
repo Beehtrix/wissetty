@@ -41,7 +41,8 @@ fi
 print_section "Wissetty"
 print_shortcut "Enter" "Run a line that starts with : in Wissetty"
 print_shortcut "Tab" "Pick a command after : or a file after @"
-print_shortcut "$alt_key+:" "Put : in front of the typed text"
+print_shortcut "$alt_key+: / $alt_key+;" "Put : before the typed text"
+print_shortcut "$alt_key+E" "Edit the typed text in your editor"
 if [[ "$vi_mode" == "true" ]]; then
     print_section "Mode Switching"
     print_shortcut "ESC / Ctrl+[" "Enter command mode (normal)"
@@ -85,7 +86,6 @@ if [[ "$vi_mode" == "true" ]]; then
     print_shortcut "Ctrl+Z" "Suspend current command"
     print_shortcut "Tab" "Complete command/path"
 else
-    print_shortcut "$alt_key+E" "Continue the typed text in the editor"
     print_shortcut "Ctrl+X Ctrl+E" "Continue a line that starts with : in the editor"
 
     print_section "Line Navigation"

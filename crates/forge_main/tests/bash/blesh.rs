@@ -250,26 +250,38 @@ fn test_suggestion_and_editor() {
 
 #[test]
 fn test_alt_keys() {
-    let Some(fixture) = session(
-        Order::First,
-        "WISSETTY_EDITOR=\"sh -c 'printf edited >>\\$0'\"",
-    ) else {
-        return;
-    };
-    let mut fixture = start(fixture);
-    fixture.send("prefixed text");
-    std::thread::sleep(Duration::from_millis(200));
-    fixture.send("\x1b:");
-    std::thread::sleep(Duration::from_millis(200));
-    run(&mut fixture, " end");
-    fixture.send(":sage text");
-    std::thread::sleep(Duration::from_millis(200));
-    fixture.send("\x1be");
-    fixture.wait_for(MARK);
-    run(&mut fixture, "");
-    let actual = fixture.prompts();
-    let expected = vec!["prefixed text end", "text\nedited"];
-    assert_eq!(actual, expected);
+    // A single Escape is recognised after half a second.
+    // In the Emacs mode, and in the insert and command modes of Vi
+    for (mode, escape) in [
+        ("set -o emacs", ""),
+        ("set -o vi", ""),
+        ("set -o vi", "\x1b"),
+    ] {
+        let Some(fixture) = session(
+            Order::First,
+            &format!("{mode}\nWISSETTY_EDITOR=\"sh -c 'printf edited >>\\$0'\""),
+        ) else {
+            return;
+        };
+        let mut fixture = start(fixture);
+        fixture.send(&format!("prefixed text{escape}"));
+        std::thread::sleep(Duration::from_millis(700));
+        fixture.send("\x1b:");
+        std::thread::sleep(Duration::from_millis(200));
+        run(&mut fixture, "");
+        fixture.send(&format!(":sage text{escape}"));
+        std::thread::sleep(Duration::from_millis(700));
+        fixture.send("\x1be");
+        fixture.wait_for(MARK);
+        run(&mut fixture, "");
+        let actual = (mode, escape, fixture.prompts());
+        let expected = (
+            mode,
+            escape,
+            vec!["prefixed text".to_string(), "text\nedited".to_string()],
+        );
+        assert_eq!(actual, expected);
+    }
 }
 
 #[test]

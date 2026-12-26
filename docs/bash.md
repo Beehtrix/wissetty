@@ -48,17 +48,17 @@ Bash does not interpret the text, so quotes, `$`, `*` and `|` need no escaping. 
 | Tab after `:` | Choose a command |
 | Tab after `@` | Choose a file |
 | Enter, Ctrl+J, Ctrl+O | Run the line |
-| Alt+: | Put `:` in front of the text you typed, to send it to Wissetty |
-| Alt+E | Continue the text you typed in the editor, like `:edit` |
+| Alt+: or Alt+; | Put `:` before the text you typed, to send it to Wissetty |
+| Alt+E | Edit the text you typed in your editor. A `:command` in front of it is kept |
 | Ctrl+X Ctrl+E, or `v` in the Vi command mode | Continue a `:` line in the editor, like `:edit` |
 | Ctrl+R | Search the history; `:` lines are saved there too |
 
 `wissetty bash keyboard` prints the general line-editing keys as well.
 
 - If Tab runs `menu-complete` or a function of your own, it keeps doing so. Choose commands and files with Ctrl+X Tab.
-- Alt+; does the same as Alt+:, so you can leave out Shift. On macOS the Option key must work as Meta; `wissetty bash doctor` checks this.
-- In the Vi mode Alt+; and Alt+E are not set, because the terminal sends the same bytes for Escape followed by `;` or `e`. Use `v` in the command mode to open the editor.
-- If you bound one of the other keys to something else, the plugin leaves it alone. A `:` line that you submit with such a key goes to Bash.
+- The Alt keys work in the Emacs mode and in both Vi modes. On macOS the Option key must work as Meta; `wissetty bash doctor` checks this.
+- In the Vi mode, wait half a second after Escape before you press `:`, `;` or `e`. The terminal sends the same bytes for Alt and the key.
+- If you bound one of the other keys to something else, the plugin leaves it alone, unlike in ZSH. A `:` line that you submit with such a key goes to Bash.
 
 ## Differences from ZSH
 

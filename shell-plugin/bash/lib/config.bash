@@ -44,6 +44,8 @@ _WISSETTY_TERM_TIMESTAMPS=()
 
 # Line taken over by the Enter handler, run before the next prompt
 _WISSETTY_PENDING_LINE=""
+# Line that an editor key was pressed on, for the `:edit` action
+_WISSETTY_EDIT_LINE=""
 # Text to place in the next prompt line
 _WISSETTY_PREFILL=""
 # 1 while Readline edits a new command, 0 while a command is being read or run

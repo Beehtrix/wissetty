@@ -13,7 +13,7 @@ The Bash plugin works in plain Bash 4.4 or newer. `ble.sh` is supported but not 
 - The ZSH plugin works and does not have to change when another shell is added.
 - A third shell needs its scripts and one description, not a copy of the setup and the diagnostics.
 - Many servers have only plain Bash. Version 4.4 is the first that can print the prompt again, and 3.2 loses ordinary commands with the binding of the Enter key.
-- Alt+E and Alt+; are not set in the Vi modes. The terminal sends the same bytes for Escape followed by `e` or `;`, which Vi users type often.
+- The Alt keys do the same in every shell, also in the Vi modes. Only a key that the user has bound differs: Bash keeps it, because `.bashrc` can tell whether a key is free.
 - In Bash, `:` commands run from `PROMPT_COMMAND`. Inside a key binding the terminal is in raw mode, and questions lose their input.
 
 ## Rejected

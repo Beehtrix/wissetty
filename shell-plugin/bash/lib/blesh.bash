@@ -91,34 +91,31 @@ _wissetty_blesh_submit() {
 # Opens the `:edit` action for a line for wissetty
 _wissetty_blesh_edit() {
     [[ "$1" =~ $_WISSETTY_LINE_PATTERN ]] || return 1
-    _wissetty_blesh_take ":edit ${1#: }"
+    _WISSETTY_EDIT_LINE="$1"
+    _wissetty_blesh_take ":edit"
 }
 
 # Widgets for Alt+: and Alt+E
 ble/widget/wissetty-prefix() {
     ble-edit/content/clear-arg
     [[ "$_ble_edit_str" != :* ]] || return 0
-    local index=$_ble_edit_ind
     ble-edit/content/reset-and-check-dirty ": $_ble_edit_str"
-    _ble_edit_ind=$((index + 2))
+    _ble_edit_ind=${#_ble_edit_str}
 }
 ble/widget/wissetty-edit() {
-    _wissetty_blesh_take ":edit ${_ble_edit_str#: }"
+    _WISSETTY_EDIT_LINE="$_ble_edit_str"
+    _wissetty_blesh_take ":edit"
 }
 
 # Binds the widgets once ble.sh has loaded a keymap, which it does when the
 # keymap is first used. Keys that already have a function stay as they are.
 _wissetty_blesh_bind_keys() {
-    local keymap key widget keys ret
-    for keymap in emacs vi_imap; do
+    local keymap key widget ret
+    for keymap in emacs vi_imap vi_nmap; do
         [[ "$_WISSETTY_BLESH_KEYMAPS" != *" $keymap "* ]] || continue
         ble/decode/keymap#registered "$keymap" || continue
         _WISSETTY_BLESH_KEYMAPS+=" $keymap "
-        # The terminal sends the same bytes for Alt+E as for Escape and `e`,
-        # which is common in the Vi mode
-        keys="M-:"
-        [[ "$keymap" == vi_imap ]] || keys="M-: M-; M-e"
-        for key in $keys; do
+        for key in "M-:" "M-;" M-e; do
             widget=wissetty-prefix
             [[ "$key" != M-e ]] || widget=wissetty-edit
             ble-decode-kbd "$key"
