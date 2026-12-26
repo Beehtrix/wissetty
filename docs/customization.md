@@ -127,6 +127,10 @@ A skill of your own with the same name replaces the built-in one.
 
 `create-plan` comes with a script and an example. Wissetty writes them to `builtin_skills/` in the data directory when the agent loads the skill. If that fails, for example because every user can write to the data directory, the skill works without them and the [log](troubleshooting.md#collect-and-redact-logs) says why. You can delete `builtin_skills/`, best between two sessions: it is created again the next time the skill is loaded.
 
+### More skills
+
+[aigent-ist/skills](https://github.com/aigent-ist/skills) has more skills that are useful in any project, for example to resolve merge conflicts or to work through review comments. Its README says how to install them.
+
 ## Create and run a custom command
 
 A command is a prompt you can call by name. Ask for one, for example `Create a command that checks whether my changes are ready to commit`, or create a Markdown file in `.wissetty/commands/` yourself, for example `.wissetty/commands/check.md`:

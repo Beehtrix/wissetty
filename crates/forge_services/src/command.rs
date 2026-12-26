@@ -190,10 +190,7 @@ mod tests {
     #[tokio::test]
     async fn test_parse_builtin_commands() {
         // Test that all built-in commands parse correctly
-        let builtin_commands = [
-            ("fixme", "../../.wissetty/commands/fixme.md"),
-            ("check", "../../.wissetty/commands/check.md"),
-        ];
+        let builtin_commands = [("check", "../../.wissetty/commands/check.md")];
 
         for (name, path) in builtin_commands {
             let content = forge_test_kit::fixture!(path).await;
