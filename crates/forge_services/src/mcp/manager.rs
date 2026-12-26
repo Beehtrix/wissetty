@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -9,9 +10,14 @@ use forge_app::{
     McpServerInfra, UserInfra,
 };
 use merge::Merge;
+use tokio::sync::Mutex;
 
 pub struct ForgeMcpManager<I> {
     infra: Arc<I>,
+    /// Project configs whose trust prompt was closed without an answer. They
+    /// are not used, and the question is not repeated until the next start.
+    /// The lock is held during the prompt, so it appears only once.
+    unanswered: Mutex<HashSet<(PathBuf, u64)>>,
 }
 
 impl<I> ForgeMcpManager<I>
@@ -20,7 +26,7 @@ where
 {
     /// Creates a new [`ForgeMcpManager`] wrapping the provided infrastructure.
     pub fn new(infra: Arc<I>) -> Self {
-        Self { infra }
+        Self { infra, unanswered: Default::default() }
     }
 
     async fn read_config(&self, path: &Path) -> anyhow::Result<McpConfig> {
@@ -71,6 +77,8 @@ where
     /// recorded as accepted or rejected, the prompt is skipped entirely.
     /// Otherwise the user is asked to Accept (persists the hash as trusted) or
     /// Reject (persists the hash as rejected and returns an empty config).
+    /// Without an answer, for example when there is no terminal, the config is
+    /// not used either, but nothing is persisted.
     async fn apply_trust_gate(
         &self,
         local: McpConfig,
@@ -81,6 +89,7 @@ where
         }
 
         let hash = local.cache_key();
+        let mut unanswered = self.unanswered.lock().await;
         let mut store = self.read_trust_store().await?;
 
         // Skip the prompt if this exact config was previously accepted.
@@ -90,6 +99,11 @@ where
 
         // Skip the prompt if this exact config was previously rejected.
         if store.is_rejected(local_path, hash) {
+            return Ok(McpConfig::default());
+        }
+
+        let key = (local_path.to_path_buf(), hash);
+        if unanswered.contains(&key) {
             return Ok(McpConfig::default());
         }
 
@@ -104,9 +118,14 @@ where
                 self.write_trust_store(&store).await?;
                 Ok(local)
             }
-            Some(McpTrustResponse::Reject) | None => {
+            Some(McpTrustResponse::Reject) => {
                 store.reject(local_path.to_path_buf(), hash);
                 self.write_trust_store(&store).await?;
+                Ok(McpConfig::default())
+            }
+            None => {
+                tracing::warn!(path = %local_path.display(), "MCP config ignored: the trust question was not answered");
+                unanswered.insert(key);
                 Ok(McpConfig::default())
             }
         }
@@ -252,19 +271,19 @@ mod tests {
     struct MockInfra {
         environment: Environment,
         files: Mutex<HashMap<PathBuf, String>>,
-        answer: String,
+        answer: Mutex<Option<McpTrustResponse>>,
         prompts: Mutex<usize>,
     }
 
     impl MockInfra {
-        fn new(answer: McpTrustResponse) -> Self {
+        fn new(answer: Option<McpTrustResponse>) -> Self {
             let environment: Environment = Faker.fake();
             Self {
                 environment: environment
                     .cwd(PathBuf::from("/project"))
                     .base_path(PathBuf::from("/base")),
                 files: Default::default(),
-                answer: answer.to_string(),
+                answer: Mutex::new(answer),
                 prompts: Default::default(),
             }
         }
@@ -424,9 +443,15 @@ mod tests {
             options: Vec<T>,
         ) -> anyhow::Result<Option<T>> {
             *self.prompts.lock().unwrap() += 1;
+            let answer = self
+                .answer
+                .lock()
+                .unwrap()
+                .as_ref()
+                .map(ToString::to_string);
             Ok(options
                 .into_iter()
-                .find(|option| option.to_string() == self.answer))
+                .find(|option| Some(option.to_string()) == answer))
         }
 
         async fn select_many<T: std::fmt::Display + Clone + Send + 'static>(
@@ -453,7 +478,7 @@ mod tests {
     }
 
     /// A user config and a project config that both define `github`.
-    fn infra_fixture(answer: McpTrustResponse) -> Arc<MockInfra> {
+    fn infra_fixture(answer: Option<McpTrustResponse>) -> Arc<MockInfra> {
         let infra = MockInfra::new(answer);
         let environment = infra.environment.clone();
         Arc::new(
@@ -471,7 +496,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_rejected_project_config_keeps_user_server_of_same_name() {
-        let fixture = infra_fixture(McpTrustResponse::Reject);
+        let fixture = infra_fixture(Some(McpTrustResponse::Reject));
         let manager = ForgeMcpManager::new(fixture.clone());
 
         // The second read uses the saved decision
@@ -488,7 +513,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_accepted_project_config_overrides_user_server_of_same_name() {
-        let fixture = infra_fixture(McpTrustResponse::Accept);
+        let fixture = infra_fixture(Some(McpTrustResponse::Accept));
         let manager = ForgeMcpManager::new(fixture.clone());
 
         let actual = (
@@ -503,6 +528,38 @@ mod tests {
             ("db", "project-db"),
         ]);
         let expected = (merged.clone(), merged, 1);
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_unanswered_prompt_is_asked_again_after_restart() {
+        let fixture = infra_fixture(None);
+        let manager = ForgeMcpManager::new(fixture.clone());
+
+        // Asked once per run, also when several callers need the config
+        let (first, second) = tokio::join!(
+            manager.read_trusted_mcp_config(),
+            manager.read_trusted_mcp_config()
+        );
+        let prompts = *fixture.prompts.lock().unwrap();
+        let trust_path = fixture.environment.mcp_trust_path();
+        let stored = fixture.files.lock().unwrap().contains_key(&trust_path);
+
+        // A new manager stands for the next start of the application
+        *fixture.answer.lock().unwrap() = Some(McpTrustResponse::Accept);
+        let restarted = ForgeMcpManager::new(fixture.clone())
+            .read_trusted_mcp_config()
+            .await
+            .unwrap();
+
+        let actual = (first.unwrap(), second.unwrap(), prompts, stored, restarted);
+        let user = config_fixture(&[("github", "user-github"), ("notes", "user-notes")]);
+        let merged = config_fixture(&[
+            ("github", "project-github"),
+            ("notes", "user-notes"),
+            ("db", "project-db"),
+        ]);
+        let expected = (user.clone(), user, 1, false, merged);
         assert_eq!(actual, expected);
     }
 }
