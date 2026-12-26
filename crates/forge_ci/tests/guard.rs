@@ -10,7 +10,12 @@ use pretty_assertions::assert_eq;
 const REMOVED_PACKAGES: &[&str] = &["posthog-rs", "machineid-rs", "tonic", "prost"];
 
 /// Services of the original authors that the application must not call
-const REMOVED_HOSTS: &[&str] = &["posthog.com", "api.forgecode.dev", "app.forgecode.dev"];
+const REMOVED_HOSTS: &[&str] = &[
+    "posthog.com",
+    "api.forgecode.dev",
+    "app.forgecode.dev",
+    "antinomy.ai",
+];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
