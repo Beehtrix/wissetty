@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use forge_domain::{TitleFormat, ToolCallContext, ToolCallFull, ToolName, ToolOutput};
+use forge_domain::{ToolCallFull, ToolName, ToolOutput};
 
 use crate::McpService;
 
@@ -13,15 +13,7 @@ impl<S: McpService> McpExecutor<S> {
         Self { services }
     }
 
-    pub async fn execute(
-        &self,
-        input: ToolCallFull,
-        context: &ToolCallContext,
-    ) -> anyhow::Result<ToolOutput> {
-        context
-            .send_tool_input(TitleFormat::info("MCP").sub_title(input.name.as_str()))
-            .await?;
-
+    pub async fn execute(&self, input: ToolCallFull) -> anyhow::Result<ToolOutput> {
         self.services.execute_mcp(input).await
     }
 
