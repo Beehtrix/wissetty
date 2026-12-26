@@ -36,13 +36,13 @@ impl Policy {
                 }
             }
             Policy::All { all: and } => {
-                let permissions: Vec<_> = and.iter().map(|policy| policy.eval(operation)).collect();
-                // For AND, we need all policies to pass, return the most
-                // restrictive permission
-                permissions
+                // Every policy must apply. A single one that doesn't match
+                // means the group doesn't apply, so that later policies decide.
+                let permissions: Option<Vec<_>> =
+                    and.iter().map(|policy| policy.eval(operation)).collect();
+                permissions?
                     .into_iter()
-                    .find(|permission| permission.is_some())
-                    .flatten()
+                    .max_by_key(Permission::restrictiveness)
             }
             Policy::Any { any: or } => {
                 let permissions: Vec<_> = or.iter().map(|policy| policy.eval(operation)).collect();
@@ -222,7 +222,44 @@ mod tests {
 
         let actual = fixture.eval(&operation);
 
-        assert_eq!(actual.unwrap(), Permission::Allow);
+        assert_eq!(actual, None);
+    }
+
+    #[test]
+    fn test_policy_eval_and_returns_most_restrictive() {
+        let fixture = |permissions: [Permission; 3]| Policy::All {
+            all: permissions
+                .into_iter()
+                .map(|permission| Policy::Simple {
+                    permission,
+                    rule: Rule::Write(WriteRule { write: "src/**/*".to_string(), dir: None }),
+                })
+                .collect(),
+        };
+        let operation = fixture_write_operation();
+
+        let actual = [
+            fixture([Permission::Allow, Permission::Confirm, Permission::Deny]).eval(&operation),
+            fixture([Permission::Deny, Permission::Confirm, Permission::Allow]).eval(&operation),
+            fixture([Permission::Allow, Permission::Confirm, Permission::Allow]).eval(&operation),
+        ];
+
+        let expected = [
+            Some(Permission::Deny),
+            Some(Permission::Deny),
+            Some(Permission::Confirm),
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_policy_eval_and_empty() {
+        let fixture = Policy::All { all: vec![] };
+        let operation = fixture_write_operation();
+
+        let actual = fixture.eval(&operation);
+
+        assert_eq!(actual, None);
     }
 
     #[test]
