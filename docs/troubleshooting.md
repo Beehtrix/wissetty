@@ -10,7 +10,8 @@ wissetty config list      # the settings after files and variables are applied
 wissetty info             # version, paths, provider and model
 ```
 
-- **`command not found`:** add `~/.cargo/bin` to your `PATH` and open a new terminal.
+- **`command not found`:** add `~/.cargo/bin` (on Windows `%USERPROFILE%\.cargo\bin`) to your `PATH` and open a new terminal.
+- **The build stops with a missing linker or C compiler:** install the tools for [your system](getting-started.md#prepare-your-system).
 - **`Failed to read the Wissetty configuration`:** the configuration file or a `WISSETTY_*` variable has an invalid value. Compare it with [Configuration](configuration.md#toml-and-schema).
 - **A change in the file has no effect:** an environment variable or a `.env` file sets the same key and wins. `wissetty config list` shows the result. In ZSH, a session choice may also apply; `:config-reload` removes it.
 - **Settings or conversations of ForgeCode appear:** Wissetty still uses the ForgeCode directory. See [Moving from ForgeCode](moving-from-forgecode.md).
@@ -74,6 +75,6 @@ Logs are in `logs/` in the data directory, one file per day, kept for 7 days. Fo
 WISSETTY_LOG=forge=debug wissetty
 ```
 
-`wissetty logs` needs the `tail` program.
+`wissetty logs` needs the `tail` program, which Windows does not have. `wissetty logs --list` shows the files, so you can open them in an editor.
 
 If you cannot solve the problem, open an [issue](https://github.com/aigent-ist/wissetty/issues) with the version, your operating system, what you did and the error message. Before you attach a log or an exported conversation, remove API keys, private paths, prompts and code. Report security problems [privately](../SECURITY.md).

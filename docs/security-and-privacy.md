@@ -137,7 +137,7 @@ Everything is stored in the data directory, usually `~/.wissetty`. [Find your co
 
 | File or directory | Content |
 | --- | --- |
-| `.credentials.json` | API keys and login tokens, readable only by you, not encrypted |
+| `.credentials.json` | API keys and login tokens, not encrypted. On Linux and macOS readable only by you; on Windows the file gets the permissions of the directory |
 | `.mcp-credentials.json` | Tokens for MCP servers, protected in the same way |
 | `.wissetty.db` | Conversations, including file contents and command output the agent saw |
 | `.wissetty_history` | Prompts you typed in the interactive mode |
