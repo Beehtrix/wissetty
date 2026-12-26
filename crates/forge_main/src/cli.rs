@@ -134,10 +134,6 @@ pub enum TopLevelCommand {
     /// Process JSONL data through LLM with schema-constrained tools.
     Data(DataCommandGroup),
 
-    /// VS Code integration commands.
-    #[command(subcommand)]
-    Vscode(VscodeCommand),
-
     /// Show how to update Wissetty (automatic updates are disabled in this
     /// build).
     Update(UpdateArgs),
@@ -814,13 +810,6 @@ impl From<DataCommandGroup> for forge_domain::DataGenerationParameters {
             concurrency: value.concurrency,
         }
     }
-}
-
-/// VS Code integration commands.
-#[derive(Subcommand, Debug, Clone)]
-pub enum VscodeCommand {
-    /// Install the ForgeCode VS Code extension.
-    InstallExtension,
 }
 
 /// Update command arguments.
@@ -1857,16 +1846,6 @@ mod tests {
     fn test_doctor_alias() {
         let fixture = Cli::parse_from(["wissetty", "doctor"]);
         let actual = matches!(fixture.subcommands, Some(TopLevelCommand::Doctor));
-        assert_eq!(actual, true);
-    }
-
-    #[test]
-    fn test_install_vscode_extension() {
-        let fixture = Cli::parse_from(["wissetty", "vscode", "install-extension"]);
-        let actual = matches!(
-            fixture.subcommands,
-            Some(TopLevelCommand::Vscode(VscodeCommand::InstallExtension))
-        );
         assert_eq!(actual, true);
     }
 
