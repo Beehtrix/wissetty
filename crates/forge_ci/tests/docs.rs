@@ -185,3 +185,30 @@ fn test_decision_index_links_to_every_record() {
     let expected: Vec<PathBuf> = vec![];
     assert_eq!(actual, expected);
 }
+
+#[test]
+fn test_provider_tables_match_the_built_in_providers() {
+    let fixture = fs::read_to_string(root().join("docs/providers.md")).unwrap();
+    let config =
+        fs::read_to_string(root().join("crates/forge_repo/src/provider/provider.json")).unwrap();
+    let config: Vec<serde_json::Value> = serde_json::from_str(&config).unwrap();
+
+    let mut actual: Vec<&str> = prose(&fixture)
+        .into_iter()
+        .skip_while(|line| *line != "## Supported providers")
+        .skip(1)
+        .take_while(|line| !line.starts_with("## "))
+        .filter(|line| line.starts_with('|'))
+        .filter_map(|line| line.split('`').nth(1))
+        .collect();
+    actual.sort();
+
+    // The generic endpoints are described in their own section.
+    let mut expected: Vec<&str> = config
+        .iter()
+        .map(|provider| provider["id"].as_str().unwrap())
+        .filter(|id| !id.ends_with("_compatible"))
+        .collect();
+    expected.sort();
+    assert_eq!(actual, expected);
+}

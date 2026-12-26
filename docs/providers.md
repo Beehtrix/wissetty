@@ -2,6 +2,61 @@
 
 Wissetty talks directly to the provider you choose. You need your own account or API key there, or a model server that you run yourself.
 
+## Supported providers
+
+| Provider | ID | What the login asks for |
+| --- | --- | --- |
+| AdaL | `adal` | API key |
+| Alibaba Cloud Coding Plan | `alibaba_coding` | API key, base URL |
+| Alibaba Cloud Token Plan | `alibaba_token_plan` | API key |
+| Amazon Bedrock | `bedrock` | API key or AWS profile, region |
+| Ambient | `ambient` | API key |
+| Anthropic | `anthropic` | API key |
+| Azure OpenAI | `azure` | API key, resource, deployment, API version |
+| Cerebras | `cerebras` | API key |
+| Claude Code | `claude_code` | Claude account in the browser |
+| Codex | `codex` | ChatGPT account in the browser or with a device code |
+| DeepSeek | `deepseek` | API key |
+| Fireworks AI | `fireworks-ai` | API key |
+| Fireworks AI Fire Pass | `fireworks-ai-firepass` | API key |
+| GitHub Copilot | `github_copilot` | GitHub account with a device code |
+| Google AI Studio | `google_ai_studio` | API key |
+| Google Vertex AI, Claude models | `vertex_ai_anthropic` | Google Cloud login, project, location |
+| Google Vertex AI, Gemini models | `vertex_ai` | Google Cloud login or token, project, location |
+| IO Intelligence | `io_intelligence` | API key |
+| Kimi coding plan | `kimi_coding` | API key |
+| Meta | `meta` | API key |
+| MiniMax | `minimax` | API key, host |
+| Modal | `modal` | API key |
+| Moonshot AI | `moonshot` | API key |
+| Neuralwatt | `neuralwatt` | API key |
+| Novita AI | `novita` | API key |
+| NVIDIA | `nvidia` | API key |
+| OpenAI | `openai` | API key |
+| OpenCode Go | `opencode_go` | API key |
+| OpenCode Zen | `opencode_zen` | API key |
+| OpenRouter | `open_router` | API key |
+| OrcaRouter | `orca_router` | API key |
+| Requesty | `requesty` | API key |
+| Vivgrid | `vivgrid` | API key |
+| xAI | `xai` | API key |
+| Xiaomi MiMo | `xiaomi_mimo` | API key, cluster |
+| Z.ai | `zai` | API key |
+| Z.ai coding plan | `zai_coding` | API key |
+| Zhipu BigModel | `big_model` | API key |
+
+Servers that run on your own computer or network ask for the scheme, host and port, and the API key is optional:
+
+| Local server | ID |
+| --- | --- |
+| Jan | `jan_ai` |
+| llama.cpp | `llama_cpp` |
+| LM Studio | `lm_studio` |
+| Ollama | `ollama` |
+| vLLM | `vllm` |
+
+Your provider is not here? Most services with an OpenAI-compatible or Anthropic-compatible API work as a [custom endpoint](#configure-custom-endpoints).
+
 ## Sign in and out
 
 ```bash
@@ -14,14 +69,6 @@ wissetty provider logout
 In the interactive mode and in ZSH, use `/login` and `:login`. Credentials are saved in `.credentials.json` in the data directory, readable only by you. They are not encrypted.
 
 Depending on the provider, the login asks for an API key, opens a page in your browser or shows a code to enter there.
-
-| Login | Provider IDs |
-| --- | --- |
-| Browser or device code | `claude_code`, `codex`, `github_copilot` |
-| API key | `adal`, `alibaba_token_plan`, `ambient`, `anthropic`, `big_model`, `cerebras`, `deepseek`, `fireworks-ai`, `fireworks-ai-firepass`, `google_ai_studio`, `io_intelligence`, `kimi_coding`, `meta`, `modal`, `moonshot`, `neuralwatt`, `novita`, `nvidia`, `open_router`, `openai`, `opencode_go`, `opencode_zen`, `orca_router`, `requesty`, `vivgrid`, `xai`, `zai`, `zai_coding` |
-| API key and settings such as an address or region | `alibaba_coding`, `anthropic_compatible`, `azure`, `bedrock`, `minimax`, `openai_compatible`, `openai_responses_compatible`, `vertex_ai`, `xiaomi_mimo` |
-| Google Cloud login | `vertex_ai`, `vertex_ai_anthropic` |
-| Local server, key optional | `jan_ai`, `llama_cpp`, `lm_studio`, `ollama`, `vllm` |
 
 **Google Vertex AI.** Choose Google ADC as the login method and enter the project ID and location. Create the credentials first with the Google Cloud CLI:
 

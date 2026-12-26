@@ -28,7 +28,7 @@ Use it to write software and scripts, set up systems and tools, debug problems, 
 
 Main features:
 
-- **Your choice of model.** Use one of [more than 40 providers](docs/providers.md), a compatible endpoint or a local server.
+- **Your choice of model.** Anthropic, OpenAI, Google, GitHub Copilot, OpenRouter, Ollama and others: see the [list of more than 40 providers](docs/providers.md#supported-providers), or add your own compatible endpoint.
 - **Agents for different work.** `wissetty` does the work, `sage` researches without changing anything, and `muse` writes a plan. You can [define your own](docs/customization.md).
 - **Project instructions, skills and commands** as Markdown files that you can share in your repository.
 - **[MCP servers](docs/mcp.md)** to connect external tools.
