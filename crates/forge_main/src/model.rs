@@ -9,6 +9,9 @@ use strum_macros::{EnumIter, EnumProperty};
 
 use crate::info::Info;
 
+/// Starts the description of every custom command, and only of those.
+const CUSTOM_COMMAND_MARKER: &str = "⚙ ";
+
 /// Top-level Clap parser used to dispatch slash/colon commands.
 ///
 /// The sentinel character (`/` or `:`) is stripped before passing tokens here,
@@ -62,6 +65,29 @@ pub struct ForgeCommand {
     pub name: String,
     pub description: String,
     pub value: Option<String>,
+}
+
+impl ForgeCommand {
+    /// Tells whether the command comes from a command file or is a built-in
+    /// prompt, unlike the fixed commands and the agent shortcuts.
+    fn is_custom(&self) -> bool {
+        self.description.starts_with(CUSTOM_COMMAND_MARKER)
+    }
+}
+
+/// Tells whether a tag of the prompt mentions `parameters`. A tag escaped with
+/// one backslash is printed as it is and does not count.
+fn uses_parameters(prompt: &str) -> bool {
+    let parts = prompt.split("{{").collect::<Vec<_>>();
+
+    parts.windows(2).any(|pair| match pair {
+        [before, rest] => {
+            let escaped = before.ends_with('\\') && !before.ends_with("\\\\");
+            let tag = rest.split("}}").next().unwrap_or_default();
+            !escaped && tag.contains("parameters")
+        }
+        _ => false,
+    })
 }
 
 #[derive(Debug)]
@@ -168,12 +194,12 @@ impl ForgeCommandManager {
 
         // Remove existing workflow commands (those with ⚙ prefix in
         // description)
-        guard.retain(|cmd| !cmd.description.starts_with("⚙ "));
+        guard.retain(|cmd| !cmd.is_custom());
 
         // Add new workflow commands
         let new_commands = commands.into_iter().map(|cmd| {
             let name = cmd.name.clone();
-            let description = format!("⚙ {}", cmd.description);
+            let description = format!("{CUSTOM_COMMAND_MARKER}{}", cmd.description);
             let value = cmd.prompt.clone();
 
             ForgeCommand { name, description, value }
@@ -278,6 +304,32 @@ impl ForgeCommandManager {
         }
     }
 
+    /// Builds the event of a custom command from its saved prompt and the text
+    /// after its name. The text goes where the prompt uses `parameters`, or to
+    /// the end of a prompt that does not use it.
+    fn custom_command(command: ForgeCommand, text: &str) -> UserCommand {
+        let prompt = command.value.unwrap_or_default();
+        let text = text.trim();
+
+        if text.is_empty() {
+            return UserCommand::new(command.name, Template::new(prompt), Vec::new());
+        }
+
+        let template = if uses_parameters(&prompt) {
+            prompt
+        } else {
+            format!("{}\n\n{{{{parameters}}}}", prompt.trim_end())
+                .trim_start()
+                .to_string()
+        };
+
+        UserCommand::new(
+            command.name,
+            Template::new(template),
+            vec![text.to_string()],
+        )
+    }
+
     pub fn parse(&self, input: &str) -> anyhow::Result<AppCommand> {
         // Shell commands (start with !) bypass Clap entirely.
         if input.trim().starts_with('!') {
@@ -367,6 +419,11 @@ impl ForgeCommandManager {
 
                 // Handle custom workflow commands
                 if let Some(command) = self.find(command_name) {
+                    if command.is_custom() {
+                        let text = trimmed.strip_prefix(first).unwrap_or_default();
+                        return Ok(AppCommand::Custom(Self::custom_command(command, text)));
+                    }
+
                     let rest_parts: Vec<&str> = rest.to_vec();
                     let template = Template::new(
                         self.extract_command_value(&command, &rest_parts)
@@ -968,6 +1025,124 @@ mod tests {
         // Verify - provided value should override default
         assert_eq!(result, Some(String::from("provided_value")));
     }
+
+    /// Parses the input with one custom command named `check` and renders the
+    /// result in the way in which it is sent to an agent.
+    fn render_custom_command(prompt: Option<&str>, input: &str) -> anyhow::Result<String> {
+        let manager = ForgeCommandManager::default();
+        manager.register_all(vec![forge_domain::Command {
+            name: "check".to_string(),
+            description: "Check the code".to_string(),
+            prompt: prompt.map(str::to_string),
+        }]);
+
+        match manager.parse(input)? {
+            AppCommand::Custom(command) => forge_app::TemplateEngine::default().render_template(
+                command.template,
+                &serde_json::json!({"parameters": command.parameters.join(" ")}),
+            ),
+            other => anyhow::bail!("Expected a custom command, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn test_custom_command_adds_text_after_prompt() {
+        let fixture = Some("Run the tests.\n");
+
+        let actual = render_custom_command(fixture, "/check only the docs").unwrap();
+
+        let expected = "Run the tests.\n\nonly the docs";
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_custom_command_without_text_sends_prompt() {
+        let fixture = Some("Run the tests.\n");
+
+        let actual = render_custom_command(fixture, "/check  ").unwrap();
+
+        let expected = "Run the tests.\n";
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_custom_command_keeps_lines_and_spaces_of_text() {
+        let fixture = Some("Run the tests.");
+
+        let actual = render_custom_command(fixture, ":check\nfirst  line\n\n  second\n").unwrap();
+
+        let expected = "Run the tests.\n\nfirst  line\n\n  second";
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_custom_command_places_text_where_prompt_uses_it() {
+        let fixture = Some("Check {{#if parameters}}{{parameters}}{{else}}all{{/if}} now.");
+
+        let actual = (
+            render_custom_command(fixture, "/check the docs").unwrap(),
+            render_custom_command(fixture, "/check").unwrap(),
+        );
+
+        let expected = (
+            "Check the docs now.".to_string(),
+            "Check all now.".to_string(),
+        );
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_custom_command_does_not_render_text() {
+        let fixture = Some("Explain this.");
+
+        let actual = render_custom_command(fixture, "/check {{#if x}} {{parameters}}").unwrap();
+
+        let expected = "Explain this.\n\n{{#if x}} {{parameters}}";
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_custom_command_escaped_tag_is_not_a_use() {
+        let fixture = Some(r"Explain \{{parameters}} to me.");
+
+        let actual = render_custom_command(fixture, "/check briefly").unwrap();
+
+        let expected = "Explain {{parameters}} to me.\n\nbriefly";
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_custom_command_tag_after_two_backslashes_is_a_use() {
+        let fixture = Some(r"Open C:\\{{parameters}} now.");
+
+        let actual = render_custom_command(fixture, "/check docs").unwrap();
+
+        let expected = r"Open C:\docs now.";
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_custom_command_without_prompt_sends_text() {
+        let actual = render_custom_command(None, "/check only the docs").unwrap();
+
+        let expected = "only the docs";
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_fixed_command_with_text_is_not_a_custom_command() {
+        let fixture = ForgeCommandManager::default();
+
+        let actual = fixture.parse("/help one  two").unwrap();
+
+        let expected = AppCommand::Custom(UserCommand::new(
+            "help",
+            Template::new("one two"),
+            vec!["one".to_string(), "two".to_string()],
+        ));
+        assert_eq!(actual, expected);
+    }
+
     #[test]
     fn test_parse_shell_command() {
         // Setup

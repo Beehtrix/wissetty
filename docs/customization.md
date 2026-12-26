@@ -151,7 +151,15 @@ wissetty cmd list --custom
 wissetty cmd execute check
 ```
 
-In the interactive mode type `/check`, and in ZSH `:check`. Call the command without further text: text after the name is sent instead of the saved prompt.
+In the interactive mode type `/check`, and in ZSH `:check`.
+
+Text after the name is added to the end of the saved prompt: `/check only the docs`. To put it somewhere else, write `{{parameters}}` in the prompt:
+
+```markdown
+Review {{#if parameters}}{{parameters}}{{else}}all changes{{/if}} and list the problems you find.
+```
+
+If any `{{…}}` in the prompt mentions `parameters`, nothing is added to the end, so print the text yourself. To show such a tag to the agent as an example, write a backslash before it: `\{{parameters}}`.
 
 If one agent or command file is invalid, none of that kind can be loaded. Check the last file you changed if you see an error about the front matter.
 
