@@ -201,7 +201,7 @@ The list cannot cover every program. A `.env` file can still change other settin
 | --- | --- | --- |
 | [Instructions](customization.md#write-agentsmd-instructions) | `AGENTS.md` | `AGENTS.md` |
 | [Agents](customization.md#define-an-agent) | `.wissetty/agents/` | `agents/` |
-| [Skills](customization.md#create-a-skill) | `.wissetty/skills/` | `skills/` |
+| [Skills](customization.md#create-a-skill) | `.wissetty/skills/`, `.agents/skills/` | `skills/`, and `~/.agents/skills/` in the home directory |
 | [Commands](customization.md#create-and-run-a-custom-command) | `.wissetty/commands/` | `commands/` |
 | [MCP servers](mcp.md) | `.mcp.json` | `.mcp.json` |
 | Settings | – | `.wissetty.toml` |

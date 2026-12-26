@@ -76,7 +76,7 @@ Names in parentheses are aliases. `<…>` is required and `[…]` is optional.
 | `commit [--preview] [--max-diff <bytes>] [hint…]` | Commit with a [generated message](usage.md#work-with-git), or only print it. The limit is 100000 bytes by default and at least 5000. |
 | `suggest <description>` | Print a shell command for the description |
 | `cmd list [--custom]` | List commands (`command`, `commands`) |
-| `cmd execute <name> [arguments…]` | Run a [custom command](customization.md#create-and-run-a-custom-command) |
+| `cmd execute <name> [text…]` | Send the saved prompt of a [custom command](customization.md#create-and-run-a-custom-command). Text after the name is sent instead of the saved prompt. |
 
 `git diff | wissetty commit --preview` uses the diff from the pipe.
 
@@ -101,7 +101,7 @@ Names in parentheses are aliases. `<…>` is required and `[…]` is optional.
 | `list config`, `list mcp`, `list cmd` | The same as `config list`, `mcp list` and `cmd list` |
 | `list conversation [--parent <id>]` | List conversations, or those started by sub-agents of the given one |
 | `list tool <agent>` | List the tools of an agent |
-| `list skill [--custom]` | List skills |
+| `list skill [--custom]` | List [skills](customization.md#create-a-skill). `--custom` leaves out the built-in ones. |
 | `list file` | List the files of the current directory, without those ignored by Git |
 | `info [--conversation-id <id>]` | Show version, paths and session |
 | `logs [-n <lines>] [--no-follow] [--list] [--file <file>]` | Show the [logs](troubleshooting.md#collect-and-redact-logs) |

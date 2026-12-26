@@ -180,5 +180,32 @@ jobs:
         LAUNCH: ${{ matrix.launch }}
         VERSION: ${{ needs.draft_release_pr.outputs.crate_release_name }}
         BINARY_PATH: ${{ matrix.binary_path }}
+  skill_test:
+    if: 'github.event_name == ''pull_request'' && contains(github.event.pull_request.labels.*.name, ''ci: build all targets'')'
+    name: Test Skills
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        os:
+        - macos-latest
+        - windows-latest
+      fail-fast: false
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: 'false'
+    - name: Setup Rust Toolchain
+      uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410
+      with:
+        toolchain: stable
+        build-warnings: warn
+    - name: Test Skill Files and List
+      run: cargo test --locked -p forge_repo -p forge_main skill
+    - name: Test Skill Output
+      if: runner.os == 'macOS'
+      run: cargo test --locked -p forge_app skill_operation
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

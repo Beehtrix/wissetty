@@ -43,13 +43,8 @@ pub fn generate_ci_workflow() {
         ReleaseBuilderJob::new("${{ needs.draft_release_pr.outputs.crate_release_name }}")
             .into_job()
             .add_needs("draft_release_pr")
-            .cond(Expression::new(
-                [
-                    "github.event_name == 'pull_request'",
-                    "contains(github.event.pull_request.labels.*.name, 'ci: build all targets')",
-                ]
-                .join(" && "),
-            ));
+            .cond(all_targets());
+    let skill_test_job = jobs::skill_test_job().cond(all_targets());
     let workflow = Workflow::default()
         .name("ci")
         .add_env(RustFlags::deny("warnings"))
@@ -59,7 +54,20 @@ pub fn generate_ci_workflow() {
         .add_job("build", build_job)
         .add_job("zsh_rprompt_perf", perf_test_job)
         .add_job("draft_release_pr", draft_release_pr_job)
-        .add_job("build_release_pr", build_release_pr_job);
+        .add_job("build_release_pr", build_release_pr_job)
+        .add_job("skill_test", skill_test_job);
 
     Generate::new(workflow).name("ci.yml").generate().unwrap();
+}
+
+/// Condition for jobs on the runners of other platforms, which a pull request
+/// has to ask for with a label
+fn all_targets() -> Expression {
+    Expression::new(
+        [
+            "github.event_name == 'pull_request'",
+            "contains(github.event.pull_request.labels.*.name, 'ci: build all targets')",
+        ]
+        .join(" && "),
+    )
 }

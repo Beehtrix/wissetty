@@ -1,6 +1,7 @@
 mod agent;
 mod agent_definition;
 mod base_dir;
+mod builtin_skills;
 mod conversation;
 mod database;
 mod forge_repo;

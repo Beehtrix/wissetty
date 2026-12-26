@@ -6,22 +6,22 @@ A built-in skill can bring files besides its `SKILL.md`, like a skill on disk ca
 
 ## Status
 
-- Done: design, reviewed in nine rounds and accepted
-- Next: task 1
+- Done: all tasks; the macOS and Windows tests run in CI after the push
+- Next: remove this plan before the merge
 - Open questions: none
 
 ## Implementation Plan
 
-- [ ] 1. Record the origin of a skill in the domain type and add the paths `builtin_skills` and project `.agents/skills` to the environment, so that nothing has to guess the origin from a path
-- [ ] 2. Write the files of a built-in skill when the skill is fetched, never when skills are listed, in a small module of `forge_repo` with its tests
-- [ ] 3. Load the project's `.agents/skills` and render the skill placeholders per source directory
-- [ ] 4. Use the recorded origin in `wissetty list skill --custom` and remove the unused `get_skills_internal`
-- [ ] 5. Check name and version in the `plan` tool before anything is created, and describe the rule in its schema
-- [ ] 6. Move `create-plan` with a new validator into the application, correct `execute-plan` and the plan format of `muse`
-- [ ] 7. Move `create-agent` and `create-command` into the application, shorter and checked against the parsers
-- [ ] 8. Leave `builtin_skills` out of `wissetty config migrate` and fix line endings of embedded files
-- [ ] 9. Update the documentation pages
-- [ ] 10. Run the file and validator tests on macOS and Windows in a CI job behind the label `ci: build all targets`
+- [x] 1. Record the origin of a skill in the domain type and add the paths `builtin_skills` and project `.agents/skills` to the environment, so that nothing has to guess the origin from a path
+- [x] 2. Write the files of a built-in skill when the skill is fetched, never when skills are listed, in a small module of `forge_repo` with its tests
+- [x] 3. Load the project's `.agents/skills` and render the skill placeholders per source directory
+- [x] 4. Use the recorded origin in `wissetty list skill --custom` and remove the unused `get_skills_internal`
+- [x] 5. Check name and version in the `plan` tool before anything is created, and describe the rule in its schema
+- [x] 6. Move `create-plan` with a new validator into the application, correct `execute-plan` and the plan format of `muse`
+- [x] 7. Move `create-agent` and `create-command` into the application, shorter and checked against the parsers
+- [x] 8. Leave `builtin_skills` out of `wissetty config migrate` and fix line endings of embedded files
+- [x] 9. Update the documentation pages
+- [x] 10. Run the file and validator tests on macOS and Windows in a CI job behind the label `ci: build all targets`
 
 ## Verification Criteria
 

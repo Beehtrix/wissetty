@@ -22,6 +22,11 @@ pub struct Skill {
 
     /// List of resource files in the skill directory
     pub resources: Vec<PathBuf>,
+
+    /// Whether the skill is embedded in the application. Set only by the
+    /// loader of built-in skills, never by the skill itself.
+    #[serde(default)]
+    pub builtin: bool,
 }
 
 impl Skill {
@@ -43,6 +48,7 @@ impl Skill {
             command: prompt.into(),
             description: description.into(),
             resources: Vec::new(),
+            builtin: false,
         }
     }
 }

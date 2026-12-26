@@ -29,13 +29,17 @@ impl<R: forge_domain::SkillRepository> SkillFetchService for ForgeSkillFetch<R> 
         let skills = self.get_or_load_skills().await?;
 
         // Find the requested skill
-        skills
+        let skill = skills
             .iter()
             .find(|skill| skill.name == skill_name)
             .cloned()
             .ok_or_else(|| {
                 anyhow!("Skill '{skill_name}' not found. Please check the available skills list.")
-            })
+            })?;
+
+        // Done on every fetch and not cached, so that files which were changed
+        // or deleted during the session are written again
+        self.repository.prepare_skill(skill).await
     }
 
     async fn list_skills(&self) -> anyhow::Result<Vec<Skill>> {
@@ -59,6 +63,9 @@ impl<R: forge_domain::SkillRepository> ForgeSkillFetch<R> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use forge_domain::Skill;
     use pretty_assertions::assert_eq;
 
@@ -66,12 +73,24 @@ mod tests {
 
     struct MockSkillRepository {
         skills: Vec<Skill>,
+        prepared: AtomicUsize,
+    }
+
+    impl MockSkillRepository {
+        fn new(skills: Vec<Skill>) -> Self {
+            Self { skills, prepared: AtomicUsize::new(0) }
+        }
     }
 
     #[async_trait::async_trait]
     impl forge_domain::SkillRepository for MockSkillRepository {
         async fn load_skills(&self) -> anyhow::Result<Vec<Skill>> {
             Ok(self.skills.clone())
+        }
+
+        async fn prepare_skill(&self, skill: Skill) -> anyhow::Result<Skill> {
+            let count = self.prepared.fetch_add(1, Ordering::Relaxed) + 1;
+            Ok(skill.resources(vec![PathBuf::from(format!("/prepared/{count}"))]))
         }
     }
 
@@ -83,17 +102,22 @@ mod tests {
             Skill::new("xlsx", "Handle Excel files", "Excel handling skill")
                 .path("/skills/xlsx.md"),
         ];
-        let repo = MockSkillRepository { skills: skills.clone() };
+        let repo = MockSkillRepository::new(skills);
         let fetch_service = ForgeSkillFetch::new(Arc::new(repo));
 
         // Act
-        let actual = fetch_service.fetch_skill("pdf".to_string()).await;
+        let actual = [
+            fetch_service.fetch_skill("pdf".to_string()).await.unwrap(),
+            fetch_service.fetch_skill("pdf".to_string()).await.unwrap(),
+        ];
 
-        // Assert
-        assert!(actual.is_ok());
-        let expected =
-            Skill::new("pdf", "Handle PDF files", "PDF handling skill").path("/skills/pdf.md");
-        assert_eq!(actual.unwrap(), expected);
+        // Assert - the skill is prepared again on every fetch
+        let expected = ["/prepared/1", "/prepared/2"].map(|resource| {
+            Skill::new("pdf", "Handle PDF files", "PDF handling skill")
+                .path("/skills/pdf.md")
+                .resources(vec![PathBuf::from(resource)])
+        });
+        assert_eq!(actual, expected);
     }
 
     #[tokio::test]
@@ -102,7 +126,7 @@ mod tests {
         let skills = vec![
             Skill::new("pdf", "Handle PDF files", "PDF handling skill").path("/skills/pdf.md"),
         ];
-        let repo = MockSkillRepository { skills };
+        let repo = MockSkillRepository::new(skills);
         let fetch_service = ForgeSkillFetch::new(Arc::new(repo));
 
         // Act
@@ -122,7 +146,7 @@ mod tests {
             Skill::new("xlsx", "Handle Excel files", "Excel handling skill")
                 .path("/skills/xlsx.md"),
         ];
-        let repo = MockSkillRepository { skills: expected.clone() };
+        let repo = MockSkillRepository::new(expected.clone());
         let fetch_service = ForgeSkillFetch::new(Arc::new(repo));
 
         // Act

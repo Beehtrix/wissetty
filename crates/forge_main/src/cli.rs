@@ -284,7 +284,8 @@ pub enum CmdCommand {
 
     /// Execute a custom command.
     Execute {
-        /// Name of the custom command to execute, followed by any arguments.
+        /// Name of the custom command to execute. Text after the name is sent
+        /// instead of the saved prompt.
         commands: Vec<String>,
     },
 }

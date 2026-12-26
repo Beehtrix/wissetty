@@ -2394,6 +2394,27 @@ mod tests {
     }
 
     #[test]
+    fn test_skill_operation_resource_path_with_space() {
+        let fixture = ToolOperation::Skill {
+            output: forge_domain::Skill::new("create-plan", "Run the script", "Create a plan")
+                .resources(vec![PathBuf::from("/home/a user/scripts/validate-plan.sh")]),
+        };
+
+        let actual = to_value(fixture.into_tool_output(
+            ToolKind::Skill,
+            TempContentFiles::default(),
+            &fixture_environment(),
+            &fixture_config(),
+            &mut Metrics::default(),
+        ));
+
+        // The agent copies this path into a shell command, so it has to stay as
+        // it is
+        let expected = "<resource>/home/a user/scripts/validate-plan.sh</resource>";
+        assert!(actual.contains(expected), "{actual}");
+    }
+
+    #[test]
     fn test_fs_read_image_with_vision_model() {
         use forge_domain::Image;
 

@@ -129,6 +129,19 @@ pub trait SkillRepository: Send + Sync {
     /// # Errors
     /// Returns an error if skill loading fails
     async fn load_skills(&self) -> Result<Vec<Skill>>;
+
+    /// Makes the additional files of a skill available on the disk
+    ///
+    /// A skill that is not built in is returned unchanged. A built-in skill is
+    /// returned with its files in `resources`, or without them when they
+    /// cannot be written.
+    ///
+    /// # Arguments
+    /// * `skill` - A skill returned by `load_skills`
+    ///
+    /// # Errors
+    /// Returns an error if the skill cannot be prepared at all
+    async fn prepare_skill(&self, skill: Skill) -> Result<Skill>;
 }
 
 /// Repository for validating file syntax
