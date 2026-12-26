@@ -53,6 +53,7 @@ policies:
 | `write` | Creating, changing and deleting files |
 | `command` | Shell commands. The pattern must match the whole command line. |
 | `url` | Web pages. The pattern must match the whole address. |
+| `mcp` | Tools of MCP servers, by name: `mcp_<server>_tool_<tool>`, in lower case with `_` in place of other characters. `mcp_github_*` covers all tools of the server `github`. |
 
 Add `dir` to a rule to apply it only when the current directory matches. In patterns `*` stands for any text. A pattern such as `git status*` also matches `git status; rm -rf .`, so prefer exact commands.
 
@@ -63,6 +64,14 @@ How a decision is made:
 3. If nothing matches, Wissetty asks.
 
 When it asks, you can accept, reject, or accept and remember, which adds an `allow` rule to the file. Without a terminal it cannot ask, and the action is rejected. The agent is told that permission was denied.
+
+For an MCP tool, "Accept and Remember" allows that one tool with any arguments. A `permissions.yaml` written before the `mcp` rule existed, or taken over from ForgeCode, has no rule for MCP tools, so restricted mode asks about them. To allow all of them as before, add:
+
+```yaml
+  - permission: allow
+    rule:
+      mcp: "*"
+```
 
 Policies can be combined into groups:
 
@@ -88,7 +97,6 @@ policies:
 
 The rules do **not** cover:
 
-- MCP tools
 - undoing a change, plans written to `plans/`, skills and the task list
 - files you attach with `@[…]` and commands you run yourself with `!`
 

@@ -4,13 +4,14 @@ use std::sync::{Arc, LazyLock};
 use anyhow::Context;
 use bytes::Bytes;
 use forge_app::domain::{
-    ExecuteRule, Fetch, Permission, PermissionOperation, Policy, PolicyConfig, PolicyEngine,
-    ReadRule, Rule, WriteRule,
+    ExecuteRule, Fetch, McpRule, Permission, PermissionOperation, Policy, PolicyConfig,
+    PolicyEngine, ReadRule, Rule, WriteRule,
 };
 use forge_app::{
     DirectoryReaderInfra, EnvironmentInfra, FileInfoInfra, FileReaderInfra, FileWriterInfra,
     PolicyDecision, PolicyService, UserInfra,
 };
+use glob::Pattern;
 use strum_macros::{Display, EnumIter};
 
 /// User response for permission confirmation requests
@@ -185,6 +186,9 @@ where
                     PermissionOperation::Fetch { message, .. } => {
                         format!("{message}. How would you like to proceed?")
                     }
+                    PermissionOperation::Mcp { tool, .. } => {
+                        format!("Call MCP tool: {tool}. How would you like to proceed?")
+                    }
                 };
 
                 match self
@@ -248,6 +252,11 @@ fn create_policy_for_operation(
                 })
             }
         }
+        // Only this one tool is remembered, not the whole server
+        PermissionOperation::Mcp { tool, cwd: _ } => Some(Policy::Simple {
+            permission: Permission::Allow,
+            rule: Rule::Mcp(McpRule { mcp: Pattern::escape(tool), dir: None }),
+        }),
         PermissionOperation::Execute { command, cwd: _ } => {
             let parts: Vec<&str> = command.split_whitespace().collect();
             match parts.as_slice() {
@@ -270,6 +279,47 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    fn mcp_fixture(tool: &str) -> PermissionOperation {
+        PermissionOperation::Mcp { tool: tool.to_string(), cwd: PathBuf::from("/test/cwd") }
+    }
+
+    #[test]
+    fn test_default_policies_allow_mcp_tools() {
+        let fixture = PolicyEngine::new(&DEFAULT_POLICIES);
+        let actual = fixture.can_perform(&mcp_fixture("mcp_github_tool_search"));
+        let expected = Permission::Allow;
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_policies_without_mcp_rule_ask_about_mcp_tools() {
+        let fixture: PolicyConfig = serde_norway::from_str(
+            "policies:\n  - permission: allow\n    rule:\n      command: \"*\"\n",
+        )
+        .unwrap();
+        let actual =
+            PolicyEngine::new(&fixture).can_perform(&mcp_fixture("mcp_github_tool_search"));
+        let expected = Permission::Confirm;
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_remembered_mcp_tool_allows_only_that_tool() {
+        let fixture = create_policy_for_operation(&mcp_fixture("mcp_github_tool_search"), None);
+        let policies = PolicyConfig::new().add_policy(fixture.unwrap());
+        let engine = PolicyEngine::new(&policies);
+
+        let actual = [
+            "mcp_github_tool_search",
+            "mcp_github_tool_search_code",
+            "mcp_notes_tool_search",
+        ]
+        .map(|tool| engine.can_perform(&mcp_fixture(tool)));
+
+        let expected = [Permission::Allow, Permission::Confirm, Permission::Confirm];
+        assert_eq!(actual, expected);
+    }
 
     #[test]
     fn test_create_policy_for_read_operation() {
