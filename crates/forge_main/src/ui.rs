@@ -11,7 +11,6 @@ use forge_api::{
     API, AgentId, AnyProvider, ApiKeyRequest, AuthContextRequest, AuthContextResponse, ChatRequest,
     ChatResponse, CodeRequest, ConfigOperation, Conversation, ConversationId, DeviceCodeRequest,
     Event, InterruptionReason, ModelId, Provider, ProviderId, TextMessage, UserPrompt,
-    copy_base_dir,
 };
 use forge_app::utils::{format_display_path, truncate_key};
 use forge_app::{AllProviderModels, CommitResult, ToolResolver, summarize_provider_failure};
@@ -4311,54 +4310,9 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                 self.writeln(path.display().to_string())?;
             }
             crate::cli::ConfigCommand::Migrate => {
-                self.handle_config_migrate()?;
+                crate::migrate::migrate_config()?;
             }
         }
-        Ok(())
-    }
-
-    /// Copies the base directory from before the rename to `~/.wissetty`. The
-    /// old directory is left untouched.
-    ///
-    /// Errors if there is no old directory, if the new one already exists, or
-    /// if the copy fails.
-    fn handle_config_migrate(&mut self) -> Result<()> {
-        let home = dirs::home_dir()
-            .ok_or_else(|| anyhow::anyhow!("Could not determine home directory"))?;
-        let new = ConfigReader::default_base_path(&home);
-        let Some(legacy) = ConfigReader::legacy_base_path(&home) else {
-            anyhow::bail!(
-                "No ForgeCode directory found in {} — nothing to migrate",
-                home.display()
-            );
-        };
-
-        if new.exists() {
-            anyhow::bail!(
-                "Target directory {} already exists — remove it first or migrate manually",
-                new.display()
-            );
-        }
-
-        self.writeln_title(TitleFormat::info(format!("Copying {}", legacy.display())))?;
-        copy_base_dir(&legacy, &new)?;
-
-        self.writeln_title(TitleFormat::info("Migration Completed").sub_title(format!(
-            "{} → {}",
-            legacy.display(),
-            new.display()
-        )))?;
-        self.writeln_title(TitleFormat::info(format!(
-            "{} was not changed. Logs and caches were not copied",
-            legacy.display()
-        )))?;
-        if env_var("WISSETTY_CONFIG").is_some() {
-            self.writeln_title(TitleFormat::warning(format!(
-                "{} is not used while WISSETTY_CONFIG or FORGE_CONFIG is set",
-                new.display()
-            )))?;
-        }
-
         Ok(())
     }
 

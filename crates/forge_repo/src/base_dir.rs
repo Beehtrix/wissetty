@@ -8,23 +8,39 @@ use crate::database::copy_database;
 /// Database file name from before the rename.
 const LEGACY_DATABASE: &str = ".forge.db";
 
-/// Files that get a new name in the copy.
+/// Current database file name.
+const DATABASE: &str = ".wissetty.db";
+
+/// Files that get a new name in the copy, unless that name is already taken.
 const RENAMED: [(&str, &str); 3] = [
-    (LEGACY_DATABASE, ".wissetty.db"),
+    (LEGACY_DATABASE, DATABASE),
     (".forge.toml", ".wissetty.toml"),
     (".forge_history", ".wissetty_history"),
 ];
 
 /// Entries left out of the copy: logs and caches are recreated on demand, and
 /// the SQLite side files are already merged into the copied database.
-const SKIPPED: [&str; 4] = ["logs", "cache", ".forge.db-wal", ".forge.db-shm"];
+const SKIPPED: [&str; 6] = [
+    "logs",
+    "cache",
+    ".forge.db-wal",
+    ".forge.db-shm",
+    ".wissetty.db-wal",
+    ".wissetty.db-shm",
+];
 
 /// Copies a base directory from before the rename to a new location, giving
 /// its files their current names. The source is never modified.
 ///
 /// The copy is built next to `to` and renamed at the end, so a failure leaves
-/// no partial directory behind. The source may be in use: the database is
-/// copied from a consistent snapshot.
+/// no partial directory behind. Until then only the current user can access it,
+/// because the source may protect its files only by the permissions of the
+/// directory. The source may be in use: the databases are copied from a
+/// consistent snapshot.
+///
+/// When the source holds a file under both its old and its current name, both
+/// keep their name in the copy, since the application reads the current one.
+/// The old names of such files are returned together with the current ones.
 ///
 /// # Arguments
 /// * `from` - Directory to copy
@@ -32,7 +48,7 @@ const SKIPPED: [&str; 4] = ["logs", "cache", ".forge.db-wal", ".forge.db-shm"];
 ///
 /// # Errors
 /// Returns an error if `to` already exists or if anything cannot be copied.
-pub fn copy_base_dir(from: &Path, to: &Path) -> Result<()> {
+pub fn copy_base_dir(from: &Path, to: &Path) -> Result<Vec<(&'static str, &'static str)>> {
     if to.symlink_metadata().is_ok() {
         anyhow::bail!("Target directory {} already exists", to.display());
     }
@@ -40,16 +56,22 @@ pub fn copy_base_dir(from: &Path, to: &Path) -> Result<()> {
         .parent()
         .with_context(|| format!("{} has no parent directory", to.display()))?;
 
-    let staging = tempfile::Builder::new()
-        .prefix(".wissetty-migrate-")
-        .tempdir_in(parent)
-        .with_context(|| format!("Failed to create a directory in {}", parent.display()))?;
+    let staging = staging_dir(parent)?;
     // Permissions are set on a nested directory, so that the staging one stays
     // accessible for the cleanup
     let copy = staging.path().join("copy");
     fs::create_dir(&copy)?;
 
-    for entry in read_dir(from)? {
+    // The same listing decides about the names and is copied, so a file created
+    // in the meantime cannot be overwritten
+    let entries = read_dir(from)?;
+    let is_present = |name: &str| entries.iter().any(|entry| entry.file_name() == name);
+    let collisions: Vec<_> = RENAMED
+        .into_iter()
+        .filter(|(old, new)| is_present(old) && is_present(new))
+        .collect();
+
+    for entry in &entries {
         let name = entry.file_name();
         let name = name.to_string_lossy();
         if SKIPPED.contains(&name.as_ref()) {
@@ -58,11 +80,12 @@ pub fn copy_base_dir(from: &Path, to: &Path) -> Result<()> {
 
         let target = RENAMED
             .iter()
+            .filter(|renamed| !collisions.contains(renamed))
             .find(|(old, _)| *old == name)
             .map(|(_, new)| copy.join(new))
             .unwrap_or_else(|| copy.join(entry.file_name()));
 
-        if name == LEGACY_DATABASE {
+        if (name == LEGACY_DATABASE || name == DATABASE) && entry.path().is_file() {
             copy_database(&entry.path(), &target)?;
             copy_permissions(&entry.path(), &target)?;
         } else {
@@ -71,7 +94,21 @@ pub fn copy_base_dir(from: &Path, to: &Path) -> Result<()> {
     }
     copy_permissions(from, &copy)?;
 
-    fs::rename(&copy, to).with_context(|| format!("Failed to create {}", to.display()))
+    fs::rename(&copy, to).with_context(|| format!("Failed to create {}", to.display()))?;
+
+    Ok(collisions)
+}
+
+/// Creates a temporary directory in `parent` that only the current user can
+/// access.
+fn staging_dir(parent: &Path) -> Result<tempfile::TempDir> {
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(".wissetty-migrate-");
+    #[cfg(unix)]
+    builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
+    builder
+        .tempdir_in(parent)
+        .with_context(|| format!("Failed to create a directory in {}", parent.display()))
 }
 
 /// Copies a file, a symbolic link or a directory with its contents. Other
@@ -92,8 +129,8 @@ fn copy_entry(from: &Path, to: &Path) -> Result<()> {
         }
         copy_permissions(from, to)?;
     } else if from.is_file() {
-        // Also copies the permissions
         fs::copy(from, to).with_context(|| format!("Failed to copy {}", from.display()))?;
+        copy_permissions(from, to)?;
     }
 
     Ok(())
@@ -105,14 +142,29 @@ fn read_dir(path: &Path) -> Result<Vec<fs::DirEntry>> {
         .with_context(|| format!("Failed to read {}", path.display()))
 }
 
+/// Gives `to` the permissions of `from`. The group loses its access when `to`
+/// belongs to another group that cannot be changed.
 fn copy_permissions(from: &Path, to: &Path) -> Result<()> {
-    fs::metadata(from)
-        .and_then(|metadata| fs::set_permissions(to, metadata.permissions()))
-        .with_context(|| format!("Failed to set permissions of {}", to.display()))
+    let context = || format!("Failed to set permissions of {}", to.display());
+    let metadata = fs::metadata(from).with_context(context)?;
+    #[cfg_attr(not(unix), allow(unused_mut))]
+    let mut permissions = metadata.permissions();
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt, chown};
+        let is_other_group = fs::metadata(to).with_context(context)?.gid() != metadata.gid();
+        if is_other_group && chown(to, None, Some(metadata.gid())).is_err() {
+            permissions.set_mode(permissions.mode() & !0o070);
+        }
+    }
+
+    fs::set_permissions(to, permissions).with_context(context)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::hash::{DefaultHasher, Hash, Hasher};
     use std::path::PathBuf;
 
     use diesel::prelude::*;
@@ -148,6 +200,58 @@ mod tests {
             .collect();
         names.sort();
         names
+    }
+
+    /// Adds a conversation to the database at `path`, creating it if needed.
+    /// The row stays in the write-ahead log while the returned pool is open.
+    fn fixture_database(path: &Path, id: &str) -> DatabasePool {
+        let pool = DatabasePool::try_from(PoolConfig::new(path.to_path_buf())).unwrap();
+        diesel::sql_query(
+            "INSERT INTO conversations (conversation_id, workspace_id, created_at) \
+             VALUES (?, 1, '2026-01-01 00:00:00')",
+        )
+        .bind::<diesel::sql_types::Text, _>(id)
+        .execute(&mut pool.get_connection().unwrap())
+        .unwrap();
+        pool
+    }
+
+    /// Creates a base directory with a database left by an interrupted process,
+    /// whose only row is in the write-ahead log.
+    fn fixture_interrupted(home: &Path, side_files: &[&str]) -> PathBuf {
+        let live = home.join("live.db");
+        let pool = fixture_database(&live, "id");
+        let from = home.join(".forge");
+        fs::create_dir(&from).unwrap();
+        for suffix in ["", "-wal"].iter().chain(side_files) {
+            fs::copy(
+                home.join(format!("live.db{suffix}")),
+                from.join(format!(".forge.db{suffix}")),
+            )
+            .unwrap();
+        }
+        drop(pool);
+        from
+    }
+
+    fn conversations(database: PathBuf) -> Vec<String> {
+        let pool = DatabasePool::try_from(PoolConfig::new(database)).unwrap();
+        crate::database::schema::conversations::table
+            .select(crate::database::schema::conversations::conversation_id)
+            .load(&mut pool.get_connection().unwrap())
+            .unwrap()
+    }
+
+    /// Returns the names of the files in `dir` with a hash of their contents.
+    fn fingerprint(dir: &Path) -> Vec<(String, u64)> {
+        list(dir)
+            .into_iter()
+            .map(|name| {
+                let mut hasher = DefaultHasher::new();
+                fs::read(dir.join(&name)).unwrap().hash(&mut hasher);
+                (name, hasher.finish())
+            })
+            .collect()
     }
 
     #[test]
@@ -207,24 +311,101 @@ mod tests {
     fn test_copy_base_dir_copies_database_in_use() {
         let (home, from) = fixture_base_dir();
         let to = home.path().join(".wissetty");
-        // The pool stays open, so the row is still in the write-ahead log
-        let pool = DatabasePool::try_from(PoolConfig::new(from.join(".forge.db"))).unwrap();
-        diesel::sql_query(
-            "INSERT INTO conversations (conversation_id, workspace_id, created_at) \
-             VALUES ('id', 1, '2026-01-01 00:00:00')",
-        )
-        .execute(&mut pool.get_connection().unwrap())
-        .unwrap();
+        let _pool = fixture_database(&from.join(".forge.db"), "id");
         assert!(from.join(".forge.db-wal").metadata().unwrap().len() > 0);
 
         copy_base_dir(&from, &to).unwrap();
 
-        let copy = DatabasePool::try_from(PoolConfig::new(to.join(".wissetty.db"))).unwrap();
-        let actual: i64 = crate::database::schema::conversations::table
-            .count()
-            .get_result(&mut copy.get_connection().unwrap())
-            .unwrap();
-        let expected = 1;
+        let actual = conversations(to.join(".wissetty.db"));
+        let expected = vec!["id".to_string()];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_copy_base_dir_keeps_interrupted_database_unchanged() {
+        for side_files in [["-shm"].as_slice(), &[]] {
+            let home = tempfile::tempdir().unwrap();
+            let from = fixture_interrupted(home.path(), side_files);
+            let to = home.path().join(".wissetty");
+            let before = fingerprint(&from);
+
+            copy_base_dir(&from, &to).unwrap();
+
+            let actual = (fingerprint(&from), list(&to));
+            let expected = (before, vec![".wissetty.db".to_string()]);
+            assert_eq!(actual, expected);
+
+            let actual = conversations(to.join(".wissetty.db"));
+            let expected = vec!["id".to_string()];
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[test]
+    fn test_copy_base_dir_keeps_closed_database_unchanged() {
+        let home = tempfile::tempdir().unwrap();
+        let from = home.path().join(".forge");
+        drop(fixture_database(&from.join(".forge.db"), "id"));
+        let before = fingerprint(&from);
+
+        copy_base_dir(&from, &home.path().join(".wissetty")).unwrap();
+
+        let actual = fingerprint(&from);
+        let expected = before;
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_copy_base_dir_keeps_both_names() {
+        let (home, from) = fixture_base_dir();
+        let to = home.path().join(".wissetty");
+        fs::write(from.join(".wissetty.toml"), "max_read_lines = 9").unwrap();
+        fs::write(from.join(".wissetty_history"), "new").unwrap();
+        let _old = fixture_database(&from.join(".forge.db"), "old");
+        let _new = fixture_database(&from.join(".wissetty.db"), "new");
+
+        let actual = copy_base_dir(&from, &to).unwrap();
+        let expected = RENAMED.to_vec();
+        assert_eq!(actual, expected);
+
+        let actual = [
+            ".forge.toml",
+            ".wissetty.toml",
+            ".forge_history",
+            ".wissetty_history",
+        ]
+        .map(|name| fs::read_to_string(to.join(name)).unwrap());
+        let expected = ["max_read_lines = 7", "max_read_lines = 9", "hello", "new"];
+        assert_eq!(actual, expected.map(String::from));
+
+        let actual = list(&to);
+        let expected = [
+            ".credentials.json",
+            ".forge.db",
+            ".forge.toml",
+            ".forge_history",
+            ".wissetty.db",
+            ".wissetty.toml",
+            ".wissetty_history",
+            "skills",
+        ];
+        assert_eq!(actual, expected.map(String::from));
+
+        let actual = [".forge.db", ".wissetty.db"].map(|name| conversations(to.join(name)));
+        let expected = [vec!["old".to_string()], vec!["new".to_string()]];
+        assert_eq!(actual, expected);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_staging_dir_is_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let fixture = tempfile::tempdir().unwrap();
+
+        let staging = staging_dir(fixture.path()).unwrap();
+
+        let actual = fs::metadata(staging.path()).unwrap().permissions().mode() & 0o777;
+        let expected = 0o700;
         assert_eq!(actual, expected);
     }
 
@@ -234,21 +415,20 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let (home, from) = fixture_base_dir();
         let to = home.path().join(".wissetty");
-        fs::set_permissions(
-            from.join(".credentials.json"),
-            fs::Permissions::from_mode(0o600),
-        )
-        .unwrap();
+        for (path, mode) in [(".credentials.json", 0o600), ("", 0o700)] {
+            fs::set_permissions(from.join(path), fs::Permissions::from_mode(mode)).unwrap();
+        }
         std::os::unix::fs::symlink("/somewhere/else", from.join("agents")).unwrap();
 
         copy_base_dir(&from, &to).unwrap();
 
-        let mode = fs::metadata(to.join(".credentials.json"))
-            .unwrap()
-            .permissions()
-            .mode();
-        let actual = (mode & 0o777, fs::read_link(to.join("agents")).unwrap());
-        let expected = (0o600, PathBuf::from("/somewhere/else"));
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        let actual = (
+            mode(&to.join(".credentials.json")),
+            mode(&to),
+            fs::read_link(to.join("agents")).unwrap(),
+        );
+        let expected = (0o600, 0o700, PathBuf::from("/somewhere/else"));
         assert_eq!(actual, expected);
     }
 }

@@ -76,6 +76,15 @@ impl Cli {
     pub fn is_interactive(&self) -> bool {
         self.prompt.is_none() && self.piped_input.is_none() && self.subcommands.is_none()
     }
+
+    /// Returns true for `config migrate`, which has to run before the rest of
+    /// the application starts up.
+    pub fn is_config_migrate(&self) -> bool {
+        matches!(
+            &self.subcommands,
+            Some(TopLevelCommand::Config(group)) if matches!(group.command, ConfigCommand::Migrate)
+        )
+    }
 }
 
 #[derive(Subcommand, Debug, Clone)]
@@ -1599,6 +1608,18 @@ mod tests {
             _ => panic!("Expected Cmd command"),
         };
         let expected = "custom-command arg1 arg2".to_string();
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_is_config_migrate() {
+        let actual = [
+            Cli::parse_from(["wissetty", "config", "migrate"]),
+            Cli::parse_from(["wissetty", "config", "path"]),
+            Cli::parse_from(["wissetty"]),
+        ]
+        .map(|fixture| fixture.is_config_migrate());
+        let expected = [true, false, false];
         assert_eq!(actual, expected);
     }
 
