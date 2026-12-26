@@ -5,7 +5,7 @@
   --text: #172033;
   --muted: #526079;
   --line: #ccd4e0;
-  --accent: #c2381b;
+  --accent: #c43c00;
   --mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
 }
 @media (prefers-color-scheme: dark) {
@@ -15,7 +15,7 @@
     --text: #e4e9f2;
     --muted: #9dabc2;
     --line: #323d54;
-    --accent: #ff7a59;
+    --accent: #ff7a1f;
   }
 }
 * { box-sizing: border-box; }
@@ -31,10 +31,10 @@ a:hover { color: var(--accent); }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
 .top, .page, .foot { max-width: 72rem; margin-inline: auto; padding-inline: clamp(1rem, 4vw, 2.5rem); }
-.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1.75rem; padding-block: 1.25rem; }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1.75rem; padding-block: 1.25rem; }
 .top a { text-decoration: none; }
-.top .name { margin-right: auto; font: 700 1.25rem var(--mono); }
-.name b { color: var(--accent); }
+.top .name { margin-right: auto; }
+.name img { display: block; }
 .foot { margin-top: 5rem; padding-block: 1.5rem 3rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.9375rem; }
 
 h1, h2, h3, h4 { line-height: 1.2; text-wrap: balance; }

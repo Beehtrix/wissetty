@@ -107,7 +107,7 @@ ${path === "/404.html" ? "" : `<link rel="canonical" href="${origin}${path}">\n`
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header class="top"><a class="name" href="/"><b>&gt;&gt;:</b> wissetty</a><a href="/#install">Install</a><a href="/docs/">Guide</a><a href="/docs/moving-from-forgecode/">From ForgeCode</a><a href="${repo}">GitHub</a></header>
+<header class="top"><a class="name" href="/"><picture><source media="(prefers-color-scheme: dark)" srcset="/logo-dark.svg"><img src="/logo.svg" width="180" height="36" alt="Wissetty"></picture></a><a href="/#install">Install</a><a href="/docs/">Guide</a><a href="/docs/moving-from-forgecode/">From ForgeCode</a><a href="${repo}">GitHub</a></header>
 ${body}
 <footer class="foot">Wissetty is open source under the <a href="${repo}/blob/main/LICENSE">Apache License 2.0</a>. It is based on ForgeCode, original work Copyright 2025 Tailcall. The original authors do not endorse or support Wissetty.</footer>
 </body>
@@ -149,6 +149,7 @@ function checkLinks(built, files) {
 
 rmSync(dist, { recursive: true, force: true });
 cpSync(join(site, "static"), dist, { recursive: true });
+for (const logo of ["logo.svg", "logo-dark.svg"]) cpSync(join(root, "docs/images", logo), join(dist, logo));
 cpSync(join(root, "scripts/install.sh"), join(dist, "install.sh"));
 
 const built = [
