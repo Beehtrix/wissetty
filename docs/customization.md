@@ -18,7 +18,7 @@ wissetty agent list          # all agents, including your own
 wissetty list tool sage      # tools of one agent
 ```
 
-In the interactive mode use `/agent`, `/sage` or `/muse`; in ZSH use `:agent`, `:sage` or `:muse`.
+In the interactive mode use `/agent`, `/sage` or `/muse`; in ZSH or Bash use `:agent`, `:sage` or `:muse`.
 
 The `wissetty` agent can hand parts of a task to other agents. Set `subagents = false` in the [configuration](configuration.md#agent-behaviour) to prevent this.
 
@@ -188,7 +188,7 @@ wissetty cmd list --custom
 wissetty cmd execute check
 ```
 
-In the interactive mode type `/check`, and in ZSH `:check`.
+In the interactive mode type `/check`, and in ZSH or Bash `:check`.
 
 Text after the name is added to the end of the saved prompt: `/check only the docs`. To put it somewhere else, write `{{parameters}}` in the prompt:
 
@@ -201,7 +201,7 @@ If any `{{…}}` in the prompt mentions `parameters`, nothing is added to the en
 An agent or command file that is invalid, for example because of an error in the front matter, is left out, and a warning on stderr names the file and the reason. All other files still load. An agent or command of the same name with lower precedence is left out too, even a built-in one, so that you never get a different agent than you expect, for example one with more tools. Two limits:
 
 - Wissetty cannot read the `id` or `name` in an invalid file and goes by the file name. Give the file the same name as its `id` or `name`.
-- With the ZSH plugin you do not see the warning; it only says that the command was not found. Run `wissetty cmd list --custom` or `wissetty agent list` to see it.
+- With the shell plugin you do not see the warning; it only says that the command was not found. Run `wissetty cmd list --custom` or `wissetty agent list` to see it.
 
 ## Discovery and precedence
 

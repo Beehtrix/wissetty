@@ -6,6 +6,13 @@ Wissetty reads the settings of ForgeCode, so you can try it before you change an
 
 Compared with the last state of ForgeCode, commit `a22b49288` of 31 October 2026. Features that no longer exist are [listed below](#legacy-names-and-removed-features). Changes between versions of Wissetty are described in its [releases](https://github.com/aigent-ist/wissetty/releases).
 
+### Shell
+
+- **Native Bash support.** ForgeCode has `:` only in ZSH. Wissetty brings it to [Bash](bash.md) 4.4 or newer, the default shell of most Linux distributions, with the same commands, pickers, Tab completion and prompt status. `wissetty bash setup` installs it, and no framework is needed.
+- [ble.sh](bash.md#use-blesh) is supported as an option.
+- In [ZSH](zsh.md) and Bash, Alt+: puts `:` before the text you typed, and Alt+E opens the text in your editor.
+- `@` followed by Tab says when there are no files to choose from, instead of doing nothing.
+
 ### Privacy
 
 - No telemetry. Logs stay on your computer and are kept for 7 days.
@@ -44,7 +51,7 @@ Compared with the last state of ForgeCode, commit `a22b49288` of 31 October 2026
 - One stray Windows line ending no longer converts the whole file.
 - Agents that work in parallel ask one question at a time.
 - Text after the name of your own command, as in `/check only the docs`, is sent together with the saved prompt. ForgeCode sent the text instead of the prompt.
-- Your own commands in ZSH can ask questions and read the answer.
+- Your own commands in ZSH and Bash can ask questions and read the answer.
 - The waiting animation is drawn only in a terminal, so log files and CI output stay clean.
 - A damaged character in a response ends with an error instead of a hang.
 
@@ -110,7 +117,7 @@ This replaces the block between `# >>> forge initialize >>>` and `# <<< forge in
 wissetty zsh doctor
 ```
 
-The `:` commands work as before, except for those [listed below](#legacy-names-and-removed-features). [ZSH integration](zsh.md) describes them.
+The `:` commands work as before, except for those [listed below](#legacy-names-and-removed-features). [ZSH integration](zsh.md) describes them. To use them in Bash as well, run `wissetty bash setup`, see [Bash integration](bash.md).
 
 ## Legacy names and removed features
 

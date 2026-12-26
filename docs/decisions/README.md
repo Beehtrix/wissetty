@@ -9,6 +9,7 @@ Decisions that explain why the project is the way it is, in the order in which t
 | 0003 | 2026-12-26 | [Plans live on branches](0003-2026-12-26-plans-on-branches.md) | in force | [#77](https://github.com/aigent-ist/wissetty/pull/77), [#78](https://github.com/aigent-ist/wissetty/pull/78) |
 | 0004 | 2026-12-26 | [The database stores workspace paths](0004-2026-12-26-workspace-paths.md) | in force | [#96](https://github.com/aigent-ist/wissetty/pull/96), [#97](https://github.com/aigent-ist/wissetty/pull/97) |
 | 0005 | 2026-12-26 | [The new MCP protocol is set explicitly](0005-2026-12-26-mcp-protocol-version.md) | in force | [#102](https://github.com/aigent-ist/wissetty/pull/102), [#103](https://github.com/aigent-ist/wissetty/pull/103) |
+| 0006 | 2026-12-26 | [Each shell has its own plugin scripts](0006-2026-12-26-shell-integrations.md) | in force | [#70](https://github.com/aigent-ist/wissetty/issues/70) |
 
 ## Add a record
 

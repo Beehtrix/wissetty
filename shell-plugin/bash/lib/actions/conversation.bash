@@ -1,0 +1,185 @@
+#!/usr/bin/env bash
+
+# Conversation management action handlers
+#
+# - :conversation          - List and switch conversations (with interactive picker)
+# - :conversation <id>     - Switch to specific conversation by ID
+# - :conversation -        - Toggle between current and previous conversation (like cd -)
+# - :conversation-tree     - Show nested conversations spawned by current conversation
+# - :clone [<id>]          - Clone selected or given conversation
+# - :copy                  - Copy last assistant message to OS clipboard as raw markdown
+# - :rename <name>         - Rename the current conversation
+# - :conversation-rename [<id> <name>] - Rename selected or given conversation
+
+# Switches to a conversation and tracks the previous one (like cd -)
+_wissetty_switch_conversation() {
+    if [[ -n "$_WISSETTY_CONVERSATION_ID" && "$_WISSETTY_CONVERSATION_ID" != "$1" ]]; then
+        _WISSETTY_PREVIOUS_CONVERSATION_ID="$_WISSETTY_CONVERSATION_ID"
+    fi
+    _WISSETTY_CONVERSATION_ID="$1"
+}
+
+# Clears the conversation and tracks it as the previous one (like cd -)
+_wissetty_clear_conversation() {
+    if [[ -n "$_WISSETTY_CONVERSATION_ID" ]]; then
+        _WISSETTY_PREVIOUS_CONVERSATION_ID="$_WISSETTY_CONVERSATION_ID"
+    fi
+    _WISSETTY_CONVERSATION_ID=""
+}
+
+# Shows the content and the details of a conversation that became active
+_wissetty_show_switched() {
+    printf '\n'
+    _wissetty_exec conversation show "$1"
+    _wissetty_exec conversation info "$1"
+    _wissetty_log success "Switched to conversation $_WISSETTY_BOLD$1$_WISSETTY_RESET"
+}
+
+# Action handler: List/switch conversations
+_wissetty_action_conversation() {
+    local conversation_id="$1"
+
+    if [[ "$conversation_id" == "-" ]]; then
+        if [[ -n "$_WISSETTY_PREVIOUS_CONVERSATION_ID" ]]; then
+            # Swap current and previous
+            conversation_id="$_WISSETTY_PREVIOUS_CONVERSATION_ID"
+            _WISSETTY_PREVIOUS_CONVERSATION_ID="$_WISSETTY_CONVERSATION_ID"
+            _WISSETTY_CONVERSATION_ID="$conversation_id"
+            _wissetty_show_switched "$conversation_id"
+            return 0
+        fi
+        # No previous conversation tracked, show the list like :conversation
+        conversation_id=""
+    fi
+
+    if [[ -z "$conversation_id" ]]; then
+        conversation_id="$(_wissetty_select conversation)"
+    fi
+    if [[ -n "$conversation_id" ]]; then
+        _wissetty_switch_conversation "$conversation_id"
+        _wissetty_show_switched "$conversation_id"
+    fi
+}
+
+# Action handler: Show nested conversations spawned by current conversation
+_wissetty_action_conversation_tree() {
+    _wissetty_select conversation --parent "$_WISSETTY_CONVERSATION_ID"
+}
+
+# Action handler: Clone conversation
+_wissetty_action_clone() {
+    local conversation_id="$1"
+    if [[ -z "$conversation_id" ]]; then
+        conversation_id="$(_wissetty_select conversation)"
+    fi
+    if [[ -n "$conversation_id" ]]; then
+        _wissetty_clone_and_switch "$conversation_id"
+    fi
+}
+
+# Action handler: Copy last assistant message to OS clipboard as raw markdown
+_wissetty_action_copy() {
+    local content line_count byte_count
+
+    if [[ -z "$_WISSETTY_CONVERSATION_ID" ]]; then
+        _wissetty_log error "No active conversation. Start a conversation first or use :conversation to see existing ones"
+        return 0
+    fi
+
+    content="$(command "$_WISSETTY_BIN" conversation show --md "$_WISSETTY_CONVERSATION_ID" 2>/dev/null)"
+    if [[ -z "$content" ]]; then
+        _wissetty_log error "No assistant message found in the current conversation"
+        return 0
+    fi
+
+    # Copy to clipboard (pbcopy on macOS, xclip/xsel on Linux)
+    if type -P pbcopy >/dev/null; then
+        printf '%s' "$content" | command pbcopy
+    elif type -P xclip >/dev/null; then
+        printf '%s' "$content" | command xclip -selection clipboard
+    elif type -P xsel >/dev/null; then
+        printf '%s' "$content" | command xsel --clipboard --input
+    else
+        _wissetty_log error "No clipboard utility found (pbcopy, xclip, or xsel required)"
+        return 0
+    fi
+
+    line_count="$(printf '%s\n' "$content" | command wc -l)"
+    byte_count="$(printf '%s' "$content" | command wc -c)"
+    _wissetty_log success "Copied to clipboard $_WISSETTY_GRAY[$((line_count)) lines, $((byte_count)) bytes]"
+}
+
+# Action handler: Rename current conversation
+_wissetty_action_rename() {
+    if [[ -z "$_WISSETTY_CONVERSATION_ID" ]]; then
+        _wissetty_log error "No active conversation. Start a conversation first or use :conversation to select one"
+        return 0
+    fi
+    if [[ -z "$1" ]]; then
+        _wissetty_log error "Usage: :rename <name>"
+        return 0
+    fi
+    _wissetty_exec conversation rename "$_WISSETTY_CONVERSATION_ID" "$1"
+}
+
+# Action handler: Rename a conversation (interactive picker or by ID)
+_wissetty_action_conversation_rename() {
+    local input_text="$1" conversation_id new_name
+
+    # If input looks like "<id> <name>", split and rename directly
+    if [[ -n "$input_text" ]]; then
+        conversation_id="${input_text%% *}"
+        new_name="${input_text#* }"
+        if [[ "$conversation_id" == "$new_name" ]]; then
+            _wissetty_log error "Usage: :conversation-rename <id> <name>"
+            return 0
+        fi
+        _wissetty_exec conversation rename "$conversation_id" "$new_name"
+        return 0
+    fi
+
+    conversation_id="$(_wissetty_select conversation)"
+    if [[ -n "$conversation_id" ]]; then
+        printf 'Enter new name: '
+        read -r new_name </dev/tty
+        if [[ -n "$new_name" ]]; then
+            _wissetty_exec conversation rename "$conversation_id" "$new_name"
+        else
+            _wissetty_log error "No name provided, rename cancelled"
+        fi
+    fi
+}
+
+# Clones a conversation and switches to the clone
+_wissetty_clone_and_switch() {
+    local clone_target="$1" original_id="$_WISSETTY_CONVERSATION_ID"
+    local clone_output new_id="" pattern='[a-f0-9-]{36}' rest
+
+    _wissetty_log info "Cloning conversation $_WISSETTY_BOLD$clone_target$_WISSETTY_RESET"
+    if ! clone_output="$(command "$_WISSETTY_BIN" conversation clone "$clone_target" 2>&1)"; then
+        _wissetty_log error "Failed to clone conversation: $clone_output"
+        return 0
+    fi
+
+    # The last ID in the output is the new conversation
+    rest="$clone_output"
+    while [[ "$rest" =~ $pattern ]]; do
+        new_id="${BASH_REMATCH[0]}"
+        rest="${rest#*"$new_id"}"
+    done
+    if [[ -z "$new_id" ]]; then
+        _wissetty_log error "Failed to extract new conversation ID from clone output"
+        return 0
+    fi
+
+    _wissetty_switch_conversation "$new_id"
+    _wissetty_log success "└─ Switched to conversation $_WISSETTY_BOLD$new_id$_WISSETTY_RESET"
+
+    # Show content and info only if cloning a different conversation
+    if [[ "$clone_target" != "$original_id" ]]; then
+        printf '\n'
+        _wissetty_exec conversation show "$new_id"
+        printf '\n'
+        _wissetty_exec conversation info "$new_id"
+    fi
+}

@@ -44,10 +44,11 @@ Names in parentheses are aliases. `<…>` is required and `[…]` is optional.
 | `config set suggest <provider> <model>` | Set the model for command suggestions |
 | `config set reasoning-effort <effort>` | Set the reasoning effort |
 | `config migrate` | [Copy ForgeCode data](moving-from-forgecode.md#copy-settings-and-data) to `~/.wissetty` |
-| `zsh setup` (`setup`) | Set up the [ZSH integration](zsh.md) |
-| `zsh doctor` (`doctor`) | Check the ZSH integration |
-| `zsh plugin`, `zsh theme` | Print the plugin or theme for `eval` |
-| `zsh keyboard` | Show keyboard shortcuts |
+| `zsh setup`, `bash setup` | Set up the [ZSH](zsh.md) or [Bash](bash.md) integration |
+| `zsh doctor`, `bash doctor` | Check the integration |
+| `setup [--shell <shell>]`, `doctor [--shell <shell>]` | The same for `zsh` or `bash`. Without the option, for the shell you are in |
+| `zsh plugin`, `zsh theme`, `bash plugin`, `bash theme` | Print the plugin or theme for `eval` |
+| `zsh keyboard`, `bash keyboard` | Show keyboard shortcuts |
 | `update` | Show how to update. It does not change anything. |
 
 ### Conversations
@@ -112,7 +113,7 @@ Names in parentheses are aliases. `<…>` is required and `[…]` is optional.
 
 ### Pickers for scripts
 
-`select` opens a list in the terminal and prints your choice, or nothing if you cancel. `--query` fills in the search.
+`select` opens a list in the terminal and prints your choice, or nothing if you cancel. `select file` says on stderr when there are no files. `--query` fills in the search.
 
 | Command | Prints |
 | --- | --- |

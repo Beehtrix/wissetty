@@ -1,3 +1,4 @@
 *.zsh eol=lf
 *.sh eol=lf
+*.bash eol=lf
 crates/forge_repo/src/skills/** eol=lf

@@ -11,6 +11,8 @@ use std::path::PathBuf;
 use clap::{Parser, Subcommand, ValueEnum};
 use forge_domain::{AgentId, ConversationId, Effort, ModelId, ProviderId};
 
+use crate::shell::Shell;
+
 #[derive(Parser)]
 #[command(version = env!("CARGO_PKG_VERSION"))]
 pub struct Cli {
@@ -103,7 +105,11 @@ pub enum TopLevelCommand {
 
     /// Generate shell extension scripts.
     #[command(subcommand, alias = "extension")]
-    Zsh(ZshCommandGroup),
+    Zsh(ShellCommandGroup),
+
+    /// Generate shell extension scripts for Bash.
+    #[command(subcommand)]
+    Bash(ShellCommandGroup),
 
     /// List agents, models, providers, tools, or MCP servers.
     List(ListCommandGroup),
@@ -155,12 +161,13 @@ pub enum TopLevelCommand {
     /// Show how to update Wissetty (it never updates itself).
     Update(UpdateArgs),
 
-    /// Setup zsh integration by updating .zshrc with plugin and theme (alias
-    /// for `zsh setup`).
-    Setup,
+    /// Setup shell integration by updating the startup file of your shell with
+    /// plugin and theme (alias for `zsh setup` and `bash setup`).
+    Setup(ShellArgs),
 
-    /// Run diagnostics on shell environment (alias for `zsh doctor`).
-    Doctor,
+    /// Run diagnostics on shell environment (alias for `zsh doctor` and `bash
+    /// doctor`).
+    Doctor(ShellArgs),
 
     /// Stream Wissetty log output (defaults to the most recent log file).
     Logs(LogsArgs),
@@ -414,9 +421,17 @@ pub enum ListCommand {
     File,
 }
 
+/// Choice of the shell for commands that work with every shell.
+#[derive(Parser, Debug, Clone)]
+pub struct ShellArgs {
+    /// Shell to use. Without it, the shell that Wissetty was started from.
+    #[arg(long, value_enum)]
+    pub shell: Option<Shell>,
+}
+
 /// Shell extension commands.
 #[derive(Subcommand, Debug, Clone)]
-pub enum ZshCommandGroup {
+pub enum ShellCommandGroup {
     /// Generate shell plugin script
     Plugin,
     /// Generate shell theme
@@ -428,15 +443,16 @@ pub enum ZshCommandGroup {
     /// integration.
     Rprompt,
 
-    /// Setup zsh integration by updating .zshrc with plugin and theme
+    /// Setup shell integration by updating the startup file with plugin and
+    /// theme
     Setup,
 
-    /// Show keyboard shortcuts for ZSH line editor
+    /// Show keyboard shortcuts for the line editor
     Keyboard,
 
     /// Format buffer text by wrapping file paths in @[...] syntax.
     ///
-    /// Used by the zsh plugin to delegate path detection and wrapping to
+    /// Used by the shell plugin to delegate path detection and wrapping to
     /// Rust where the logic is well-tested across all terminal environments.
     Format {
         /// The text buffer to format.
@@ -1493,7 +1509,7 @@ mod tests {
         let fixture = Cli::parse_from(["wissetty", "zsh", "rprompt"]);
         let r_prompt = matches!(
             fixture.subcommands,
-            Some(TopLevelCommand::Zsh(ZshCommandGroup::Rprompt))
+            Some(TopLevelCommand::Zsh(ShellCommandGroup::Rprompt))
         );
         assert!(r_prompt);
     }
@@ -1809,7 +1825,7 @@ mod tests {
         let fixture = Cli::parse_from(["wissetty", "zsh", "theme"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Zsh(terminal)) => {
-                matches!(terminal, ZshCommandGroup::Theme)
+                matches!(terminal, ShellCommandGroup::Theme)
             }
             _ => false,
         };
@@ -1821,7 +1837,7 @@ mod tests {
         let fixture = Cli::parse_from(["wissetty", "zsh", "plugin"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Zsh(terminal)) => {
-                matches!(terminal, ZshCommandGroup::Plugin)
+                matches!(terminal, ShellCommandGroup::Plugin)
             }
             _ => false,
         };
@@ -1833,7 +1849,7 @@ mod tests {
         let fixture = Cli::parse_from(["wissetty", "zsh", "doctor"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Zsh(terminal)) => {
-                matches!(terminal, ZshCommandGroup::Doctor)
+                matches!(terminal, ShellCommandGroup::Doctor)
             }
             _ => false,
         };
@@ -1845,7 +1861,7 @@ mod tests {
         let fixture = Cli::parse_from(["wissetty", "zsh", "setup"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Zsh(terminal)) => {
-                matches!(terminal, ZshCommandGroup::Setup)
+                matches!(terminal, ShellCommandGroup::Setup)
             }
             _ => false,
         };
@@ -1857,7 +1873,7 @@ mod tests {
         let fixture = Cli::parse_from(["wissetty", "zsh", "keyboard"]);
         let actual = match fixture.subcommands {
             Some(TopLevelCommand::Zsh(terminal)) => {
-                matches!(terminal, ZshCommandGroup::Keyboard)
+                matches!(terminal, ShellCommandGroup::Keyboard)
             }
             _ => false,
         };
@@ -1868,7 +1884,7 @@ mod tests {
     fn test_zsh_format() {
         let fixture = Cli::parse_from(["wissetty", "zsh", "format", "--buffer", "hello world"]);
         let actual = match fixture.subcommands {
-            Some(TopLevelCommand::Zsh(ZshCommandGroup::Format { buffer })) => {
+            Some(TopLevelCommand::Zsh(ShellCommandGroup::Format { buffer })) => {
                 buffer == "hello world"
             }
             _ => false,
@@ -1879,14 +1895,14 @@ mod tests {
     #[test]
     fn test_setup_alias() {
         let fixture = Cli::parse_from(["wissetty", "setup"]);
-        let actual = matches!(fixture.subcommands, Some(TopLevelCommand::Setup));
+        let actual = matches!(fixture.subcommands, Some(TopLevelCommand::Setup(_)));
         assert_eq!(actual, true);
     }
 
     #[test]
     fn test_doctor_alias() {
         let fixture = Cli::parse_from(["wissetty", "doctor"]);
-        let actual = matches!(fixture.subcommands, Some(TopLevelCommand::Doctor));
+        let actual = matches!(fixture.subcommands, Some(TopLevelCommand::Doctor(_)));
         assert_eq!(actual, true);
     }
 

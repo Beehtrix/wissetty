@@ -7,7 +7,7 @@ This page takes you from installation to a first answer, and explains how to upd
 - An account or API key for at least one [AI provider](providers.md), or a local model server such as Ollama
 - Linux, macOS, or Windows 10 or newer, on an x86-64 or ARM64 processor. [Differences between systems](#differences-between-systems) lists what does not work the same everywhere.
 - Git, for commit messages, sandboxes and the project overview the agent receives
-- ZSH 5.0 or newer, only for the optional [ZSH integration](zsh.md)
+- ZSH 5.0 or Bash 4.4 or newer, only for the optional [ZSH](zsh.md) or [Bash](bash.md) integration
 - A [Nerd Font](https://www.nerdfonts.com/), only for the icons. Set `NERD_FONT=0` if your terminal shows boxes instead of icons.
 
 ## Prepare your system
@@ -80,7 +80,7 @@ The agent can change files and run commands with your user's rights, and by defa
 Next steps:
 
 - [Usage](usage.md) describes the three ways to work with Wissetty.
-- [ZSH integration](zsh.md) lets you type `: your question` at the normal shell prompt. Set it up with `wissetty zsh setup`.
+- The [ZSH](zsh.md) and [Bash](bash.md) integrations let you type `: your question` at the normal shell prompt. Set them up with `wissetty zsh setup` or `wissetty bash setup`.
 - [Customization](customization.md) explains how to give the agent instructions for your project.
 
 ## Differences between systems
@@ -88,7 +88,7 @@ Next steps:
 | | Linux and macOS | Windows |
 | --- | --- | --- |
 | Shell that runs the agent's commands | `$SHELL`, otherwise `/bin/sh` | `%COMSPEC%`, normally `cmd.exe`, also when you start Wissetty in PowerShell |
-| `:` prefix in the shell | In ZSH, see [ZSH integration](zsh.md) | Not in `cmd.exe` or PowerShell. Use the interactive mode or `wissetty -p`, or run Wissetty in WSL |
+| `:` prefix in the shell | In [ZSH](zsh.md) and [Bash](bash.md) | Not in `cmd.exe` or PowerShell. Use the interactive mode or `wissetty -p`, or run Wissetty in WSL |
 | `wissetty logs` | Works | Needs a `tail` program in the `PATH`. Without it, `wissetty logs --list` shows the files to open |
 | Credential files | Readable only by you | Get the permissions of the data directory |
 | Data directory | `~/.wissetty` | `%USERPROFILE%\.wissetty` |
@@ -104,11 +104,11 @@ git pull
 cargo install --locked --path crates/forge_main
 ```
 
-Open a new terminal afterwards if you use the ZSH plugin.
+Open a new terminal afterwards if you use the shell plugin.
 
 ## Uninstall and manage local data
 
-1. If you use the ZSH integration, remove the lines from `# >>> wissetty initialize >>>` to `# <<< wissetty initialize <<<` from your `.zshrc`.
+1. If you use the ZSH or Bash integration, remove the lines from `# >>> wissetty initialize >>>` to `# <<< wissetty initialize <<<` from your `.zshrc` or `.bashrc`.
 2. Remove the program:
 
    ```bash

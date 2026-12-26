@@ -105,33 +105,33 @@ pub fn display(cli_mode: bool) -> io::Result<()> {
 
     println!("{banner}\n");
 
-    // Encourage zsh integration after the banner
+    // Encourage shell integration after the banner
     if !cli_mode {
-        display_zsh_encouragement();
+        display_shell_encouragement();
     }
 
     Ok(())
 }
 
-/// Encourages users to use the zsh plugin for a better experience.
-fn display_zsh_encouragement() {
+/// Encourages users to use the shell plugin for a better experience.
+fn display_shell_encouragement() {
     let tip = DisplayBox::new(vec![
         format!(
             "{} {}",
             "TIP:".bold().yellow(),
-            "For the best experience, use our zsh plugin!".bold()
+            "For the best experience, use our shell plugin!".bold()
         ),
         format!(
             "{} {} {}",
             "·".dimmed(),
-            "Set up wissetty via our zsh plugin:".dimmed(),
-            "wissetty zsh setup".bold().green(),
+            "Set it up for ZSH or Bash:".dimmed(),
+            "wissetty setup".bold().green(),
         ),
         format!(
             "{} {} {}",
             "·".dimmed(),
             "Learn more:".dimmed(),
-            "https://github.com/aigent-ist/wissetty/blob/main/docs/zsh.md".cyan()
+            "https://github.com/aigent-ist/wissetty/blob/main/docs/README.md".cyan()
         ),
     ]);
     println!("{}", tip);

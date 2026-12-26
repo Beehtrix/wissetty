@@ -10,7 +10,7 @@ Wissetty is an AI assistant for the terminal. These pages describe how to use it
 ## Everyday workflows
 
 - [Usage](usage.md): interactive mode, single prompts, conversations, attachments and commits
-- [ZSH integration](zsh.md): ask from your normal shell prompt with `:`
+- [ZSH integration](zsh.md) and [Bash integration](bash.md): ask from your normal shell prompt with `:`
 - [Command-line reference](cli.md): all commands and options, output for scripts
 
 ## Configure and extend

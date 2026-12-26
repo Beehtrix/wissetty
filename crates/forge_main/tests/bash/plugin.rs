@@ -1,0 +1,885 @@
+//! Tests of the plugin with Readline.
+
+use pretty_assertions::assert_eq;
+
+use crate::terminal::{PROMPT, STATUS_ANSWER, Session, bash, is_supported};
+
+const COMMANDS: &str = "COMMAND TYPE DESCRIPTION\nsage AGENT Research\nmuse AGENT Plans\nwissetty AGENT Code\nreview CUSTOM Review\n";
+
+fn session() -> Session {
+    Session::default()
+        .file("out-list", COMMANDS)
+        .file("out-conversation", "c1")
+}
+
+fn pairs(context: &[(&str, &str)]) -> Vec<(String, String)> {
+    context
+        .iter()
+        .map(|(command, code)| (command.to_string(), code.to_string()))
+        .collect()
+}
+
+#[test]
+fn test_old_version_prints_one_message() {
+    if is_supported() {
+        return;
+    }
+    let mut fixture = Session::default().spawn().unwrap();
+    let start = fixture.wait_for(PROMPT);
+    fixture.send("echo $((40 + 2))\r");
+    let actual = (
+        start.matches("needs Bash 4.4 or later").count(),
+        fixture.wait_for(PROMPT).contains("\n42\r"),
+    );
+    let expected = (1, true);
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_prompt_arrives_unchanged_with_every_submit_key() {
+    if !is_supported() {
+        return;
+    }
+    let text = r#"it's "a" $HOME $(touch hacked) `touch hacked` > out | b; c & !! !x * ? [a] \n {1,2} ~ ąę 🦀 #"#;
+    let mut fixture = session().start().unwrap();
+    // Enter, Ctrl+J and Ctrl+O
+    for key in ["\r", "\n", "\x0f"] {
+        fixture.send(&format!(": {text}{key}"));
+        fixture.wait_for_prompt();
+    }
+    let actual = (
+        fixture.prompts(),
+        fixture.home().join("hacked").exists() || fixture.home().join("out").exists(),
+    );
+    let expected = (vec![text.to_string(); 3], false);
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_vi_mode() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session().before("set -o vi").start().unwrap();
+    fixture.run(": from insert mode");
+    fixture.send(": from command mode\x1b");
+    // Readline waits for the rest of a key sequence after Escape
+    std::thread::sleep(std::time::Duration::from_millis(700));
+    fixture.run("");
+    let actual = fixture.prompts();
+    let expected = vec!["from insert mode", "from command mode"];
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_line_is_shown_again_and_kept_in_history() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .before("PS1='top\\n[$?] READY> '")
+        .start()
+        .unwrap();
+    fixture.run("(exit 3)");
+    let output = fixture.run(": hello");
+    let history = fixture.value("$(history 2 | head -n 1)");
+    let actual = (
+        output.contains("\x1b[1A\r\x1b[J[3] READY> : hello\r\n"),
+        history.trim_start().split_once("  ").unwrap().1.to_string(),
+    );
+    let expected = (true, ": hello".to_string());
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_ordinary_lines_go_to_bash() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session().start().unwrap();
+    let output = fixture.run("echo $((40 + 2))");
+    // Not a command: no space or name after the colon
+    fixture.run(":");
+    fixture.run(":> made");
+    let actual = (
+        output.contains("\n42\r"),
+        fixture.home().join("made").exists(),
+        fixture.calls(),
+    );
+    let expected = (true, true, vec![]);
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_continuation_lines_and_read_get_lines_with_a_colon() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session().start().unwrap();
+    fixture.send("for i in 1; do\r: inside loop\recho loop-$((i + 1))\rdone\r");
+    fixture.wait_for("loop-2");
+    fixture.wait_for_prompt();
+    fixture.send("read -e answer\r");
+    fixture.wait_for("\x1b[?2004h");
+    fixture.send(": typed\r");
+    fixture.wait_for_prompt();
+    let actual = (fixture.value("$answer"), fixture.calls());
+    let expected = (": typed".to_string(), vec![]);
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_status_reaches_hooks_and_next_command() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .before("PROMPT_COMMAND='seen=$?; (exit $seen)'")
+        .start()
+        .unwrap();
+    fixture.run("(exit 7)");
+    let actual = fixture.value("$? $seen");
+    let expected = "7 7";
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_prompt_command_keeps_its_entries() {
+    if bash().1 < 501 {
+        return;
+    }
+    let mut fixture = session()
+        .before("PROMPT_COMMAND=('one=1' 'two=2')")
+        .start()
+        .unwrap();
+    let actual = fixture.value("$one$two ${PROMPT_COMMAND[*]}");
+    let expected = "12 _wissetty_prompt_first one=1 two=2 _wissetty_prompt_last";
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_loading_again_restores_hooks_once() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .before("PROMPT_COMMAND='user=1'; alias local='echo broken' printf='echo broken'")
+        .after("eval \"$(wissetty bash plugin)\"")
+        .start()
+        .unwrap();
+    fixture.run("unalias printf; . ~/.bashrc; unalias printf");
+    fixture.run(": again");
+    let actual = (fixture.value("$PROMPT_COMMAND"), fixture.prompts());
+    let expected = (
+        "_wissetty_prompt_first\nuser=1\n_wissetty_prompt_last".to_string(),
+        vec!["again".to_string()],
+    );
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_theme_that_rebuilds_the_prompt() {
+    if !is_supported() {
+        return;
+    }
+    // Starship puts its functions around the existing hooks and builds PS1 in
+    // the last one
+    let theme = "theme_pre() { theme_status=$?; }
+        theme_post() { PS1='READY> '; return $theme_status; }
+        PROMPT_COMMAND=\"theme_pre
+        ${PROMPT_COMMAND-:}
+
+        theme_post\"";
+    let session = || {
+        session()
+            .theme(true)
+            .file("rprompt", " status")
+            .file("out-suggest", "echo $((40 + 2))")
+    };
+    let sessions = [session().before(theme), session().after(theme)];
+    let actual = sessions.map(|session| {
+        let mut fixture = session.start().unwrap();
+        fixture.run("true");
+        fixture.run(":suggest something");
+        fixture.wait_for("echo $((40 + 2))");
+        let output = fixture.run("");
+        let status = fixture.value("$PS1");
+        fixture.run("(exit 5)");
+        (output.contains("\n42\r"), status, fixture.value("$?"))
+    });
+    let expected = [(); 2].map(|_| {
+        (
+            true,
+            "${_WISSETTY_STATUS-}READY> ".to_string(),
+            "5".to_string(),
+        )
+    });
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_bash_preexec_keeps_its_hooks() {
+    if !is_supported() {
+        return;
+    }
+    // bash-preexec puts its two functions around all others at every prompt
+    // and runs its hooks from a DEBUG trap
+    let preexec = "wrap() {
+            local hooks=\"${PROMPT_COMMAND[*]-:}\"
+            hooks=\"${hooks/#wrap$'\\n'/}\"
+            hooks=\"${hooks/%$'\\n'wrap_end/}\"
+            unset PROMPT_COMMAND
+            PROMPT_COMMAND=\"wrap\"$'\\n'\"$hooks\"$'\\n'\"wrap_end\"
+        }
+        wrap_end() { :; }
+        trap 'last=$BASH_COMMAND' DEBUG
+        wrap";
+    let sessions = [session().before(preexec), session().after(preexec)];
+    let actual = sessions.map(|session| {
+        let mut fixture = session.start().unwrap();
+        fixture.run(": one");
+        fixture.run("PS1='READY> '");
+        fixture.run(": two");
+        let hooks = fixture.value("${PROMPT_COMMAND[*]}");
+        (
+            fixture.prompts(),
+            fixture.context(),
+            hooks.matches("_wissetty_prompt_").count(),
+        )
+    });
+    let expected = [(); 2].map(|_| {
+        (
+            vec!["one".to_string(), "two".to_string()],
+            pairs(&[("PS1='READY> '", "0")]),
+            2,
+        )
+    });
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_debug_trap_and_ps0_are_kept() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .before("PS0='ps0-text\\n'; trap 'traps=$((traps + 1))' DEBUG")
+        .env(vec![("WISSETTY_TERM_OSC133", "on".to_string())])
+        .start()
+        .unwrap();
+    // Bash itself prints a second carriage return for a line break in PS0
+    let output = fixture.run("true").replace("\r\r\n", "\r\n");
+    let actual = (
+        output.contains("ps0-text\r\n\x1b]133;B\x07\x1b]133;C\x07"),
+        output.contains("\x1b]133;D;0\x07"),
+        fixture.value("$((traps > 0))"),
+    );
+    let expected = (true, true, "1".to_string());
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_question_of_the_binary_can_be_answered() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session().file("ask", "").start().unwrap();
+    fixture.send(": hi\r");
+    fixture.wait_for("question? ");
+    fixture.send("yes\r");
+    let actual = fixture.wait_for_prompt().contains("answer=yes");
+    let expected = true;
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_interrupted_action_does_not_start_again() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session().file("wait", "").start().unwrap();
+    fixture.send(": hi\r");
+    fixture.wait_for("waiting");
+    fixture.send("\x03");
+    fixture.wait_for_prompt();
+    fixture.run("");
+    fixture.run("true");
+    let actual = fixture.prompts();
+    let expected = vec!["hi"];
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_agents_models_and_custom_commands() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .file("out-select-model", "gpt-x\nopenai\n")
+        .start()
+        .unwrap();
+    fixture.run(":ask");
+    fixture.run(": first");
+    fixture.run(":plan second");
+    fixture.run(":model");
+    fixture.run(":review it now");
+    fixture.run(":new third");
+    let actual: Vec<_> = fixture
+        .calls()
+        .into_iter()
+        .filter(|call| call.args[0] == "--agent")
+        .map(|call| (call.args.join(" "), call.session.join(" ")))
+        .collect();
+    let expected = [
+        ("--agent sage -p first --cid c1", "  "),
+        ("--agent muse -p second --cid c1", "  "),
+        (
+            "--agent muse cmd execute --cid c1 -- review it now",
+            "gpt-x openai ",
+        ),
+        ("--agent wissetty -p third --cid c1", "gpt-x openai "),
+    ]
+    .map(|(args, session)| (args.to_string(), session.to_string()))
+    .to_vec();
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_unknown_command_is_reported() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session().start().unwrap();
+    let output = fixture.run(":nothing here");
+    let actual = (output.contains("not found"), fixture.prompts());
+    let expected = (true, vec![]);
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_suggestion_is_placed_in_the_prompt_line() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .file("out-suggest", "echo $((40 + 2)) ąę")
+        .start()
+        .unwrap();
+    fixture.run(":suggest something");
+    fixture.wait_for("echo $((40 + 2)) ąę");
+    // An answer that comes again changes nothing
+    fixture.send(STATUS_ANSWER);
+    let output = fixture.run(" end");
+    let actual = (output.contains("\n42 ąę end\r"), fixture.status_requests());
+    // An answer must not cause another request
+    let expected = (true, 1);
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_prompt_can_be_placed_in_the_prompt_line() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .env(vec![(
+            "WISSETTY_EDITOR",
+            "sh -c 'printf \"more \\$HOME\" >>\"$1\"' editor".to_string(),
+        )])
+        .start()
+        .unwrap();
+    fixture.run(":edit first");
+    fixture.wait_for("more $HOME");
+    fixture.run(" end");
+    let actual = fixture.prompts();
+    let expected = vec!["first\nmore $HOME end"];
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_late_answer_keeps_typed_text() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .answers(false)
+        .file("out-suggest", "echo ")
+        .start()
+        .unwrap();
+    fixture.run(":suggest something");
+    fixture.send("typed-$((1 + 1))");
+    fixture.wait_for("typed-");
+    fixture.send(STATUS_ANSWER);
+    let actual = fixture.run("").contains("\ntyped-2\r");
+    let expected = true;
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_enter_inserts_the_text_without_an_answer() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .answers(false)
+        .file("out-suggest", "echo $((40 + 2))")
+        .start()
+        .unwrap();
+    fixture.run(":suggest something");
+    fixture.send("\r");
+    fixture.wait_for("echo $((40 + 2))");
+    let actual = fixture.run("").contains("\n42\r");
+    let expected = true;
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_editor_with_arguments_and_ctrl_x_ctrl_e() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .env(vec![(
+            "WISSETTY_EDITOR",
+            "sh -c 'printf \" edited\\n\" >>\"$1\"' 'an editor'".to_string(),
+        )])
+        .start()
+        .unwrap();
+    fixture.send(": some text\x18\x05");
+    fixture.wait_for_prompt();
+    fixture.wait_for(" edited");
+    fixture.run("");
+    let actual = (
+        fixture.prompts(),
+        fixture
+            .home()
+            .join(".wissetty/WISSETTY_EDITMSG.md")
+            .exists(),
+    );
+    let expected = (vec!["some text\n edited".to_string()], false);
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_commit_preview_quotes_the_message() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .file("out-commit", "fix: it's $(touch hacked)")
+        .start()
+        .unwrap();
+    fixture.run(":commit-preview");
+    fixture.wait_for(r"git commit -m 'fix: it'\''s $(touch hacked)'");
+    let actual = fixture.home().join("hacked").exists();
+    let expected = false;
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_alt_colon_puts_the_prefix_in_front() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session().start().unwrap();
+    // The cursor moves to the end, and a second prefix is not added
+    fixture.send("one two\x1bb\x1b:\x1b: three");
+    fixture.run("");
+    fixture.send("four\x1b;");
+    fixture.run("");
+    let actual = fixture.prompts();
+    let expected = vec!["one two three", "four"];
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_alt_keys_in_vi_mode() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .before("set -o vi")
+        .env(vec![(
+            "WISSETTY_EDITOR",
+            "sh -c 'printf edited >>\"$1\"' 'an editor'".to_string(),
+        )])
+        .start()
+        .unwrap();
+    // In the insert mode, and after Escape in the command mode
+    for escape in ["", "\x1b"] {
+        fixture.send(&format!("some text{escape}"));
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        fixture.send("\x1b;");
+        fixture.run("");
+        fixture.send(&format!("more text{escape}"));
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        fixture.send("\x1be");
+        fixture.wait_for_prompt();
+        fixture.wait_for("edited");
+        fixture.run("");
+    }
+    let actual = fixture.prompts();
+    let expected = vec![
+        "some text",
+        "more text\nedited",
+        "some text",
+        "more text\nedited",
+    ];
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_alt_e_opens_the_editor_on_any_line() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .env(vec![(
+            "WISSETTY_EDITOR",
+            "sh -c 'printf \" edited\\n\" >>\"$1\"' 'an editor'".to_string(),
+        )])
+        .start()
+        .unwrap();
+    for line in ["plain text", ":sage question"] {
+        fixture.send(&format!("{line}\x1be"));
+        fixture.wait_for_prompt();
+        fixture.wait_for(" edited");
+        fixture.run("");
+    }
+    let actual: Vec<_> = fixture
+        .calls()
+        .into_iter()
+        .map(|call| call.args.join(" "))
+        .filter(|args| args.contains(" -p "))
+        .collect();
+    let expected = vec![
+        "--agent wissetty -p plain text\n edited --cid c1",
+        "--agent sage -p question\n edited --cid c1",
+    ];
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_alt_e_keeps_the_text_when_the_editor_fails() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .env(vec![("WISSETTY_EDITOR", "false".to_string())])
+        .start()
+        .unwrap();
+    // The line comes back as it was, without a prefix
+    fixture.send("echo $((40 + 2))\x1be");
+    fixture.wait_for_prompt();
+    fixture.wait_for("echo");
+    let output = fixture.run("");
+    let actual = (output.contains("42"), fixture.prompts());
+    let expected = (true, vec![]);
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_user_bindings_of_alt_keys_are_kept() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .before("bind '\"\\e:\": \"echo mine-colon\"'\nbind '\"\\ee\": \"echo mine-e\"'")
+        .start()
+        .unwrap();
+    fixture.send("\x1b:");
+    let colon = fixture.run("");
+    fixture.send("\x1be");
+    let editor = fixture.run("");
+    let actual = (
+        colon.contains("mine-colon"),
+        editor.contains("mine-e"),
+        fixture.prompts(),
+    );
+    let expected = (true, true, vec![]);
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_tab_opens_the_pickers() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .file("out-select-command", "sage\n")
+        .file("out-select-file", "src/a b.rs\n")
+        .start()
+        .unwrap();
+    fixture.send(":sa\t");
+    fixture.wait_for(":sage ");
+    fixture.send("read @src\t");
+    fixture.wait_for("@[src/a b.rs]");
+    fixture.run("");
+    let actual: Vec<_> = fixture
+        .calls()
+        .into_iter()
+        .map(|call| call.args.join(" "))
+        .filter(|args| args.starts_with("select") || args.contains(" -p "))
+        .collect();
+    let expected = vec![
+        "select command --query sa",
+        "select file --query src",
+        "--agent sage -p read @[src/a b.rs] --cid c1",
+    ];
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_tab_still_completes_and_lists() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .file("file-one", "")
+        .file("file-two", "")
+        .file("other", "")
+        .start()
+        .unwrap();
+    fixture.send("echo oth\t");
+    fixture.wait_for("other ");
+    fixture.send("fil\t");
+    fixture.wait_for("file-");
+    fixture.send("\t\t");
+    let output = fixture.wait_for("file-two");
+    let actual = output.contains("file-one");
+    let expected = true;
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_user_binding_of_tab_is_kept() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .before("bind 'TAB: menu-complete'")
+        .file("out-select-command", "sage\n")
+        .start()
+        .unwrap();
+    fixture.send(":sa\x18\t");
+    fixture.wait_for(":sage ");
+    fixture.run("");
+    let actual = fixture.value("$(bind -q menu-complete)");
+    let expected = "menu-complete can be invoked via \"\\C-i\".";
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_pasted_paths() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session().file("notes.txt", "").start().unwrap();
+    let path = fixture.home().join("notes.txt").display().to_string();
+    fixture.send(&format!(": read \x1b[200~{path}\x1b[201~"));
+    fixture.wait_for("notes.txt]");
+    fixture.run("");
+    fixture.send(&format!("ls \x1b[200~{path}\x1b[201~"));
+    let output = fixture.run("");
+    // Several lines are one prompt
+    fixture.send(": \x1b[200~one ~ \rtwo\x1b[201~");
+    fixture.run("");
+    let actual = (output.contains("@["), fixture.prompts());
+    let expected = (
+        false,
+        vec![format!("read @[{path}]"), "one ~ \ntwo".to_string()],
+    );
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_context() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .before("HISTCONTROL=ignoreboth; HISTIGNORE='secret*'")
+        .start()
+        .unwrap();
+    fixture.run("(exit 4)");
+    fixture.run(" (exit 5)");
+    fixture.run("secret-command");
+    fixture.send("for i in 1; do\rfalse\rdone\r");
+    fixture.wait_for("done");
+    fixture.wait_for_prompt();
+    fixture.run("history -s added");
+    fixture.run(": prompt");
+    fixture.run("true | false");
+    fixture.run(": next");
+    let actual = fixture.context();
+    let expected = pairs(&[
+        ("(exit 4)", "4"),
+        ("for i in 1; do false; done", "1"),
+        ("true | false", "1"),
+    ]);
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_context_ignores_entries_of_other_sessions() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .before("PROMPT_COMMAND='history -s from another session'")
+        .start()
+        .unwrap();
+    fixture.run("true");
+    fixture.run(" unrecorded=1");
+    fixture.run(": prompt");
+    let actual = fixture.context();
+    let expected = pairs(&[("true", "0"), (" unrecorded=1", "0")]);
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_context_with_history_settings() {
+    if !is_supported() {
+        return;
+    }
+    let settings = [
+        // A full history, where the number of entries does not grow
+        ("HISTSIZE=3", "true 1", "true 2"),
+        ("HISTCONTROL=erasedups", "true 1", "true 2"),
+        ("shopt -s lithist", "true 1", "true 2"),
+        // The same command again is a new entry
+        ("HISTCONTROL=", "true 1", "true 1"),
+        // Entries of a file, as with `history -a; history -n`
+        (
+            "HISTFILE=$HOME/imported; PROMPT_COMMAND='history -a; printf \"other\\n\" >>$HISTFILE; history -n'",
+            "true 1",
+            "true 2",
+        ),
+    ];
+    let actual = settings.map(|(before, first, second)| {
+        let mut fixture = session()
+            .before(before)
+            .file("imported", "old 1\nold 2\nold 3\nold 4\n")
+            .start()
+            .unwrap();
+        fixture.run("(exit 2)");
+        fixture.run(first);
+        fixture.run(second);
+        fixture.run(": prompt");
+        (before, fixture.context())
+    });
+    let expected = settings.map(|(before, first, second)| {
+        (
+            before,
+            pairs(&[("(exit 2)", "2"), (first, "0"), (second, "0")]),
+        )
+    });
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_context_after_an_ignored_command() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session().before("HISTCONTROL=ignoreboth").start().unwrap();
+    fixture.run("true 1");
+    fixture.run(" false");
+    // Repeated, so not a new entry
+    fixture.run("true 1");
+    fixture.run("(exit 7)");
+    fixture.run(": prompt");
+    let actual = fixture.context();
+    let expected = pairs(&[("true 1", "0"), ("(exit 7)", "7")]);
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_context_has_a_limit_and_can_be_switched_off() {
+    if !is_supported() {
+        return;
+    }
+    let contexts = ["true", "false"].map(|enabled| {
+        let mut fixture = session()
+            .before(format!(
+                "WISSETTY_TERM={enabled} WISSETTY_TERM_MAX_COMMANDS=2"
+            ))
+            .start()
+            .unwrap();
+        for line in ["true 1", "true 2", "true 3", ": prompt"] {
+            fixture.run(line);
+        }
+        fixture.context()
+    });
+    let actual = contexts;
+    let expected = [pairs(&[("true 2", "0"), ("true 3", "0")]), vec![]];
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_status_is_shown_and_not_evaluated() {
+    if !is_supported() {
+        return;
+    }
+    let status = " \x01\x1b[1m\x02$(touch hacked) `touch hacked` \\w\x01\x1b[0m\x02";
+    let mut fixture = session()
+        .theme(true)
+        .file("rprompt", status)
+        .spawn()
+        .unwrap();
+    fixture.wait_for("\x1b[?2004h");
+    let shown = fixture.wait_for(PROMPT);
+    let actual = (shown, fixture.home().join("hacked").exists());
+    let expected = (
+        "\x1b[1m$(touch hacked) `touch hacked` \\w\x1b[0m ".to_string(),
+        false,
+    );
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_status_needs_promptvars() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .theme(true)
+        .before("shopt -u promptvars")
+        .file("rprompt", " status")
+        .spawn()
+        .unwrap();
+    fixture.wait_for("\x1b[?2004h");
+    let actual = fixture.wait_for(PROMPT);
+    let expected = "";
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_plugin_does_nothing_without_interaction() {
+    let dir = tempfile::tempdir().unwrap();
+    let plugin = dir.path().join("plugin.bash");
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_wissetty"))
+        .args(["bash", "plugin"])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    std::fs::write(&plugin, output.stdout).unwrap();
+
+    let output = std::process::Command::new(&bash().0)
+        .args([
+            "-c",
+            "eval \"$(cat \"$1\")\"; compgen -v | grep -ci wissetty",
+            "bash",
+        ])
+        .arg(&plugin)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .output()
+        .unwrap();
+    let actual = (
+        String::from_utf8(output.stdout).unwrap(),
+        String::from_utf8(output.stderr).unwrap(),
+    );
+    let expected = ("0\n".to_string(), String::new());
+    assert_eq!(actual, expected);
+}

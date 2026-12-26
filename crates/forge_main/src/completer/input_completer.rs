@@ -8,15 +8,37 @@ use crate::completer::CommandCompleter;
 use crate::completer::search_term::{SearchTerm, Span};
 use crate::model::ForgeCommandManager;
 
-pub fn select_workspace_file(cwd: &Path, query: Option<String>) -> anyhow::Result<Option<String>> {
-    let files: Vec<String> = Walker::max_all()
+/// Lists the files and directories of a workspace, without those ignored by
+/// Git. A workspace that cannot be read counts as empty.
+///
+/// # Arguments
+///
+/// * `cwd` - Directory to list
+pub fn list_workspace_files(cwd: &Path) -> Vec<String> {
+    Walker::max_all()
         .cwd(cwd.to_path_buf())
         .get_blocking()
         .unwrap_or_default()
         .into_iter()
         .map(|file| file.path)
-        .collect();
+        .collect()
+}
 
+/// Opens the file picker. Returns nothing when the list is empty or the user
+/// cancels.
+///
+/// # Arguments
+///
+/// * `files` - Paths to choose from
+/// * `query` - Initial search text
+///
+/// # Errors
+///
+/// Fails when the picker cannot use the terminal.
+pub fn select_workspace_file(
+    files: Vec<String>,
+    query: Option<String>,
+) -> anyhow::Result<Option<String>> {
     if files.is_empty() {
         return Ok(None);
     }
@@ -87,7 +109,9 @@ impl InputCompleter {
                 None
             };
 
-            if let Ok(Some(selected)) = select_workspace_file(&self.cwd, initial_text) {
+            if let Ok(Some(selected)) =
+                select_workspace_file(list_workspace_files(&self.cwd), initial_text)
+            {
                 let value = format!("[{}]", selected);
                 return vec![InputSuggestion {
                     value,
@@ -98,5 +122,33 @@ impl InputCompleter {
         }
 
         vec![]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn test_list_workspace_files() {
+        let fixture = tempfile::tempdir().unwrap();
+        std::fs::write(fixture.path().join("a.txt"), "test").unwrap();
+
+        let actual = list_workspace_files(fixture.path());
+
+        let expected = vec!["a.txt".to_string()];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_select_from_no_files() {
+        let fixture = tempfile::tempdir().unwrap();
+
+        let actual = select_workspace_file(list_workspace_files(fixture.path()), None).unwrap();
+
+        let expected = None;
+        assert_eq!(actual, expected);
     }
 }

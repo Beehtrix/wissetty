@@ -1,7 +1,7 @@
-//! ZSH right prompt implementation.
+//! Status text for the shell prompt.
 //!
-//! Provides the right prompt (RPROMPT) display for the ZSH shell integration,
-//! showing agent name, model, token count and reasoning effort information.
+//! Shows agent name, model, token count, cost and reasoning effort. The content
+//! is the same for every shell; [`PromptStyle`] adds the markup.
 //!
 //! The reasoning effort label is rendered in one of two forms depending on
 //! the available terminal width: a three-letter abbreviation (e.g. `MED`,
@@ -15,10 +15,10 @@ use derive_setters::Setters;
 use forge_config::ForgeConfig;
 use forge_domain::{AgentId, Effort, ModelId, TokenCount};
 
-use super::style::{ZshColor, ZshStyle};
+use super::style::{PromptColor, PromptStyle};
 use crate::utils::humanize_number;
 
-/// ZSH right prompt displaying agent, model, token count and reasoning effort.
+/// Shell prompt status displaying agent, model, token count and reasoning effort.
 ///
 /// Formats shell prompt information with appropriate colors:
 /// - Inactive state (no tokens): dimmed colors
@@ -27,10 +27,12 @@ use crate::utils::humanize_number;
 /// The reasoning effort label adapts to the available terminal width: on
 /// narrow terminals (< [`WIDE_TERMINAL_THRESHOLD`] columns) it is rendered
 /// as a three-letter abbreviation, otherwise the full uppercase label is
-/// shown. When [`ZshRPrompt::terminal_width`] is unset the full-length form
+/// shown. When [`ShellRPrompt::terminal_width`] is unset the full-length form
 /// is used as a safe default.
 #[derive(Setters)]
-pub struct ZshRPrompt {
+pub struct ShellRPrompt {
+    /// Markup of the shell that shows the text. Defaults to ZSH.
+    style: PromptStyle,
     agent: Option<AgentId>,
     model: Option<ModelId>,
     token_count: Option<TokenCount>,
@@ -54,8 +56,8 @@ pub struct ZshRPrompt {
     /// Defaults to 1.0.
     conversion_ratio: f64,
 }
-impl ZshRPrompt {
-    /// Constructs a [`ZshRPrompt`] with currency settings populated from the
+impl ShellRPrompt {
+    /// Constructs a [`ShellRPrompt`] with currency settings populated from the
     /// provided [`ForgeConfig`].
     pub fn from_config(config: &ForgeConfig) -> Self {
         Self::default()
@@ -64,9 +66,10 @@ impl ZshRPrompt {
     }
 }
 
-impl Default for ZshRPrompt {
+impl Default for ShellRPrompt {
     fn default() -> Self {
         Self {
+            style: PromptStyle::Zsh,
             agent: None,
             model: None,
             token_count: None,
@@ -94,7 +97,7 @@ const MODEL_SYMBOL: &str = "\u{ec19}";
 /// and comfortable typing space once the full label is shown.
 const WIDE_TERMINAL_THRESHOLD: usize = 100;
 
-impl Display for ZshRPrompt {
+impl Display for ShellRPrompt {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let active = *self.token_count.unwrap_or_default() > 0usize;
 
@@ -109,9 +112,9 @@ impl Display for ZshRPrompt {
             agent_id.to_string().to_case(Case::UpperSnake)
         };
         let styled = if active {
-            agent_id.zsh().bold().fg(ZshColor::WHITE)
+            self.style.text(agent_id).bold().fg(PromptColor::WHITE)
         } else {
-            agent_id.zsh().bold().fg(ZshColor::DIMMED)
+            self.style.text(agent_id).bold().fg(PromptColor::DIMMED)
         };
         write!(f, " {}", styled)?;
 
@@ -125,7 +128,12 @@ impl Display for ZshRPrompt {
             };
 
             if active {
-                write!(f, " {}{}", prefix, num.zsh().fg(ZshColor::WHITE).bold())?;
+                write!(
+                    f,
+                    " {}{}",
+                    prefix,
+                    self.style.text(num).fg(PromptColor::WHITE).bold()
+                )?;
             }
         }
 
@@ -135,7 +143,11 @@ impl Display for ZshRPrompt {
         {
             let converted_cost = cost * self.conversion_ratio;
             let cost_str = format!("{}{:.2}", self.currency_symbol, converted_cost);
-            write!(f, " {}", cost_str.zsh().fg(ZshColor::GREEN).bold())?;
+            write!(
+                f,
+                " {}",
+                self.style.text(cost_str).fg(PromptColor::GREEN).bold()
+            )?;
         }
 
         // Add model
@@ -146,9 +158,9 @@ impl Display for ZshRPrompt {
                 model_id.to_string()
             };
             let styled = if active {
-                model_id.zsh().fg(ZshColor::CYAN)
+                self.style.text(model_id).fg(PromptColor::CYAN)
             } else {
-                model_id.zsh().fg(ZshColor::DIMMED)
+                self.style.text(model_id).fg(PromptColor::DIMMED)
             };
             write!(f, " {}", styled)?;
         }
@@ -179,9 +191,9 @@ impl Display for ZshRPrompt {
                     .to_uppercase()
             };
             let styled = if active {
-                effort_label.zsh().fg(ZshColor::YELLOW)
+                self.style.text(effort_label).fg(PromptColor::YELLOW)
             } else {
-                effort_label.zsh().fg(ZshColor::DIMMED)
+                self.style.text(effort_label).fg(PromptColor::DIMMED)
             };
             write!(f, " {}", styled)?;
         }
@@ -199,7 +211,7 @@ mod tests {
     #[test]
     fn test_rprompt_init_state() {
         // No tokens = init/dimmed state
-        let actual = ZshRPrompt::default()
+        let actual = ShellRPrompt::default()
             .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .to_string();
@@ -211,7 +223,7 @@ mod tests {
     #[test]
     fn test_rprompt_with_tokens() {
         // Tokens > 0 = active/bright state
-        let actual = ZshRPrompt::default()
+        let actual = ShellRPrompt::default()
             .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
@@ -224,7 +236,7 @@ mod tests {
     #[test]
     fn test_rprompt_with_tokens_and_cost() {
         // Tokens > 0 with cost = active/bright state with cost display
-        let actual = ZshRPrompt::default()
+        let actual = ShellRPrompt::default()
             .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
@@ -239,7 +251,7 @@ mod tests {
     #[test]
     fn test_rprompt_without_nerdfonts() {
         // Test with nerdfonts disabled
-        let actual = ZshRPrompt::default()
+        let actual = ShellRPrompt::default()
             .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
@@ -253,7 +265,7 @@ mod tests {
     #[test]
     fn test_rprompt_with_currency_conversion() {
         // Test with custom currency symbol and conversion ratio
-        let actual = ZshRPrompt::default()
+        let actual = ShellRPrompt::default()
             .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
@@ -268,7 +280,7 @@ mod tests {
     #[test]
     fn test_rprompt_with_eur_currency() {
         // Test with EUR currency
-        let actual = ZshRPrompt::default()
+        let actual = ShellRPrompt::default()
             .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
@@ -285,7 +297,7 @@ mod tests {
     fn test_rprompt_with_reasoning_effort_active() {
         // Active state (tokens > 0) renders reasoning effort in YELLOW to the
         // right of the model.
-        let actual = ZshRPrompt::default()
+        let actual = ShellRPrompt::default()
             .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
@@ -300,7 +312,7 @@ mod tests {
     #[test]
     fn test_rprompt_with_reasoning_effort_init_state() {
         // Inactive state (no tokens) renders reasoning effort DIMMED.
-        let actual = ZshRPrompt::default()
+        let actual = ShellRPrompt::default()
             .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .reasoning_effort(Some(Effort::Medium))
@@ -314,7 +326,7 @@ mod tests {
     fn test_rprompt_with_reasoning_effort_without_nerdfonts() {
         // Nerd fonts disabled: agent and model lose their glyph prefixes;
         // the reasoning effort remains as a plain uppercase color-coded label.
-        let actual = ZshRPrompt::default()
+        let actual = ShellRPrompt::default()
             .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
@@ -330,7 +342,7 @@ mod tests {
     fn test_rprompt_with_reasoning_effort_none_variant_is_hidden() {
         // `Effort::None` is semantically "no reasoning" and carries no display
         // value, so the rprompt suppresses it entirely.
-        let actual = ZshRPrompt::default()
+        let actual = ShellRPrompt::default()
             .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
@@ -344,7 +356,7 @@ mod tests {
     #[test]
     fn test_rprompt_without_reasoning_effort_is_hidden() {
         // When no reasoning effort is set, nothing is appended after the model.
-        let actual = ZshRPrompt::default()
+        let actual = ShellRPrompt::default()
             .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
@@ -358,7 +370,7 @@ mod tests {
     #[test]
     fn test_rprompt_with_reasoning_effort_xhigh() {
         // `Effort::XHigh` renders as the uppercase string "XHIGH".
-        let actual = ZshRPrompt::default()
+        let actual = ShellRPrompt::default()
             .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
@@ -374,7 +386,7 @@ mod tests {
     fn test_rprompt_reasoning_effort_narrow_terminal_uses_short_form() {
         // Below the wide-terminal threshold, the reasoning effort collapses
         // to the first three characters uppercased ("MEDIUM" -> "MED").
-        let actual = ZshRPrompt::default()
+        let actual = ShellRPrompt::default()
             .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
@@ -391,7 +403,7 @@ mod tests {
     fn test_rprompt_reasoning_effort_wide_terminal_uses_full_form() {
         // At or above the wide-terminal threshold, the full uppercase label
         // is rendered (e.g. "MEDIUM" rather than "MED").
-        let actual = ZshRPrompt::default()
+        let actual = ShellRPrompt::default()
             .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
@@ -407,7 +419,7 @@ mod tests {
     fn test_rprompt_reasoning_effort_at_threshold_is_full_form() {
         // The threshold is inclusive: a width of exactly
         // `WIDE_TERMINAL_THRESHOLD` columns renders the full label.
-        let actual = ZshRPrompt::default()
+        let actual = ShellRPrompt::default()
             .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
@@ -424,7 +436,7 @@ mod tests {
     fn test_rprompt_reasoning_effort_short_form_minimal() {
         // The longest variant name ("MINIMAL", 7 chars) must truncate to
         // exactly three characters ("MIN") in the compact form.
-        let actual = ZshRPrompt::default()
+        let actual = ShellRPrompt::default()
             .agent(Some(AgentId::new("wissetty")))
             .model(Some(ModelId::new("gpt-4")))
             .token_count(Some(TokenCount::Actual(1500)))
