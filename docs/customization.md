@@ -84,9 +84,46 @@ Use it with `wissetty --agent reviewer`, `/agent` or `:reviewer`.
 | `compact` | [Compaction settings](configuration.md#compact-shorten-long-conversations) for this agent |
 | `tool_supported` | `false` for models without tool calls |
 
-Tool names: `search`, `read`, `write`, `patch`, `multi_patch`, `undo`, `remove`, `shell`, `fetch`, `skill`, `plan`, `todo_write`, `todo_read`, `task`, `mcp_*` for all MCP tools, and the ID of another agent to call that agent.
+Tool names: `search`, `read`, `write`, `patch`, `multi_patch`, `undo`, `remove`, `shell`, `fetch`, `skill`, `plan`, `todo_write`, `todo_read`, `task`, `mcp_*` for all MCP tools, and the ID of another agent to call that agent. `*` stands for any text in a name.
 
-The prompts are [Handlebars](https://handlebarsjs.com/) templates. The [built-in agents](../crates/forge_repo/src/agents/) are good examples.
+The prompts are [Handlebars](https://handlebarsjs.com/) templates. The built-in agents are good examples: `wissetty agent show sage` prints one.
+
+## Change a built-in agent
+
+You can look at the built-in agents and make your own from them, for example one that uses fewer tools. Ask for it, for example `Make a copy of the wissetty agent that uses only the MCP tools of the github server`, or do it yourself:
+
+```bash
+mkdir -p .wissetty/agents
+wissetty agent show wissetty --builtin > agent.tmp && mv -i agent.tmp .wissetty/agents/github-dev.md
+```
+
+`mv -i` asks before it replaces a file. Do not write directly to the final file: the shell empties it before Wissetty starts, and an empty `sage.md` hides the agent `sage`. Without `--builtin` the command prints the agent in use, which can be a file of yours. Save the file as UTF-8; `>` in Windows PowerShell 5 writes UTF-16, which Wissetty cannot read.
+
+Then edit the file:
+
+- **`id`**: a new one adds an agent, here `github-dev`. The same `id` replaces the built-in agent. Give the file the same name as the `id`.
+- **`title`, `description`**: say what is different, because other agents decide by the description when to delegate.
+- **`tools`**: remove what the agent should not use.
+
+A copy does not receive later improvements of the built-in agent. After an update compare them: `wissetty agent show wissetty --builtin | diff - .wissetty/agents/github-dev.md`.
+
+### Limit the MCP tools
+
+The agents `wissetty` and `muse` have `mcp_*` in `tools`, so they get the tools of every MCP server. The descriptions of all these tools are part of every request. In your copy remove `mcp_*`, or replace it with the tools you need:
+
+```yaml
+tools:
+  - read
+  - shell
+  - mcp_github_tool_get_issue
+  - mcp_github_tool_list_issues
+```
+
+`wissetty list tool <id>` shows the full names and which tools the agent may use. It needs a configured default model.
+
+- `mcp_github_tool_*` selects by name and is not a boundary between servers: it also matches the tools of a server named `github_tool_enterprise`. Full names are exact.
+- Names have to be unique across all servers. Characters other than letters and digits become `_`, so the servers `sales-prod` and `sales_prod` get the same names, and only one of two tools with the same name is kept. Rename one of the servers.
+- The list applies only to this agent. An agent it calls has its own tools, so also remove `task` and the IDs of other agents. If your file replaces `wissetty` itself, set `subagents = false` in the [configuration](configuration.md#agent-behaviour) too, because `task` is otherwise added again.
 
 ## Create a skill
 

@@ -95,6 +95,7 @@ Names in parentheses are aliases. `<…>` is required and `[…]` is optional.
 | Command | Meaning |
 | --- | --- |
 | `agent list` (`agent ls`) | List agents |
+| `agent show <id> [--builtin]` | Print the definition of an agent, or with `--builtin` the built-in one even if a file replaces it. Exits with code 1 if there is none. See [Change a built-in agent](customization.md#change-a-built-in-agent). |
 | `list agent [--custom]` | List agents |
 | `list provider [--type <type>]` | List providers |
 | `list model` | List models of the providers you are signed in to |

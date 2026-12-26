@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::io::{IsTerminal, Write};
 use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -82,6 +83,23 @@ fn escape_control_characters(text: &str) -> String {
         }
     }
     escaped
+}
+
+/// Replaces control characters except line breaks and tabs, so that a text
+/// keeps its lines but cannot control the terminal.
+fn escape_text_for_terminal(text: &str) -> String {
+    text.split_inclusive('\n')
+        .map(|line| {
+            let (line, end) = match line.strip_suffix("\r\n") {
+                Some(line) => (line, "\r\n"),
+                None => line
+                    .strip_suffix('\n')
+                    .map_or((line, ""), |line| (line, "\n")),
+            };
+            let cells: Vec<_> = line.split('\t').map(escape_control_characters).collect();
+            cells.join("\t") + end
+        })
+        .collect()
 }
 
 /// Formats an MCP server config for display, redacting sensitive information.
@@ -200,6 +218,32 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                 .sub_title(escape_control_characters(&file.reason));
             self.writeln_to_stderr(title.display().to_string())?;
         }
+        Ok(())
+    }
+
+    /// Prints the definition of an agent as it was written, so that the output
+    /// can be saved as a file.
+    async fn on_show_agent_source(&mut self, id: AgentId, builtin: bool) -> anyhow::Result<()> {
+        if !builtin {
+            self.warn_invalid_agents().await?;
+        }
+        let source = self
+            .api
+            .get_agent_source(&id, builtin)
+            .await?
+            .with_context(|| {
+                let kind = if builtin { "built-in agent" } else { "agent" };
+                format!("There is no {kind} with the ID '{id}'")
+            })?;
+
+        let mut stdout = std::io::stdout();
+        let source = if stdout.is_terminal() {
+            escape_text_for_terminal(&source)
+        } else {
+            source
+        };
+        stdout.write_all(source.as_bytes())?;
+        stdout.flush()?;
         Ok(())
     }
 
@@ -415,9 +459,11 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         self.console.prompt(&mut forge_prompt).await
     }
 
-    pub async fn run(&mut self) {
+    /// Runs the command or the interactive mode, shows an error on stderr and
+    /// returns whether it ended without one.
+    pub async fn run(&mut self) -> bool {
         match self.run_inner().await {
-            Ok(_) => {}
+            Ok(_) => true,
             Err(error) => {
                 tracing::error!(error = ?error);
 
@@ -431,6 +477,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
 
                 let _ =
                     self.writeln_to_stderr(TitleFormat::error(error_message).display().to_string());
+                false
             }
         }
     }
@@ -537,6 +584,9 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                 match agent_group.command {
                     crate::cli::AgentCommand::List => {
                         self.on_show_agents(agent_group.porcelain, false).await?;
+                    }
+                    crate::cli::AgentCommand::Show { id, builtin } => {
+                        self.on_show_agent_source(id, builtin).await?;
                     }
                 }
                 return Ok(());
@@ -4655,6 +4705,16 @@ mod tests {
         let actual = escape_control_characters(fixture);
 
         let expected = "a\\u{1b}[2Jb\\nc żółw";
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_escape_text_for_terminal_keeps_lines_and_tabs() {
+        let fixture = "a\tb\r\n\u{1b}[2Jc\rd\n\nend";
+
+        let actual = escape_text_for_terminal(fixture);
+
+        let expected = "a\tb\r\n\\u{1b}[2Jc\\rd\n\nend";
         assert_eq!(actual, expected);
     }
 

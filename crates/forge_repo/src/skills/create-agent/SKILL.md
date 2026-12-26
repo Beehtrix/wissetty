@@ -14,6 +14,8 @@ An agent is a Markdown file: the front matter holds its settings, the text below
 
 Use the project directory unless the user wants the agent everywhere. Files in `<cwd>/.forge/agents` are still read, but do not create new ones there. If an ID exists more than once, the project wins over the user's directory, and both win over the built-in agents `wissetty`, `sage` and `muse`. Look at the existing agents first, so that you do not replace one by accident.
 
+For a variant of an existing agent start from its definition: `wissetty agent show <id>` prints it. Add `--builtin` when the user means the built-in agent, because a file can replace it. Give the variant a new `id` unless the user wants to replace the agent, and keep everything the user does not want to change. If you cannot run commands, read the file of the agent; a built-in agent has none, so ask the user for the output.
+
 ## 2. Write the file
 
 ```markdown
@@ -47,8 +49,10 @@ Tools:
 | Change files | `write`, `patch`, `multi_patch`, `undo`, `remove` |
 | Run commands | `shell` |
 | Organise work | `skill`, `plan`, `todo_write`, `todo_read`, `task` |
-| MCP servers | `mcp_*` for all MCP tools |
+| MCP servers | `mcp_*` for all MCP tools, or full names such as `mcp_github_tool_get_issue`, which `wissetty list tool <id>` shows |
 | Other agents | the ID of the agent, for example `sage` |
+
+`*` stands for any text in a name. `mcp_github_tool_*` also matches a server named `github_tool_enterprise`, so use full names if the limit matters. An agent can reach the tools of agents it calls: to limit it strictly, also leave out `task` and the IDs of other agents. A file that replaces `wissetty` gets `task` back unless the user sets `subagents = false` in the configuration.
 
 Give the agent only the tools it needs. An agent that must not change anything gets neither the tools that change files nor `shell`.
 
