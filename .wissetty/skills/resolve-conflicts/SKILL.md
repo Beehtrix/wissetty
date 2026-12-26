@@ -358,7 +358,7 @@ Key decisions:
 - Regenerated lock files
 - [other significant decisions from plan]
 
-Co-Authored-By: Wissetty <noreply@aigent.ist>"
+Co-Authored-By: Wissetty <noreply@wissetty.dev>"
 ```
 
 ## Decision Tracking
