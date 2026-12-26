@@ -129,7 +129,8 @@ impl ForgeFetch {
             || content_type.is_empty();
 
         if is_page_html && !force_raw {
-            let content = html2md::parse_html(&page_raw);
+            let content = html_to_markdown(&page_raw)
+                .with_context(|| format!("Failed to convert {url} to markdown"))?;
             Ok(HttpResponse { content, context: ResponseContext::Raw, code, content_type })
         } else {
             Ok(HttpResponse {
@@ -140,6 +141,11 @@ impl ForgeFetch {
             })
         }
     }
+}
+
+/// Converts an HTML page to markdown
+fn html_to_markdown(html: &str) -> anyhow::Result<String> {
+    Ok(htmd::convert(html)?)
 }
 
 #[async_trait::async_trait]
@@ -153,7 +159,26 @@ impl NetFetchService for ForgeFetch {
 
 #[cfg(test)]
 mod tests {
+    use pretty_assertions::assert_eq;
+
     use super::*;
+
+    #[test]
+    fn test_html_to_markdown_keeps_the_page_structure() {
+        let fixture = r#"<!doctype html><html><body><h1>Title</h1>
+            <p>Some <b>bold</b> text and a <a href="https://example.com">link</a>.</p>
+            <pre><code class="language-rust">fn main() {}</code></pre>
+            <table><tr><th>Key</th><th>Value</th></tr><tr><td>a</td><td>b</td></tr></table>
+            </body></html>"#;
+
+        let actual = html_to_markdown(fixture).unwrap();
+
+        let expected = "# Title\n\n\
+            Some **bold** text and a [link](https://example.com).\n\n\
+            ```rust\nfn main() {}\n```\n\n\
+            | Key | Value |\n| --- | ----- |\n| a   | b     |";
+        assert_eq!(actual, expected);
+    }
 
     #[test]
     fn test_is_binary_content_type_text_types_are_not_binary() {

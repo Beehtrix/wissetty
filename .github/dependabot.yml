@@ -8,8 +8,6 @@ updates:
       interval: weekly
     labels: ["type: chore"]
     ignore:
-      # Versions after 0.2.15 break the Android build.
-      - dependency-name: html2md
       # Newer versions need a newer Rust than rust-toolchain.toml sets.
       - dependency-name: nucleo-picker
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
