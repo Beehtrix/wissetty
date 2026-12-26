@@ -43,6 +43,16 @@ pub trait API: Sync + Send {
     /// Lists the agent files that could not be parsed, sorted by path
     async fn get_invalid_agents(&self) -> Result<Vec<InvalidDefinition>>;
 
+    /// Get the text of an agent definition, exactly as it was written, or
+    /// nothing if there is no such agent. Needs no configured provider or model
+    ///
+    /// # Arguments
+    ///
+    /// * `agent_id` - Agent to look for
+    /// * `builtin` - Return the definition built into the application, even if
+    ///   a file replaces it
+    async fn get_agent_source(&self, agent_id: &AgentId, builtin: bool) -> Result<Option<String>>;
+
     /// Provides a list of providers available in the current environment
     async fn get_providers(&self) -> Result<Vec<AnyProvider>>;
 

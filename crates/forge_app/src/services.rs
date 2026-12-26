@@ -423,6 +423,20 @@ pub trait AgentRegistry: Send + Sync {
     /// List the agent files that could not be parsed, sorted by path
     async fn get_invalid_agents(&self) -> anyhow::Result<Vec<forge_domain::InvalidDefinition>>;
 
+    /// Get the text of an agent definition, exactly as it was written, or
+    /// nothing if there is no such agent. Needs no configured provider or model
+    ///
+    /// # Arguments
+    ///
+    /// * `agent_id` - Agent to look for
+    /// * `builtin` - Return the definition built into the application, even if
+    ///   a file replaces it
+    async fn get_agent_source(
+        &self,
+        agent_id: &AgentId,
+        builtin: bool,
+    ) -> anyhow::Result<Option<String>>;
+
     /// Get agent by ID (from registry store)
     async fn get_agent(&self, agent_id: &AgentId) -> anyhow::Result<Option<forge_domain::Agent>>;
 
@@ -862,6 +876,16 @@ impl<I: Services> AgentRegistry for I {
 
     async fn get_invalid_agents(&self) -> anyhow::Result<Vec<forge_domain::InvalidDefinition>> {
         self.agent_registry().get_invalid_agents().await
+    }
+
+    async fn get_agent_source(
+        &self,
+        agent_id: &AgentId,
+        builtin: bool,
+    ) -> anyhow::Result<Option<String>> {
+        self.agent_registry()
+            .get_agent_source(agent_id, builtin)
+            .await
     }
 
     async fn get_agent(&self, agent_id: &AgentId) -> anyhow::Result<Option<forge_domain::Agent>> {

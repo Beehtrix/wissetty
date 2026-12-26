@@ -1,6 +1,7 @@
 use std::io::{IsTerminal, Read};
 use std::panic;
 use std::path::PathBuf;
+use std::process::ExitCode;
 
 use anyhow::{Context, Result};
 use clap::Parser;
@@ -45,17 +46,20 @@ fn enable_stdout_vt_processing() {
 }
 
 #[tokio::main]
-async fn main() {
-    if let Err(err) = run().await {
-        eprintln!("{}", TitleFormat::error(format!("{err}")).display());
-        if let Some(cause) = err.chain().nth(1) {
-            eprintln!("{cause}");
+async fn main() -> ExitCode {
+    match run().await {
+        Ok(code) => code,
+        Err(err) => {
+            eprintln!("{}", TitleFormat::error(format!("{err}")).display());
+            if let Some(cause) = err.chain().nth(1) {
+                eprintln!("{cause}");
+            }
+            std::process::exit(1);
         }
-        std::process::exit(1);
     }
 }
 
-async fn run() -> Result<()> {
+async fn run() -> Result<ExitCode> {
     // Enable ANSI escape code support on Windows console.
     // `enable_ansi_support` sets VT processing on the `CONOUT$` screen buffer
     // handle. We additionally set it on `STD_OUTPUT_HANDLE` directly, since
@@ -99,7 +103,7 @@ async fn run() -> Result<()> {
     // Before anything creates logs or a database, which would end up in the
     // directory that is about to be copied
     if cli.is_config_migrate() {
-        return migrate_config();
+        return migrate_config().map(|()| ExitCode::SUCCESS);
     }
 
     // Check if there's piped input, but skip for `wissetty select` since that
@@ -155,12 +159,19 @@ async fn run() -> Result<()> {
         (_, _) => std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
     };
 
+    let is_agent_show = cli.is_agent_show();
     let mut ui = UI::init(cli, config, move |config| {
         ForgeAPI::init(cwd.clone(), config)
     })?;
-    ui.run().await;
+    let succeeded = ui.run().await;
 
-    Ok(())
+    // Its output is meant to be saved as a file, so a script has to notice a
+    // failure. Other commands report errors only as text.
+    Ok(if is_agent_show && !succeeded {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    })
 }
 
 #[cfg(test)]
