@@ -6,19 +6,19 @@ The built-in command `github-pr-description` tells the agent to use the skill `p
 
 ## Status
 
-- Done: plan written.
-- Next: review, then Task 1.
+- Done: plan written, first review answered.
+- Next: second review, then Task 1.
 
 ## Implementation Plan
 
-- [ ] Task 1. In `crates/forge_services/src/commands/github-pr-description.md`, replace "using the pull-request skill" with "using the `github-pr-description` skill". Proof: `test_init_default_contains_builtin_commands` in `crates/forge_services/src/command.rs` also requires that the prompt names the skill; it fails with the old text.
-- [ ] Task 2. Add one line to `docs/releases/v1.0.0.md` under "Editing and terminal", because users can see the change. Proof: the `forge_ci` documentation tests pass.
+- [ ] Task 1. In `crates/forge_services/src/commands/github-pr-description.md`, replace "using the pull-request skill" with "using the `github-pr-description` skill". Proof: extend `test_init_default_contains_builtin_commands` in `crates/forge_services/src/command.rs` with a new assertion that the prompt contains "`github-pr-description` skill". The test does not check the text today. Run it before the text is changed to see it fail.
+- [ ] Task 2. Say in the row `github-pr-description` of the table "Built-in skills" in `docs/customization.md` that the built-in command of the same name uses this skill, and add one line to `docs/releases/v1.0.0.md` under "Editing and terminal". Proof: the `forge_ci` documentation tests pass for `docs/customization.md`; the line in the release notes is checked by reading, no test covers that file.
 - [ ] Task 3. Remove this plan in the last commit before the merge. Proof: the workflow "Check Plans" passes.
 
 ## Verification Criteria
 
-- The tests of `forge_services` and `forge_ci` pass.
-- No prompt or documentation page names a skill `pull-request`.
+- The tests of `forge_services` and `forge_ci`, Clippy and the format check pass.
+- The new assertion fails with the old prompt and passes with the new one.
 
 ## Potential Risks and Mitigations
 
@@ -32,5 +32,5 @@ The built-in command `github-pr-description` tells the agent to use the skill `p
 
 ## Out of Scope
 
-- The text of the skill `github-pr-description`, including how it updates an existing pull request.
+- The text of the skill `github-pr-description`.
 - `{{parameters}}` and the way text after a command is passed on.
