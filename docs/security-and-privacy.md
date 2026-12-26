@@ -62,7 +62,7 @@ How a decision is made:
 2. Otherwise a matching `allow` applies.
 3. If nothing matches, Wissetty asks.
 
-When it asks, you can accept, reject, or accept and remember, which adds an `allow` rule to the file. Without a terminal it cannot ask, and the action is rejected. The agent is told that permission was denied.
+When it asks, you can accept, reject, or accept and remember, which adds an `allow` rule to the file. Without a terminal it cannot ask, and the action is rejected. The agent is told that permission was denied. Agents that work in parallel ask one after another.
 
 Policies can be combined into groups:
 
