@@ -56,6 +56,18 @@ npm login
 npm/publish.sh packages
 ```
 
+### Homebrew
+
+`homebrew/formula.sh` prints the formula for a published release. The formula belongs in `Formula/wissetty.rb` in the `aigent-ist/homebrew-tap` repository. To update it, run this in a clone of that repository, with the path to this one:
+
+```bash
+gh release download v1.0.0 --repo aigent-ist/wissetty --pattern '*.sha256' --dir /tmp/wissetty-sums
+mkdir -p Formula
+../wissetty/homebrew/formula.sh v1.0.0 /tmp/wissetty-sums > Formula/wissetty.rb
+```
+
+Then run `brew install` and `brew test` with the new formula before you push it.
+
 ## Project rules
 
 - No telemetry.
