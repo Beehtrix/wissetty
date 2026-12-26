@@ -1,6 +1,8 @@
-# Old ForgeCode names keep working
+# 0001: Old ForgeCode names keep working
 
-Decided in December 2026.
+- **Date:** 2026-12-25
+- **Status:** in force
+- **Source:** [#18](https://github.com/aigent-ist/wissetty/pull/18); [#78](https://github.com/aigent-ist/wissetty/pull/78) set how long the old names stay
 
 ## Decision
 

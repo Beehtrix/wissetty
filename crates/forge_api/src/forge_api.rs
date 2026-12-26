@@ -95,6 +95,10 @@ impl<
         self.services.get_invalid_agents().await
     }
 
+    async fn get_agent_source(&self, agent_id: &AgentId, builtin: bool) -> Result<Option<String>> {
+        self.services.get_agent_source(agent_id, builtin).await
+    }
+
     async fn get_providers(&self) -> Result<Vec<AnyProvider>> {
         Ok(self.services.get_all_providers().await?)
     }

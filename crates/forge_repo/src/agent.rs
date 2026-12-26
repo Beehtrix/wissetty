@@ -212,7 +212,8 @@ fn parse_agent_file(content: &str) -> Result<AgentDefinition> {
     let agent = result
         .data
         .context("No front matter found")?
-        .system_prompt(Template::new(result.content));
+        .system_prompt(Template::new(result.content))
+        .source(content);
 
     Ok(agent)
 }
@@ -255,6 +256,22 @@ impl<F: FileInfoInfra + EnvironmentInfra<Config = ForgeConfig> + DirectoryReader
 
     async fn get_invalid_agents(&self) -> anyhow::Result<Vec<InvalidDefinition>> {
         Ok(self.load_all_agents().await?.1)
+    }
+
+    async fn get_agent_source(
+        &self,
+        agent_id: &AgentId,
+        builtin: bool,
+    ) -> anyhow::Result<Option<String>> {
+        let agents = if builtin {
+            self.init_default().await?
+        } else {
+            self.load_agents().await?
+        };
+        Ok(agents
+            .into_iter()
+            .find(|agent| &agent.id == agent_id)
+            .map(|agent| agent.source))
     }
 }
 
@@ -526,6 +543,97 @@ Body keeps {{tool_names.read}} untouched.
             vec![("b5-both".to_string(), Some("Current".to_string()))],
             vec!["b5-both".to_string()],
         );
+        assert_eq!(actual, expected);
+    }
+
+    const SAGE: &str = include_str!("agents/sage.md");
+    const WISSETTY: &str = include_str!("agents/wissetty.md");
+
+    /// The defaults of the application. `ForgeConfig::default()` allows no
+    /// parallel reads, so that reading a directory never ends.
+    fn config() -> ForgeConfig {
+        ForgeConfig::read().unwrap_or_default()
+    }
+
+    /// Writes the files into a project and returns the source of an agent
+    async fn load_source(
+        files: &[(&str, &str)],
+        config: ForgeConfig,
+        id: &str,
+        builtin: bool,
+    ) -> Option<String> {
+        let cwd = tempfile::tempdir().unwrap();
+        for (file, content) in files {
+            let path = cwd.path().join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, content).unwrap();
+        }
+        let infra = Arc::new(forge_infra::ForgeInfra::new(
+            cwd.path().to_path_buf(),
+            config,
+        ));
+        ForgeAgentRepository::new(infra)
+            .get_agent_source(&AgentId::new(id), builtin)
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn test_agent_source_is_the_unchanged_file() {
+        let fixture = "---\r\nid: b6-mine\r\n# comment\r\n---\r\n\r\nPrompt {{x}}  ";
+        let files = [(".wissetty/agents/b6-mine.md", fixture)];
+
+        let actual = load_source(&files, config(), "b6-mine", false).await;
+
+        let expected = Some(fixture.to_string());
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_agent_source_of_replaced_built_in_agent() {
+        let fixture = "---\nid: sage\n---\nMine";
+        let files = [(".wissetty/agents/sage.md", fixture)];
+
+        let actual = (
+            load_source(&files, config(), "sage", false).await,
+            load_source(&files, config(), "sage", true).await,
+        );
+
+        let expected = (Some(fixture.to_string()), Some(SAGE.to_string()));
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_agent_source_of_built_in_agent_hidden_by_invalid_file() {
+        let files = [(".wissetty/agents/sage.md", BROKEN)];
+
+        let actual = (
+            load_source(&files, config(), "sage", false).await,
+            load_source(&files, config(), "sage", true).await,
+        );
+
+        let expected = (None, Some(SAGE.to_string()));
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_agent_source_accepts_legacy_id_and_ignores_config() {
+        let fixture = ForgeConfig { subagents: false, ..config() };
+
+        let actual = load_source(&[], fixture, "forge", true).await;
+
+        let expected = Some(WISSETTY.to_string());
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_agent_source_of_unknown_agent() {
+        let actual = (
+            load_source(&[], config(), "b6-none", false).await,
+            load_source(&[], config(), "b6-none", true).await,
+        );
+
+        let expected = (None, None);
         assert_eq!(actual, expected);
     }
 }

@@ -87,6 +87,15 @@ impl Cli {
             Some(TopLevelCommand::Config(group)) if matches!(group.command, ConfigCommand::Migrate)
         )
     }
+
+    /// Returns true for `agent show`, which ends with an exit code other than 0
+    /// if it fails.
+    pub fn is_agent_show(&self) -> bool {
+        matches!(
+            &self.subcommands,
+            Some(TopLevelCommand::Agent(group)) if matches!(group.command, AgentCommand::Show { .. })
+        )
+    }
 }
 
 #[derive(Subcommand, Debug, Clone)]
@@ -315,6 +324,16 @@ pub enum AgentCommand {
     /// List available agents.
     #[command(alias = "ls")]
     List,
+
+    /// Print the definition of an agent, for example to make your own from it.
+    Show {
+        /// Agent ID.
+        id: AgentId,
+
+        /// Print the built-in definition, even if a file replaces it.
+        #[arg(long)]
+        builtin: bool,
+    },
 }
 
 /// Command group for listing resources.
@@ -1885,6 +1904,38 @@ mod tests {
         let fixture = Cli::parse_from(["wissetty", "doctor"]);
         let actual = matches!(fixture.subcommands, Some(TopLevelCommand::Doctor(_)));
         assert_eq!(actual, true);
+    }
+
+    #[test]
+    fn test_is_agent_show() {
+        let actual = [
+            Cli::parse_from(["wissetty", "agent", "show", "sage"]),
+            Cli::parse_from(["wissetty", "agent", "list"]),
+            Cli::parse_from(["wissetty"]),
+        ]
+        .map(|fixture| fixture.is_agent_show());
+        let expected = [true, false, false];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_agent_show_arguments() {
+        let actual = [
+            Cli::parse_from(["wissetty", "agent", "show", "sage"]),
+            Cli::parse_from(["wissetty", "agent", "show", "sage", "--builtin"]),
+        ]
+        .map(|fixture| match fixture.subcommands {
+            Some(TopLevelCommand::Agent(group)) => match group.command {
+                AgentCommand::Show { id, builtin } => Some((id, builtin)),
+                _ => None,
+            },
+            _ => None,
+        });
+        let expected = [
+            Some((AgentId::new("sage"), false)),
+            Some((AgentId::new("sage"), true)),
+        ];
+        assert_eq!(actual, expected);
     }
 
     #[test]

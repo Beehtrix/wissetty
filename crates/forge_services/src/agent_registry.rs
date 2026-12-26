@@ -110,6 +110,14 @@ impl<R: AgentRepository + EnvironmentInfra<Config = forge_config::ForgeConfig> +
         self.repository.get_invalid_agents().await
     }
 
+    async fn get_agent_source(
+        &self,
+        agent_id: &AgentId,
+        builtin: bool,
+    ) -> anyhow::Result<Option<String>> {
+        self.repository.get_agent_source(agent_id, builtin).await
+    }
+
     async fn get_agent(&self, agent_id: &AgentId) -> anyhow::Result<Option<Agent>> {
         let agents = self.ensure_agents_loaded().await?;
         Ok(agents.get(agent_id.as_str()).map(|v| v.value().clone()))

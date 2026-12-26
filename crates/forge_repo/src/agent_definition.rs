@@ -26,6 +26,10 @@ pub(crate) struct AgentDefinition {
     #[serde(skip)]
     pub path: Option<String>,
 
+    /// Text from which this definition was parsed, unchanged
+    #[serde(skip)]
+    pub source: String,
+
     /// Human-readable title for the agent
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,

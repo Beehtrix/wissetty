@@ -4,7 +4,7 @@ use derive_more::From;
 use forge_json_repair::JsonRepairError;
 use thiserror::Error;
 
-use crate::{AgentId, ConversationId, ProviderId};
+use crate::{AgentId, ConversationId, McpProtocolVersion, ProviderId};
 
 // NOTE: Deriving From for error is a really bad idea. This is because you end
 // up converting errors incorrectly without much context. For eg: You don't want
@@ -95,6 +95,13 @@ pub enum Error {
 
     #[error("No default provider and model configured.")]
     NoDefaultSession,
+
+    #[error(
+        "Invalid protocolVersion {0}. Allowed values: {allowed}",
+        allowed = McpProtocolVersion::allowed_values()
+    )]
+    #[from(skip)]
+    InvalidMcpProtocolVersion(serde_json::Value),
 }
 
 pub type Result<A> = std::result::Result<A, Error>;

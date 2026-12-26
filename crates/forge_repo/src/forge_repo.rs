@@ -497,6 +497,16 @@ impl<F: FileInfoInfra + EnvironmentInfra<Config = ForgeConfig> + DirectoryReader
     async fn get_invalid_agents(&self) -> anyhow::Result<Vec<forge_domain::InvalidDefinition>> {
         self.agent_repository.get_invalid_agents().await
     }
+
+    async fn get_agent_source(
+        &self,
+        agent_id: &forge_domain::AgentId,
+        builtin: bool,
+    ) -> anyhow::Result<Option<String>> {
+        self.agent_repository
+            .get_agent_source(agent_id, builtin)
+            .await
+    }
 }
 
 #[async_trait::async_trait]

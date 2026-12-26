@@ -57,8 +57,31 @@ A server with `command` is a program that Wissetty starts. A server with `url` i
 | `oauth` | remote | [OAuth settings](#authenticate-with-oauth) |
 | `timeout` | both | Time limit for a call in seconds, default `tool_timeout_secs` (300) |
 | `disable` | both | `true` turns the server off |
+| `protocolVersion` | both | [MCP protocol version](#set-the-protocol-version), default `2025-11-25` |
 
 Write `{{env.NAME}}` in `headers`, or in the `clientId` and `clientSecret` of `oauth`, to insert an environment variable. This keeps tokens out of the file. It does not work in the other fields. If the variable is not set, the text is sent unchanged.
+
+## Set the protocol version
+
+Most servers need no `protocolVersion`. Set it if a server does not support the default:
+
+```json
+{
+  "mcpServers": {
+    "tracker": {
+      "url": "https://mcp.example.com/mcp",
+      "protocolVersion": "2026-07-28"
+    }
+  }
+}
+```
+
+| Value | How Wissetty connects |
+| --- | --- |
+| `2024-11-05`, `2025-03-26`, `2025-06-18`, `2025-11-25` | Offers this version in the `initialize` handshake. The server may choose another one. |
+| `2026-07-28` | Uses `server/discover`. The server must support this version, there is no fallback. |
+
+Wissetty does not try other versions by itself. An invalid value stops only its own server, and the error lists the allowed values. If `headers` contains `MCP-Protocol-Version`, remove it and use this field instead.
 
 ## Authenticate with OAuth
 
@@ -108,7 +131,7 @@ wissetty mcp remove --scope user <name>    # from the user file
 
 `mcp list` needs a default model. Tool lists are cached, so run `mcp reload` after a server has got new tools.
 
-The agents `wissetty` and `muse` can use all MCP tools. For your own agent add `mcp_*` to its [`tools`](customization.md#define-an-agent).
+The agents `wissetty` and `muse` can use all MCP tools. For your own agent add `mcp_*` to its [`tools`](customization.md#define-an-agent). To give an agent only some of them, see [Limit the MCP tools](customization.md#limit-the-mcp-tools).
 
 In [restricted mode](security-and-privacy.md#restricted-mode-and-permission-rules) calls to MCP tools are checked against the `mcp` rules in `permissions.yaml`. The rules see the name of a tool, not what it does. Connect only servers you trust. What a server returns becomes part of the conversation and is sent to your model provider.
 
