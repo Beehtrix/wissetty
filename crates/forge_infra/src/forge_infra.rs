@@ -96,7 +96,7 @@ impl ForgeInfra {
             inquire_service: Arc::new(ForgeInquire::new()),
             mcp_server: ForgeMcpServer,
             walker_service: Arc::new(ForgeWalkerService::new()),
-            strategy_factory: Arc::new(ForgeAuthStrategyFactory::new(env.clone())),
+            strategy_factory: Arc::new(ForgeAuthStrategyFactory::new(config.http)),
             http_service,
             output_printer,
         }

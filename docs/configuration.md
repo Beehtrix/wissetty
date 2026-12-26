@@ -141,7 +141,7 @@ Wissetty builds the summary itself from the messages and tool calls, without ano
 
 ### `[http]`: network connections
 
-These settings apply to requests to model providers, except Amazon Bedrock. They do not apply to signing in with OAuth, to web pages read by the `fetch` tool, or to MCP servers.
+These settings apply to requests to model providers, to signing in with OAuth and to web pages read by the `fetch` tool. They do not apply to Amazon Bedrock, to signing in with an AWS profile or Google credentials, or to MCP servers. Signing in never follows redirects, whatever `max_redirects` says.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -154,10 +154,10 @@ These settings apply to requests to model providers, except Amazon Bedrock. They
 | `hickory` | `false` | Use the built-in DNS resolver instead of the system's |
 | `tls_backend` | `"default"` | `"default"` or `"rustls"` |
 | `min_tls_version`, `max_tls_version` | none | `"1.0"` to `"1.3"` |
-| `root_cert_paths` | none | Additional certificate files (PEM, CRT, CER), for example of a company proxy |
+| `root_cert_paths` | none | Additional certificate files, for example of a company proxy. A file holds one or more certificates as PEM text, or one in the binary DER format |
 | `accept_invalid_certs` | `false` | Accept any certificate |
 
-> **Warning:** `accept_invalid_certs = true` lets anyone on the network path read your prompts and API keys. Add your certificate to `root_cert_paths` instead.
+> **Warning:** `accept_invalid_certs = true` lets anyone on the network path read your prompts, API keys and sign-in tokens, and change the web pages the agent reads. Add your certificate to `root_cert_paths` instead.
 
 ## Environment variables and `.env`
 

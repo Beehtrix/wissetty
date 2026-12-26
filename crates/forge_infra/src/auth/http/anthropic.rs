@@ -1,4 +1,5 @@
 use forge_app::OAuthHttpProvider;
+use forge_config::HttpConfig;
 use forge_domain::{AuthCodeParams, OAuthConfig, OAuthTokenResponse};
 use oauth2::PkceCodeChallenge;
 use serde::Serialize;
@@ -8,7 +9,16 @@ use crate::auth::util::build_http_client;
 /// Anthropic Provider - Non-standard PKCE implementation
 /// Quirk: state parameter equals PKCE verifier
 #[allow(unused)]
-pub struct AnthropicHttpProvider;
+pub struct AnthropicHttpProvider {
+    http: Option<HttpConfig>,
+}
+
+impl AnthropicHttpProvider {
+    /// Creates the provider with the network settings of the application.
+    pub fn new(http: Option<HttpConfig>) -> Self {
+        Self { http }
+    }
+}
 
 #[allow(unused)]
 #[derive(Debug, Serialize)]
@@ -109,7 +119,7 @@ impl OAuthHttpProvider for AnthropicHttpProvider {
 
     /// Create HTTP client with provider-specific headers/behavior
     fn build_http_client(&self, config: &OAuthConfig) -> anyhow::Result<reqwest::Client> {
-        build_http_client(config.custom_headers.as_ref())
+        build_http_client(self.http.as_ref(), config.custom_headers.as_ref())
     }
 }
 
@@ -136,7 +146,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_anthropic_provider_state_equals_verifier() {
-        let provider = AnthropicHttpProvider;
+        let provider = AnthropicHttpProvider::new(None);
         let config = test_oauth_config();
 
         let result = provider.build_auth_url(&config).await.unwrap();

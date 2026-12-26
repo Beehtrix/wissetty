@@ -2,6 +2,7 @@ use anyhow::{Context, anyhow};
 use forge_app::{
     HttpResponse, NetFetchService, ResponseContext, http_client_builder, is_binary_content_type,
 };
+use forge_config::HttpConfig;
 use reqwest::{Client, Url};
 
 /// Retrieves content from URLs as markdown or raw text. Enables access to
@@ -17,16 +18,14 @@ pub struct ForgeFetch {
     client: Client,
 }
 
-impl Default for ForgeFetch {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl ForgeFetch {
-    pub fn new() -> Self {
+    /// Creates the service with the network settings of the application.
+    ///
+    /// # Arguments
+    /// * `http` - The `[http]` settings, or `None` for the defaults
+    pub fn new(http: Option<&HttpConfig>) -> Self {
         Self {
-            client: http_client_builder()
+            client: http_client_builder(http)
                 .build()
                 .expect("HTTP client with built-in certificates should build"),
         }
@@ -159,9 +158,38 @@ impl NetFetchService for ForgeFetch {
 
 #[cfg(test)]
 mod tests {
+    use forge_test_kit::TlsServer;
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[tokio::test]
+    async fn test_fetch_rejects_an_unknown_authority() {
+        let server = TlsServer::start("text/plain", "page");
+        let fixture = ForgeFetch::new(None);
+
+        let actual = fixture.fetch(server.url("/"), None).await;
+
+        assert!(actual.is_err());
+    }
+
+    #[tokio::test]
+    async fn test_fetch_trusts_the_configured_certificate() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("company.crt");
+        let server = TlsServer::start("text/plain", "page");
+        std::fs::write(&path, server.authority_pem()).unwrap();
+        let config = HttpConfig {
+            root_cert_paths: Some(vec![path.display().to_string()]),
+            ..HttpConfig::default()
+        };
+        let fixture = ForgeFetch::new(Some(&config));
+
+        let actual = fixture.fetch(server.url("/"), None).await.unwrap().content;
+
+        let expected = "page";
+        assert_eq!(actual, expected);
+    }
 
     #[test]
     fn test_html_to_markdown_keeps_the_page_structure() {

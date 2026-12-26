@@ -46,7 +46,7 @@ glob.workspace = true
 forge_json_repair.workspace = true
 
 [dev-dependencies]
-forge_test_kit.workspace = true
+forge_test_kit = { workspace = true, features = ["tls"] }
 tokio = { workspace = true, features = ["macros", "rt", "time", "test-util"] }
 pretty_assertions.workspace = true
 insta.workspace = true
