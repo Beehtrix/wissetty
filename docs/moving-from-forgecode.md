@@ -50,7 +50,7 @@ wissetty list model
 wissetty config set model <provider> <model>
 ```
 
-[Providers and models](providers.md) lists the available providers.
+[Supported providers](providers.md#supported-providers) lists the available ones.
 
 ## Switch the ZSH integration
 
