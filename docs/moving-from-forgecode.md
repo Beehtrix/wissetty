@@ -2,7 +2,7 @@
 
 Wissetty reads the settings of ForgeCode, so you can try it before you change anything. This guide moves an existing setup step by step. ForgeCode keeps working until you remove it.
 
-## 1. Install Wissetty
+## Install alongside ForgeCode
 
 Build it from a checkout of this repository:
 
@@ -11,9 +11,9 @@ cargo install --locked --path crates/forge_main
 wissetty --version
 ```
 
-The command is `wissetty`, so it does not replace an installed `forge`.
+The command is `wissetty`, so it does not replace an installed `forge`. [Getting started](getting-started.md#requirements) lists the requirements.
 
-## 2. Copy your data
+## Copy settings and data
 
 Until `~/.wissetty` exists, Wissetty works directly in the ForgeCode directory (`~/.forge` or `~/forge`) and both programs write to the same files. Give Wissetty its own copy before you start using it:
 
@@ -36,7 +36,7 @@ If the directory already holds a file under both names, for example because you 
 
 The old directory is not changed. The copy contains your API keys, so protect `~/.wissetty` like the original.
 
-## 3. Check your provider and model
+## Select a provider and model
 
 ```bash
 wissetty info
@@ -50,7 +50,9 @@ wissetty list model
 wissetty config set model <provider> <model>
 ```
 
-## 4. Switch the shell plugin
+[Providers and models](providers.md) lists the available providers.
+
+## Switch the ZSH integration
 
 ```bash
 wissetty zsh setup
@@ -62,9 +64,9 @@ This replaces the block between `# >>> forge initialize >>>` and `# <<< forge in
 wissetty zsh doctor
 ```
 
-The `:` commands work as before.
+The `:` commands work as before, except for those [listed below](#legacy-names-and-removed-features). [ZSH integration](zsh.md) describes them.
 
-## 5. Rename the rest when it suits you
+## Legacy names and removed features
 
 The old names below still work. When both are present, the new name wins.
 
@@ -77,7 +79,7 @@ The old names below still work. When both are present, the new name wins.
 
 `FORGE_BIN` is the exception: it is only used when it points to a `wissetty` binary.
 
-## What is no longer available
+These features are no longer available:
 
 - **Workspace indexing and semantic search:** the `workspace` commands, `:index` and the `:workspace-*` commands. The agent searches your files locally instead.
 - **Automatic updates:** `wissetty update` only tells you how to update.
@@ -85,14 +87,14 @@ The old names below still work. When both are present, the new name wins.
 - **Approximate patch matching:** a patch that does not match the file exactly is rejected and the file stays unchanged.
 - **Settings:** `services_url`, `sem_search_top_k`, `max_sem_search_results`, `auto_install_vscode_extension` and `use_text_patch_fallback`. They are ignored if they are still in your configuration file.
 
-## Going back to ForgeCode
+## Roll back
 
 If you ran `wissetty config migrate`, your ForgeCode directory still holds everything from before the copy. Restore the shell setup from the `.zshrc.bak.<date>` file and use `forge` again. Conversations you had in Wissetty stay in `~/.wissetty`.
 
-## Troubleshooting
+## Troubleshoot migration
 
 - **`config migrate` says that `~/.wissetty` already exists:** it never overwrites or merges. To copy again, first move that directory somewhere else.
 - **Wissetty still uses another directory after the copy:** `WISSETTY_CONFIG` or `FORGE_CONFIG` is set and takes precedence. Remove it from your shell configuration.
-- **`:` commands still start `forge`:** the ForgeCode plugin is still loaded in `.zshrc`, see step 4.
+- **`:` commands still start `forge`:** the ForgeCode plugin is still loaded in `.zshrc`, see [Switch the ZSH integration](#switch-the-zsh-integration).
 
-Report anything else in [GitHub issues](https://github.com/aigent-ist/wissetty/issues).
+For other problems see [Troubleshooting](troubleshooting.md), or report them in [GitHub issues](https://github.com/aigent-ist/wissetty/issues).
