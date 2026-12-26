@@ -87,6 +87,21 @@ mod tests {
         assert_eq!(actual, expected);
     }
 
+    #[test]
+    fn test_generated_plugin_binds_alt_shortcuts() {
+        let fixture = Shell::Zsh.plugin().unwrap();
+
+        let actual = [
+            r#"bindkey -M "$keymap" '^[:' forge-colon-prefix"#,
+            r#"bindkey -M "$keymap" '^[;' forge-colon-prefix"#,
+            r#"bindkey -M "$keymap" '^[e' forge-edit-line"#,
+        ]
+        .map(|binding| fixture.contains(binding));
+
+        let expected = [true, true, true];
+        assert_eq!(actual, expected);
+    }
+
     /// Regression: forge keybindings must survive zsh-vi-mode's `zvm_init`
     /// by re-applying via `zvm_after_init_commands` (#2681).
     #[test]

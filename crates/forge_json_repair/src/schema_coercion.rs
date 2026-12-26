@@ -769,7 +769,7 @@ mod tests {
         // Simulate the exact case from the task: read tool with string line
         // numbers
         let fixture = json!({
-            "path": "/Users/amit/code-forge/crates/forge_main/src/ui.rs",
+            "path": "/Users/user/project/crates/forge_main/src/ui.rs",
             "start_line": "2255",
             "end_line": "2285"
         });
@@ -777,7 +777,7 @@ mod tests {
         let schema = schema_for!(PathData);
         let actual = coerce_to_schema(fixture, &schema);
         let expected = json!({
-            "path": "/Users/amit/code-forge/crates/forge_main/src/ui.rs",
+            "path": "/Users/user/project/crates/forge_main/src/ui.rs",
             "start_line": 2255,
             "end_line": 2285
         });

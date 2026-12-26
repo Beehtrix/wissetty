@@ -292,7 +292,8 @@ pub enum CmdCommand {
     /// Execute a custom command.
     Execute {
         /// Name of the custom command to execute. Text after the name is sent
-        /// instead of the saved prompt.
+        /// together with the saved prompt. Put `--` before the name if the text
+        /// has words that start with a hyphen: `cmd execute -- check --diff`.
         commands: Vec<String>,
     },
 }

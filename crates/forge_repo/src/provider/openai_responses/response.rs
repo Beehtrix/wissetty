@@ -1861,7 +1861,7 @@ mod tests {
             output_index: 0,
             item_id: "fc_123".to_string(),
             name: Some("shell".to_string()),
-            arguments: r#"{"command":"date \"+%Y-%m-%d\"","cwd":"/Users/amit/code-forge","description":"Get current date","env":[],"keep_ansi":false}"#.to_string(),
+            arguments: r#"{"command":"date \"+%Y-%m-%d\"","cwd":"/Users/user/project","description":"Get current date","env":[],"keep_ansi":false}"#.to_string(),
         };
 
         // Step 3: response.completed with usage

@@ -76,7 +76,7 @@ Use it with `wissetty --agent reviewer`, `/agent` or `:reviewer`.
 | `title`, `description` | Shown in lists. Other agents read the description to decide when to delegate. |
 | `tools` | Tools the agent may use. Without this field it has none. |
 | `provider`, `model` | Provider ID and model, if they differ from the default |
-| `user_prompt` | Template for your prompts. Keep the first line of the example, because [custom commands](#create-and-run-a-custom-command) need it. |
+| `user_prompt` | Template for your prompts, optional. Without it the agent receives your message, or the text of a [custom command](#create-and-run-a-custom-command) with its parameters filled in. A template passes this text on with `{{event.value}}`, as in the example. |
 | `custom_rules` | Additional rules for the system prompt |
 | `reasoning` | `enabled`, `effort`, `max_tokens`, `exclude` |
 | `temperature`, `top_p`, `top_k`, `max_tokens` | Settings for the model |
@@ -119,7 +119,7 @@ Skills that other tools install into `.agents/skills` in the project or `~/.agen
 | `create-skill` | Write a new skill |
 | `create-agent` | Write a new [agent](#define-an-agent) |
 | `create-command` | Write a new [command](#create-and-run-a-custom-command) |
-| `create-plan` | Write a plan to `plans/` and check its structure |
+| `create-plan` | Write a small plan to `plans/`, check its structure and, if you ask for it, have it reviewed |
 | `execute-plan` | Carry out or continue a plan from `plans/` |
 | `github-pr-description` | Write a pull request description |
 
@@ -151,9 +151,20 @@ wissetty cmd list --custom
 wissetty cmd execute check
 ```
 
-In the interactive mode type `/check`, and in ZSH or Bash `:check`. Call the command without further text: text after the name is sent instead of the saved prompt.
+In the interactive mode type `/check`, and in ZSH or Bash `:check`.
 
-If one agent or command file is invalid, none of that kind can be loaded. Check the last file you changed if you see an error about the front matter.
+Text after the name is added to the end of the saved prompt: `/check only the docs`. To put it somewhere else, write `{{parameters}}` in the prompt:
+
+```markdown
+Review {{#if parameters}}{{parameters}}{{else}}all changes{{/if}} and list the problems you find.
+```
+
+If any `{{…}}` in the prompt mentions `parameters`, nothing is added to the end, so print the text yourself. To show such a tag to the agent as an example, write a backslash before it: `\{{parameters}}`.
+
+An agent or command file that is invalid, for example because of an error in the front matter, is left out, and a warning on stderr names the file and the reason. All other files still load. An agent or command of the same name with lower precedence is left out too, even a built-in one, so that you never get a different agent than you expect, for example one with more tools. Two limits:
+
+- Wissetty cannot read the `id` or `name` in an invalid file and goes by the file name. Give the file the same name as its `id` or `name`.
+- With the shell plugin you do not see the warning; it only says that the command was not found. Run `wissetty cmd list --custom` or `wissetty agent list` to see it.
 
 ## Discovery and precedence
 

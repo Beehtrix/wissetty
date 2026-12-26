@@ -374,6 +374,7 @@ function _forge_handle_conversation_command() {
 }
 function _forge_action_editor() {
     local initial_text="$1"
+    local prefix="${2:-:}"
     echo
     local editor_cmd="${WISSETTY_EDITOR:-${FORGE_EDITOR:-${EDITOR:-nano}}}"
     if ! command -v "${editor_cmd%% *}" &>/dev/null; then
@@ -394,7 +395,7 @@ function _forge_action_editor() {
     }
     trap "rm -f '$temp_file'" EXIT INT TERM
     if [[ -n "$initial_text" ]]; then
-        echo "$initial_text" > "$temp_file"
+        print -r -- "$initial_text" > "$temp_file"
     fi
     (eval "$editor_cmd '$temp_file'" </dev/tty >/dev/tty 2>&1)
     local editor_exit_code=$?
@@ -412,7 +413,7 @@ function _forge_action_editor() {
         zle reset-prompt
         return 0
     fi
-    BUFFER=": $content"
+    BUFFER="$prefix $content"
     CURSOR=${#BUFFER}
     zle reset-prompt
 }
@@ -477,6 +478,8 @@ function _forge_action_session_provider() {
 }
 zle -N forge-accept-line
 zle -N forge-completion
+zle -N forge-colon-prefix
+zle -N forge-edit-line
 function forge-bracketed-paste() {
     zle .$WIDGET "$@"
     if [[ "$BUFFER" == :* ]]; then
@@ -489,11 +492,46 @@ function forge-bracketed-paste() {
     zle redisplay
     zle reset-prompt
 }
+function forge-colon-prefix() {
+    [[ "$BUFFER" == :* ]] && return 0
+    BUFFER=": $BUFFER"
+    CURSOR=${#BUFFER}
+}
+function forge-edit-line() {
+    local original_buffer="$BUFFER" original_cursor=$CURSOR
+    local input_text="$BUFFER" prefix=":"
+    local match mbegin mend
+    if [[ "$BUFFER" =~ "^(:[a-zA-Z][a-zA-Z0-9_-]*)( (.*))?$" ]]; then
+        prefix="${match[1]}"
+        input_text="${match[3]}"
+        [[ "$prefix" == (:edit|:ed) ]] && prefix=":"
+    elif [[ "$BUFFER" == :* ]]; then
+        input_text="${${BUFFER#:}# }"
+    fi
+    _forge_osc133_emit "B"
+    _forge_osc133_emit "C"
+    _forge_action_editor "$input_text" "$prefix"
+    local action_status=$?
+    _forge_osc133_emit "D;$action_status"
+    _forge_osc133_emit "A"
+    if (( action_status != 0 )); then
+        BUFFER="$original_buffer"
+        CURSOR=$original_cursor
+        zle reset-prompt
+    fi
+    return $action_status
+}
 function _forge_apply_keybindings() {
     zle -N bracketed-paste forge-bracketed-paste
     bindkey '^M' forge-accept-line
     bindkey '^J' forge-accept-line
     bindkey '^I' forge-completion
+    local keymap
+    for keymap in main vicmd; do
+        bindkey -M "$keymap" '^[:' forge-colon-prefix
+        bindkey -M "$keymap" '^[;' forge-colon-prefix
+        bindkey -M "$keymap" '^[e' forge-edit-line
+    done
 }
 _forge_apply_keybindings
 typeset -ga zvm_after_init_commands
@@ -622,9 +660,9 @@ function _forge_action_default() {
                 fi
                 echo
                 if [[ -n "$input_text" ]]; then
-                    _forge_exec_interactive cmd execute --cid "$_WISSETTY_CONVERSATION_ID" "$user_action" "$input_text"
+                    _forge_exec_interactive cmd execute --cid "$_WISSETTY_CONVERSATION_ID" -- "$user_action" "$input_text"
                 else
-                    _forge_exec_interactive cmd execute --cid "$_WISSETTY_CONVERSATION_ID" "$user_action"
+                    _forge_exec_interactive cmd execute --cid "$_WISSETTY_CONVERSATION_ID" -- "$user_action"
                 fi
                 return 0
             fi

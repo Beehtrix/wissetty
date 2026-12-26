@@ -420,6 +420,9 @@ pub trait AgentRegistry: Send + Sync {
     /// provider or model
     async fn get_agent_infos(&self) -> anyhow::Result<Vec<forge_domain::AgentInfo>>;
 
+    /// List the agent files that could not be parsed, sorted by path
+    async fn get_invalid_agents(&self) -> anyhow::Result<Vec<forge_domain::InvalidDefinition>>;
+
     /// Get agent by ID (from registry store)
     async fn get_agent(&self, agent_id: &AgentId) -> anyhow::Result<Option<forge_domain::Agent>>;
 
@@ -431,6 +434,9 @@ pub trait AgentRegistry: Send + Sync {
 pub trait CommandLoaderService: Send + Sync {
     /// Load all command definitions from the forge/commands directory
     async fn get_commands(&self) -> anyhow::Result<Vec<forge_domain::Command>>;
+
+    /// List the command files that could not be parsed, sorted by path
+    async fn get_invalid_commands(&self) -> anyhow::Result<Vec<forge_domain::InvalidDefinition>>;
 }
 
 #[async_trait::async_trait]
@@ -854,6 +860,10 @@ impl<I: Services> AgentRegistry for I {
         self.agent_registry().get_agent_infos().await
     }
 
+    async fn get_invalid_agents(&self) -> anyhow::Result<Vec<forge_domain::InvalidDefinition>> {
+        self.agent_registry().get_invalid_agents().await
+    }
+
     async fn get_agent(&self, agent_id: &AgentId) -> anyhow::Result<Option<forge_domain::Agent>> {
         self.agent_registry().get_agent(agent_id).await
     }
@@ -867,6 +877,10 @@ impl<I: Services> AgentRegistry for I {
 impl<I: Services> CommandLoaderService for I {
     async fn get_commands(&self) -> anyhow::Result<Vec<forge_domain::Command>> {
         self.command_loader_service().get_commands().await
+    }
+
+    async fn get_invalid_commands(&self) -> anyhow::Result<Vec<forge_domain::InvalidDefinition>> {
+        self.command_loader_service().get_invalid_commands().await
     }
 }
 

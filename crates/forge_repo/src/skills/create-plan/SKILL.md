@@ -5,7 +5,7 @@ description: Create an implementation plan as a Markdown file in plans/, with an
 
 # Create Plan
 
-Write a plan that another person or agent can carry out without this conversation. Do not change any code.
+Write the smallest plan that reaches the goal and that another person or agent can carry out without this conversation. Do not change any code.
 
 ## 1. Research
 
@@ -30,7 +30,11 @@ Use this structure:
 
 ## Objective
 
-[The goal and the expected result]
+[The goal, who benefits and the expected result]
+
+## Out of Scope
+
+- [What this plan leaves out and why]
 
 ## Status
 
@@ -61,7 +65,7 @@ Use this structure:
 1. [Another way and why it was not chosen]
 ```
 
-`Decisions` and `Alternative Approaches` are optional. Leave them out when there is nothing to say.
+`Out of Scope`, `Decisions` and `Alternative Approaches` are optional. Leave them out when there is nothing to say.
 
 Rules for the content:
 
@@ -70,6 +74,16 @@ Rules for the content:
 - Describe changes in words. The plan has no code blocks.
 - Replace every placeholder in square brackets.
 - Verification criteria are results that can be observed, not "works correctly".
+- Open the code or document behind every claim about it. Do not cite from memory.
+
+Keep it small:
+
+- Every task serves the objective or a rule of the project. Delete a task that serves neither; do not justify it.
+- Every task that changes behaviour names the test or check that proves it.
+- Prefer the existing mechanism to a new one. A new abstraction, setting, state or background process needs a reason from the objective.
+- Write a rare case down as a known limit in one line, under `Out of Scope` or the risks. Do not design a mechanism for it.
+- For a risk, say what can be cut or shipped later. Never cut a check to save time.
+- Aim for at most 10 tasks and 1200 words. A longer plan is usually two plans: split it, or tell the user why it cannot be split.
 
 The skill comes with a complete example: the resource whose name ends in `example-feature-v1.md`.
 
@@ -101,6 +115,23 @@ Without the script, check by hand and tell the user that the script was not run:
 - [ ] there is at least one task, and every top-level item in `Implementation Plan` starts with `- [ ]`, `- [~]`, `- [x]` or `- [!]`
 - [ ] there are no code blocks and no placeholders left
 
-## 4. Report
+## 4. Review, when it is asked for
+
+A plan needs a review only when the user or the project asks for one. The reviewer starts without this conversation, gets the plan and the original request, and does not edit the plan. Give the reviewer these rules:
+
+- Check in the code or document that every cited file and fact says what the plan claims.
+- A finding is **blocking** only when the plan cannot be carried out as written, misses something that was asked for, breaks a realistic use that works today, or causes a security problem or data loss. Everything else is a remark.
+- Name what can be removed. A part that the objective does not need is a finding; "could be simpler" is not.
+- Give the place that proves each finding and the smallest change that fixes it. What is out of scope is not a defect.
+
+Then, as the author:
+
+- Check each finding before you accept it. Reject a wrong one with a reason.
+- Fix by correcting or removing text first. Add a task or a mechanism only when a blocking finding cannot be fixed in another way.
+- Answer a remark with a small correction, one line as a known limit, or nothing.
+- If the plan grows from round to round, stop fixing single findings and simplify the approach that causes them.
+- Stop when no blocking finding is left. After three rounds with blocking findings, stop as well and let the user decide: show what is left and what could be cut. Never ask the reviewer for an approval.
+
+## 5. Report
 
 Give the user the path of the plan, the main decisions and the open questions. Do not start the work. When the user wants to go on, use the `execute-plan` skill.

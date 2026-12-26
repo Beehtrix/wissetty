@@ -35,7 +35,7 @@ Do not suggest changes of style only.
 ```
 
 - Always give `id`, `title`, `description` and `tools`. Only `id` is required, but an agent without `tools` has none, and other agents read the description to decide when to delegate.
-- Copy `user_prompt` exactly as shown. Without it the agent does not receive the text of custom commands.
+- Copy `user_prompt` exactly as shown unless the user wants another template. `{{event.value}}` is the user's message or the text of a custom command; a template without it does not pass this text on. An agent without `user_prompt` receives the text alone, without the date.
 - Use lowercase letters, digits and hyphens in the ID, and the same name for the file.
 - The system prompt and `user_prompt` are Handlebars templates, so write `{{` only for a variable.
 
@@ -74,6 +74,6 @@ Optional fields, only when the user needs them:
 
 ## 4. Check
 
-Run `wissetty agent list` if you can run commands. The new agent must be in the list. One invalid file stops all agents from loading, so correct an error at once.
+Run `wissetty agent list` if you can run commands. The new agent must be in the list. If the file is invalid, a warning names it and the reason, and the agent is missing from the list. Correct the error at once: an invalid file also hides an agent with lower precedence, even a built-in one, whose ID equals the file name.
 
 Tell the user where the file is and how to use the agent after starting Wissetty again: `wissetty --agent <id>`, `/agent` in the interactive mode or `:<id>` in ZSH.

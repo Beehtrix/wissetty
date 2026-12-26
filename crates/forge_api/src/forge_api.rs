@@ -91,6 +91,10 @@ impl<
         self.services.get_agent_infos().await
     }
 
+    async fn get_invalid_agents(&self) -> Result<Vec<InvalidDefinition>> {
+        self.services.get_invalid_agents().await
+    }
+
     async fn get_providers(&self) -> Result<Vec<AnyProvider>> {
         Ok(self.services.get_all_providers().await?)
     }
@@ -282,6 +286,10 @@ impl<
     }
     async fn get_commands(&self) -> Result<Vec<Command>> {
         self.services.get_commands().await
+    }
+
+    async fn get_invalid_commands(&self) -> Result<Vec<InvalidDefinition>> {
+        self.services.get_invalid_commands().await
     }
 
     async fn get_skills(&self) -> Result<Vec<Skill>> {

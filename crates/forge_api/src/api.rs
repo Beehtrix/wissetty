@@ -40,6 +40,9 @@ pub trait API: Sync + Send {
     /// configured provider or model
     async fn get_agent_infos(&self) -> Result<Vec<AgentInfo>>;
 
+    /// Lists the agent files that could not be parsed, sorted by path
+    async fn get_invalid_agents(&self) -> Result<Vec<InvalidDefinition>>;
+
     /// Provides a list of providers available in the current environment
     async fn get_providers(&self) -> Result<Vec<AnyProvider>>;
 
@@ -179,6 +182,9 @@ pub trait API: Sync + Send {
 
     /// List of commands defined in .md file(s)
     async fn get_commands(&self) -> Result<Vec<Command>>;
+
+    /// Lists the command files that could not be parsed, sorted by path
+    async fn get_invalid_commands(&self) -> Result<Vec<InvalidDefinition>>;
 
     /// List of available skills
     async fn get_skills(&self) -> Result<Vec<Skill>>;

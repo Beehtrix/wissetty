@@ -3,7 +3,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use forge_app::{AgentRepository, DirectoryReaderInfra, EnvironmentInfra, FileInfoInfra};
 use forge_config::ForgeConfig;
-use forge_domain::{AgentId, ModelId, ProviderId, Template, ToolName};
+use forge_domain::{AgentId, InvalidDefinition, ModelId, ProviderId, Template, ToolName};
 use gray_matter::Matter;
 use gray_matter::engine::YAML;
 
@@ -31,6 +31,11 @@ use crate::agent_definition::AgentDefinition;
 ///
 /// Missing directories are handled gracefully and don't prevent loading from
 /// other sources.
+///
+/// ## Invalid files
+/// A file that cannot be parsed is left out and reported. Definitions with
+/// lower precedence whose ID equals its file name are left out too: falling
+/// back to them could give an agent tools that the user has taken away.
 pub struct ForgeAgentRepository<I> {
     infra: Arc<I>,
 }
@@ -47,29 +52,41 @@ impl<I: FileInfoInfra + EnvironmentInfra<Config = ForgeConfig> + DirectoryReader
     /// Load all agent definitions from all available sources with conflict
     /// resolution.
     async fn load_agents(&self) -> anyhow::Result<Vec<AgentDefinition>> {
-        self.load_all_agents().await
+        Ok(self.load_all_agents().await?.0)
     }
 
-    /// Load all agent definitions from all available sources
-    async fn load_all_agents(&self) -> anyhow::Result<Vec<AgentDefinition>> {
+    /// Load all agent definitions from all available sources, together with
+    /// the files that could not be parsed
+    async fn load_all_agents(
+        &self,
+    ) -> anyhow::Result<(Vec<AgentDefinition>, Vec<InvalidDefinition>)> {
         // Load built-in agents (no path - will display as "BUILT IN")
         let mut agents = self.init_default().await?;
 
-        // Load custom agents from global directory
-        let dir = self.infra.get_environment().agent_path();
-        let custom_agents = self.init_agent_dir(&dir).await?;
-        agents.extend(custom_agents);
+        let mut invalid = Vec::new();
 
-        // Load custom agents from CWD, the directory from before the rename
-        // first so that the current one takes precedence
+        // Load custom agents from the global directory and then from CWD, the
+        // directory from before the rename first so that the current one takes
+        // precedence
         let env = self.infra.get_environment();
-        for dir in [env.legacy_agent_cwd_path(), env.agent_cwd_path()] {
-            agents.extend(self.init_agent_dir(&dir).await?);
+        for dir in [
+            env.agent_path(),
+            env.legacy_agent_cwd_path(),
+            env.agent_cwd_path(),
+        ] {
+            let (dir_agents, dir_invalid) = self.init_agent_dir(&dir).await?;
+            for id in dir_invalid.iter().filter_map(InvalidDefinition::name) {
+                let id = AgentId::new(id);
+                agents.retain(|agent| agent.id != id);
+            }
+            agents.extend(dir_agents);
+            invalid.extend(dir_invalid);
         }
+        invalid.sort_by(|a, b| a.path.cmp(&b.path));
 
         // Handle agent ID conflicts by keeping the last occurrence
         // This gives precedence order: CWD > Global Custom > Built-in
-        Ok(resolve_agent_conflicts(agents))
+        Ok((resolve_agent_conflicts(agents), invalid))
     }
 
     async fn init_default(&self) -> anyhow::Result<Vec<AgentDefinition>> {
@@ -86,10 +103,15 @@ impl<I: FileInfoInfra + EnvironmentInfra<Config = ForgeConfig> + DirectoryReader
         )
     }
 
-    async fn init_agent_dir(&self, dir: &std::path::Path) -> anyhow::Result<Vec<AgentDefinition>> {
+    /// Load the agents of one directory, together with the files that could not
+    /// be parsed
+    async fn init_agent_dir(
+        &self,
+        dir: &std::path::Path,
+    ) -> anyhow::Result<(Vec<AgentDefinition>, Vec<InvalidDefinition>)> {
         let config = self.infra.get_config()?;
         if !self.infra.exists(dir).await? {
-            return Ok(vec![]);
+            return Ok(Default::default());
         }
 
         // Use DirectoryReaderInfra to read all .md files in parallel
@@ -100,16 +122,21 @@ impl<I: FileInfoInfra + EnvironmentInfra<Config = ForgeConfig> + DirectoryReader
             .with_context(|| format!("Failed to read agents from: {}", dir.display()))?;
 
         let mut agents = Vec::new();
+        let mut invalid = Vec::new();
         for (path, content) in files {
-            let mut agent = apply_subagent_tool_config(parse_agent_file(&content)?, &config)
-                .with_context(|| format!("Failed to parse agent: {}", path.display()))?;
-
-            // Store the file path
-            agent.path = Some(path.display().to_string());
-            agents.push(agent);
+            let agent = parse_agent_file(&content)
+                .and_then(|agent| apply_subagent_tool_config(agent, &config));
+            match agent {
+                Ok(mut agent) => {
+                    // Store the file path
+                    agent.path = Some(path.display().to_string());
+                    agents.push(agent);
+                }
+                Err(error) => invalid.push(InvalidDefinition::new(path, &error)),
+            }
         }
 
-        Ok(agents)
+        Ok((agents, invalid))
     }
 }
 
@@ -184,7 +211,7 @@ fn parse_agent_file(content: &str) -> Result<AgentDefinition> {
     // Extract the frontmatter
     let agent = result
         .data
-        .context("Empty system prompt content")?
+        .context("No front matter found")?
         .system_prompt(Template::new(result.content));
 
     Ok(agent)
@@ -224,6 +251,10 @@ impl<F: FileInfoInfra + EnvironmentInfra<Config = ForgeConfig> + DirectoryReader
                 description: def.description,
             })
             .collect())
+    }
+
+    async fn get_invalid_agents(&self) -> anyhow::Result<Vec<InvalidDefinition>> {
+        Ok(self.load_all_agents().await?.1)
     }
 }
 
@@ -399,6 +430,102 @@ Body keeps {{tool_names.read}} untouched.
             ("b4-both".to_string(), Some(".wissetty/agents".to_string())),
             ("b4-old".to_string(), Some(".forge/agents".to_string())),
         ];
+        assert_eq!(actual, expected);
+    }
+
+    /// Writes the files into a project and returns, limited to `names`, the
+    /// loaded agents with their titles, and the names of all invalid files of
+    /// the project.
+    async fn load_project(
+        files: &[(&str, &str)],
+        names: &[&str],
+    ) -> (Vec<(String, Option<String>)>, Vec<String>) {
+        let cwd = tempfile::tempdir().unwrap();
+        for (file, content) in files {
+            let path = cwd.path().join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, content).unwrap();
+        }
+        let infra = Arc::new(forge_infra::ForgeInfra::new(
+            cwd.path().to_path_buf(),
+            ForgeConfig::read().unwrap_or_default(),
+        ));
+
+        let (agents, invalid) = ForgeAgentRepository::new(infra)
+            .load_all_agents()
+            .await
+            .unwrap();
+        let mut agents: Vec<_> = agents
+            .into_iter()
+            .map(|agent| (agent.id.to_string(), agent.title))
+            .filter(|(id, _)| names.contains(&id.as_str()))
+            .collect();
+        agents.sort();
+        let invalid = invalid
+            .into_iter()
+            .filter(|file| file.path.starts_with(cwd.path()))
+            .filter_map(|file| file.name().map(str::to_string))
+            .collect();
+        (agents, invalid)
+    }
+
+    const BROKEN: &str = "---\nid: [\n---\nPrompt";
+
+    #[tokio::test]
+    async fn test_invalid_agent_file_does_not_stop_valid_ones() {
+        let fixture = [
+            (".wissetty/agents/b5-bad.md", BROKEN),
+            (
+                ".wissetty/agents/b5-good.md",
+                "---\nid: b5-good\ntitle: Good\n---\nPrompt",
+            ),
+        ];
+
+        let actual = load_project(&fixture, &["b5-bad", "b5-good"]).await;
+
+        let expected = (
+            vec![("b5-good".to_string(), Some("Good".to_string()))],
+            vec!["b5-bad".to_string()],
+        );
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_invalid_agent_file_hides_built_in_agent() {
+        let fixture = [(".wissetty/agents/sage.md", BROKEN)];
+
+        let actual = load_project(&fixture, &["sage"]).await;
+
+        let expected = (vec![], vec!["sage".to_string()]);
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_invalid_agent_file_with_legacy_name_hides_wissetty() {
+        let fixture = [(".wissetty/agents/forge.md", BROKEN)];
+
+        let actual = load_project(&fixture, &["wissetty"]).await;
+
+        let expected = (vec![], vec!["forge".to_string()]);
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_invalid_agent_file_keeps_agent_with_higher_precedence() {
+        let fixture = [
+            (".forge/agents/b5-both.md", BROKEN),
+            (
+                ".wissetty/agents/b5-both.md",
+                "---\nid: b5-both\ntitle: Current\n---\nPrompt",
+            ),
+        ];
+
+        let actual = load_project(&fixture, &["b5-both"]).await;
+
+        let expected = (
+            vec![("b5-both".to_string(), Some("Current".to_string()))],
+            vec!["b5-both".to_string()],
+        );
         assert_eq!(actual, expected);
     }
 }

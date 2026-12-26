@@ -42,7 +42,7 @@ Put the name of an agent after the colon to switch to it. It stays active for th
 :wissetty implement the plan
 ```
 
-`:ask` is an alias of `:sage`, `:plan` of `:muse` and `:forge` of `:wissetty`. Your own agents and [custom commands](customization.md#create-and-run-a-custom-command) work the same way: `:reviewer check the last commit` or `:my-command`.
+`:ask` is an alias of `:sage`, `:plan` of `:muse` and `:forge` of `:wissetty`. Your own agents and [custom commands](customization.md#create-and-run-a-custom-command) work the same way: `:reviewer check the last commit` or `:check only the docs`.
 
 To attach a file, type `@` and part of its name and press Tab, or write `@[path]`. Paths that you paste or drop on a line starting with `:` are wrapped in `@[…]` for you. [Attach files and images](usage.md#attach-files-and-images) describes the syntax.
 
@@ -53,9 +53,13 @@ To attach a file, type `@` and part of its name and press Tab, or write `@[path]
 | Tab after `:` | Choose a command |
 | Tab after `@` | Choose a file |
 | Enter | Run the line |
+| Alt+: or Alt+; | Put `:` before the typed text, to send it as a prompt |
+| Alt+E | Open the typed text in your editor, like `:edit`. A command such as `:sage` before the text is kept. |
 | Ctrl+R | Search the history; `:` lines are saved there too |
 
 `wissetty zsh keyboard` prints the general line-editing keys for your platform. Commands are shown in bold yellow and attached files in bold green. The plugin also works with `zsh-vi-mode`.
+
+On macOS the terminal must send Option as Meta (Esc+) for the Alt keys. In vi mode, Esc quickly followed by `e`, `:` or `;` counts as the Alt key. To give a key another function, add your own `bindkey` line after the Wissetty block in `.zshrc`.
 
 Conversation:
 
@@ -132,11 +136,11 @@ These variables change the plugin:
 | `WISSETTY_TERM_MAX_COMMANDS` | `5` | Number of commands to keep |
 | `WISSETTY_TERM_OSC133` | `auto` | Emit OSC 133 prompt markers for terminals that support them: `auto`, `on` or `off` |
 | `WISSETTY_MAX_COMMIT_DIFF` | `100000` | Largest diff, in bytes, sent by `:commit` |
-| `WISSETTY_EDITOR` | `$EDITOR`, then `nano` | Editor for `:edit` and `:config-edit` |
+| `WISSETTY_EDITOR` | `$EDITOR`, then `nano` | Editor for `:edit`, Alt+E and `:config-edit` |
 | `WISSETTY_BIN` | `wissetty` from `PATH` | Program that the plugin runs |
 | `NERD_FONT` | on | Set to `0` to show no icons in the prompt |
 
-`:edit` keeps the text in `.wissetty/WISSETTY_EDITMSG.md` in the current directory while the editor is open.
+`:edit` and Alt+E keep the text in `.wissetty/WISSETTY_EDITMSG.md` in the current directory while the editor is open.
 
 ## Diagnose or remove the integration
 

@@ -75,6 +75,10 @@ else
     print_shortcut "Mode: Emacs keybindings (default)"
 fi
 
+print_section "Wissetty"
+print_shortcut "${alt_key}+: / ${alt_key}+;" "Put : before the typed text"
+print_shortcut "${alt_key}+E" "Edit the typed text in your editor"
+
 if [[ "$vi_mode" == "true" ]]; then
     # Vim mode shortcuts
     print_section "Mode Switching"

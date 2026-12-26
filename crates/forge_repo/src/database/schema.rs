@@ -11,3 +11,14 @@ diesel::table! {
         metrics -> Nullable<Text>,
     }
 }
+
+diesel::table! {
+    workspaces (workspace_id) {
+        workspace_id -> BigInt,
+        path -> Text,
+        created_at -> Timestamp,
+        last_accessed_at -> Timestamp,
+    }
+}
+
+diesel::allow_tables_to_appear_in_same_query!(conversations, workspaces,);

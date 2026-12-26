@@ -494,9 +494,7 @@ mod tests {
             .expect("Conversation should have context");
 
         // Create compactor instance for transformer access
-        let environment = test_environment().cwd(PathBuf::from(
-            "/Users/tushar/Documents/Projects/code-forge-workspace/code-forge",
-        ));
+        let environment = test_environment().cwd(PathBuf::from("/Users/user/project"));
         let compactor = Compactor::new(Compact::new(), environment);
 
         // Create context summary with tool call information

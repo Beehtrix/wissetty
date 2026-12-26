@@ -3,8 +3,11 @@
 # Editor and command suggestion action handlers
 
 # Action handler: Open external editor for command composition
+# Usage: _forge_action_editor [text] [prefix]
+# The prefix, ":" by default, is placed before the text on the command line.
 function _forge_action_editor() {
     local initial_text="$1"
+    local prefix="${2:-:}"
     echo
     
     # Determine editor in order of preference: WISSETTY_EDITOR > EDITOR > nano
@@ -37,7 +40,7 @@ function _forge_action_editor() {
     
     # Pre-populate with initial text if provided
     if [[ -n "$initial_text" ]]; then
-        echo "$initial_text" > "$temp_file"
+        print -r -- "$initial_text" > "$temp_file"
     fi
     
     # Open editor in subshell with its own TTY session
@@ -62,8 +65,8 @@ function _forge_action_editor() {
         return 0
     fi
     
-    # Insert into buffer with : prefix
-    BUFFER=": $content"
+    # Insert into buffer after the prefix
+    BUFFER="$prefix $content"
     CURSOR=${#BUFFER}
     
     zle reset-prompt
