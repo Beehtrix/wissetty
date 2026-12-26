@@ -508,7 +508,7 @@ wissetty mcp reload                         # Reload all servers and rebuild cac
 wissetty info                               # Show config, active model, environment
 wissetty list tool <agent-id>               # List tools for a specific agent
 wissetty doctor                             # Run shell environment diagnostics
-wissetty update                             # Explain how to update (automatic updates are disabled)
+wissetty update                             # Show how to update (Wissetty never updates itself)
 wissetty setup                              # Install ZSH plugin (updates .zshrc)
 ```
 

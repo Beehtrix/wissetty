@@ -19,6 +19,7 @@ mod stream_renderer;
 mod title_display;
 mod tools_display;
 mod ui;
+mod update;
 mod utils;
 mod zsh;
 

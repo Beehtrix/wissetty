@@ -1849,12 +1849,17 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         Ok(())
     }
 
-    /// Reports that updates are disabled. This build never checks for,
+    /// Shows how to update this installation. Wissetty never checks for,
     /// downloads or installs new versions.
     fn on_update(&mut self) -> anyhow::Result<()> {
+        // An unknown location lists every way to update
+        let executable = std::env::current_exe()
+            .and_then(|path| path.canonicalize())
+            .unwrap_or_default();
         self.writeln_title(TitleFormat::info(
-            "Updates are disabled in this build. Build a newer version from source to update.",
-        ))
+            "Wissetty does not check for updates or install them.",
+        ))?;
+        self.writeln(crate::update::update_instructions(&executable))
     }
 
     /// Setup ZSH integration by updating .zshrc
