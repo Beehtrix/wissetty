@@ -183,7 +183,15 @@ These settings exist only as variables:
 
 The variables of the ZSH plugin are described in [ZSH integration](zsh.md#terminal-context). The names from ForgeCode that start with `FORGE_` still work; `WISSETTY_` wins if both are set.
 
-Wissetty also reads `.env` files, in the current directory and in all directories above it. The closest file wins, and variables that are already set are not changed. Be careful in projects you do not trust: a `.env` file there can change the settings of Wissetty.
+Wissetty also reads `.env` files, in the current directory and in all directories above it. The closest file wins, and variables that are already set are not changed.
+
+A `.env` file can come with a project you did not write, so some variables in it are ignored. Wissetty names them when it starts. Set them in your shell if you need them:
+
+- variables that make other programs run code, such as `PATH`, `BASH_ENV`, `ZDOTDIR`, `LD_*`, `DYLD_*`, `NODE_OPTIONS`, `EDITOR`, `GIT_SSH_COMMAND` and `GIT_CONFIG*`, and the `XDG_*` directories
+- `WISSETTY_CONFIG`, `WISSETTY_EDITOR`, `WISSETTY_HTTP__ACCEPT_INVALID_CERTS` and `WISSETTY_HTTP__ROOT_CERT_PATHS`, also with the `FORGE_` prefix, and `SSL_CERT_FILE` and `SSL_CERT_DIR`
+- `WISSETTY_RESTRICTED`, unless it turns restricted mode on
+
+The list cannot cover every program. A `.env` file can still change other settings, for example the model or a proxy address, so be careful in projects you do not trust.
 
 ## Project files and their scopes
 
