@@ -53,6 +53,12 @@ Fix any errors or warnings and re-validate until the plan passes all checks.
 
 [Clear statement of goal and expected outcomes]
 
+## Status
+
+- Done: [What is finished, or "nothing yet"]
+- Next: [The next step]
+- Open questions: [What must be decided, or "none"]
+
 ## Implementation Plan
 
 - [ ] 1. [First task with detailed description and rationale]
@@ -63,6 +69,10 @@ Fix any errors or warnings and re-validate until the plan passes all checks.
 
 - [Criterion 1: Specific, measurable outcome]
 - [Criterion 2: Specific, measurable outcome]
+
+## Decisions
+
+- [Decision made during the work and its reason]
 
 ## Potential Risks and Mitigations
 
@@ -77,6 +87,14 @@ Fix any errors or warnings and re-validate until the plan passes all checks.
 1. [Alternative 1]: [Brief description and trade-offs]
 2. [Alternative 2]: [Brief description and trade-offs]
 ```
+
+### 5. Keep the Plan with the Branch
+
+The plan is committed to the branch and removed before the merge. `CONTRIBUTING.md` has the full rule.
+
+- Commit the plan before the code, so another person or agent can continue the work
+- During the work, check off tasks and update `Status` and `Decisions` in the same file instead of creating a new version
+- Before the merge, move lasting content to `docs/decisions/`, `docs/` or an issue, then remove the plan
 
 ## Critical Requirements
 
