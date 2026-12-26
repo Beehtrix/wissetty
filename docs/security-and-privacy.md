@@ -52,7 +52,7 @@ policies:
 | `read` | Reading and searching files |
 | `write` | Creating, changing and deleting files |
 | `command` | Shell commands. The pattern must match the whole command line. |
-| `url` | Web pages. The pattern must match the whole address. |
+| `url` | Web pages. The pattern must match the whole address, for example `https://example.com/*`. |
 | `mcp` | Tools of MCP servers, by name: `mcp_<server>_tool_<tool>`, in lower case with `_` in place of other characters. `mcp_github_*` covers all tools of the server `github`. |
 
 Add `dir` to a rule to apply it only when the current directory matches. In patterns `*` stands for any text. A pattern such as `git status*` also matches `git status; rm -rf .`, so prefer exact commands.
@@ -63,9 +63,18 @@ How a decision is made:
 2. Otherwise a matching `allow` applies.
 3. If nothing matches, Wissetty asks.
 
-When it asks, you can accept, reject, or accept and remember, which adds an `allow` rule to the file. Without a terminal it cannot ask, and the action is rejected. The agent is told that permission was denied. Agents that work in parallel ask one after another.
+When it asks, you can accept, reject, or accept and remember. Without a terminal it cannot ask, and the action is rejected. The agent is told that permission was denied. Agents that work in parallel ask one after another.
 
-For an MCP tool, "Accept and Remember" allows that one tool with any arguments. A `permissions.yaml` written before the `mcp` rule existed, or taken over from ForgeCode, has no rule for MCP tools, so restricted mode asks about them. To allow all of them as before, add:
+"Accept and Remember" adds an `allow` rule to the file. It applies in every directory and covers:
+
+- **a command:** exactly this command line. With other arguments Wissetty asks again.
+- **a web page:** all pages with the same scheme, host and port
+- **an MCP tool:** this one tool with any arguments
+- **a file:** all files with the same extension. For a file without an extension nothing is remembered.
+
+ForgeCode remembered commands with a `*` at the end, such as `git status*`. If you took over its `permissions.yaml`, replace these rules with exact commands.
+
+A `permissions.yaml` written before the `mcp` rule existed, or taken over from ForgeCode, has no rule for MCP tools, so restricted mode asks about them. To allow all of them as before, add:
 
 ```yaml
   - permission: allow

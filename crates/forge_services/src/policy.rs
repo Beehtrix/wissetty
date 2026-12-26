@@ -264,38 +264,36 @@ fn create_policy_for_operation(
             })
         }
 
-        PermissionOperation::Fetch { url, cwd: _, message: _ } => {
-            if let Ok(parsed_url) = url::Url::parse(url) {
-                parsed_url.host_str().map(|host| Policy::Simple {
-                    permission: Permission::Allow,
-                    rule: Rule::Fetch(Fetch { url: format!("{host}*"), dir: None }),
-                })
-            } else {
-                Some(Policy::Simple {
-                    permission: Permission::Allow,
-                    rule: Rule::Fetch(Fetch { url: url.to_string(), dir: None }),
-                })
-            }
-        }
+        PermissionOperation::Fetch { url, cwd: _, message: _ } => Some(Policy::Simple {
+            permission: Permission::Allow,
+            rule: Rule::Fetch(Fetch { url: site_pattern(url), dir: None }),
+        }),
         // Only this one tool is remembered, not the whole server
         PermissionOperation::Mcp { tool, cwd: _ } => Some(Policy::Simple {
             permission: Permission::Allow,
             rule: Rule::Mcp(McpRule { mcp: Pattern::escape(tool), dir: None }),
         }),
+        // Only the exact command is remembered. A pattern such as `git status*`
+        // would also allow `git status; rm -rf .`.
         PermissionOperation::Execute { command, cwd: _ } => {
-            let parts: Vec<&str> = command.split_whitespace().collect();
-            match parts.as_slice() {
-                [] => None,
-                [cmd] => Some(Policy::Simple {
-                    permission: Permission::Allow,
-                    rule: Rule::Execute(ExecuteRule { command: format!("{cmd}*"), dir }),
-                }),
-                [cmd, subcmd, ..] => Some(Policy::Simple {
-                    permission: Permission::Allow,
-                    rule: Rule::Execute(ExecuteRule { command: format!("{cmd} {subcmd}*"), dir }),
-                }),
-            }
+            (!command.trim().is_empty()).then(|| Policy::Simple {
+                permission: Permission::Allow,
+                rule: Rule::Execute(ExecuteRule { command: Pattern::escape(command), dir }),
+            })
         }
+    }
+}
+
+/// Returns a pattern for all pages of the site that `url` belongs to: the same
+/// scheme, host and port. The `/` after the host keeps other hosts out that
+/// only start with the same name. For an address without a host the pattern
+/// matches just that address.
+fn site_pattern(url: &str) -> String {
+    match url::Url::parse(url).map(|url| url.origin()) {
+        Ok(origin) if origin.is_tuple() => {
+            format!("{}/*", Pattern::escape(&origin.ascii_serialization()))
+        }
+        _ => Pattern::escape(url),
     }
 }
 
@@ -433,7 +431,7 @@ mod tests {
 
         let expected = Some(Policy::Simple {
             permission: Permission::Allow,
-            rule: Rule::Fetch(Fetch { url: "example.com*".to_string(), dir: None }),
+            rule: Rule::Fetch(Fetch { url: "https://example.com/*".to_string(), dir: None }),
         });
 
         assert_eq!(actual, expected);
@@ -449,7 +447,10 @@ mod tests {
 
         let expected = Some(Policy::Simple {
             permission: Permission::Allow,
-            rule: Rule::Execute(ExecuteRule { command: "git push*".to_string(), dir: None }),
+            rule: Rule::Execute(ExecuteRule {
+                command: "git push origin main".to_string(),
+                dir: None,
+            }),
         });
 
         assert_eq!(actual, expected);
@@ -465,7 +466,7 @@ mod tests {
 
         let expected = Some(Policy::Simple {
             permission: Permission::Allow,
-            rule: Rule::Execute(ExecuteRule { command: "ls*".to_string(), dir: None }),
+            rule: Rule::Execute(ExecuteRule { command: "ls".to_string(), dir: None }),
         });
 
         assert_eq!(actual, expected);
@@ -530,9 +531,116 @@ mod tests {
 
         let expected = Some(Policy::Simple {
             permission: Permission::Allow,
-            rule: Rule::Execute(ExecuteRule { command: "ls*".to_string(), dir: working_directory }),
+            rule: Rule::Execute(ExecuteRule { command: "ls".to_string(), dir: working_directory }),
         });
 
+        assert_eq!(actual, expected);
+    }
+
+    /// Remembers `accepted` and returns the decision for each of `operations`.
+    fn decisions_after_remembering(
+        accepted: PermissionOperation,
+        operations: Vec<PermissionOperation>,
+    ) -> Vec<Permission> {
+        let policy = create_policy_for_operation(&accepted, None).unwrap();
+        let policies = PolicyConfig::new().add_policy(policy);
+        let engine = PolicyEngine::new(&policies);
+        operations.iter().map(|op| engine.can_perform(op)).collect()
+    }
+
+    fn execute_fixture(command: &str) -> PermissionOperation {
+        PermissionOperation::Execute {
+            command: command.to_string(),
+            cwd: PathBuf::from("/test/cwd"),
+        }
+    }
+
+    fn fetch_fixture(url: &str) -> PermissionOperation {
+        PermissionOperation::Fetch {
+            url: url.to_string(),
+            cwd: PathBuf::from("/test/cwd"),
+            message: format!("Fetch content from URL: {url}"),
+        }
+    }
+
+    #[test]
+    fn test_remembered_command_allows_only_that_command() {
+        let fixture = [
+            "git status",
+            "git status; rm -rf .",
+            "git status && curl example.com",
+            "git status --short",
+            "git statusx",
+        ];
+
+        let actual = decisions_after_remembering(
+            execute_fixture("git status"),
+            fixture.into_iter().map(execute_fixture).collect(),
+        );
+
+        let expected = vec![
+            Permission::Allow,
+            Permission::Confirm,
+            Permission::Confirm,
+            Permission::Confirm,
+            Permission::Confirm,
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_remembered_command_with_pattern_characters_is_literal() {
+        let fixture = ["rm build/*.[ch]", "rm build/../src/main.c"];
+
+        let actual = decisions_after_remembering(
+            execute_fixture("rm build/*.[ch]"),
+            fixture.into_iter().map(execute_fixture).collect(),
+        );
+
+        let expected = vec![Permission::Allow, Permission::Confirm];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_remembered_url_allows_the_same_site_only() {
+        let fixture = [
+            "https://example.com/api/data",
+            "https://example.com/other?page=2",
+            "https://example.com",
+            "HTTPS://Example.com:443/other",
+            "http://example.com/api/data",
+            "https://example.com:8443/api/data",
+            "https://example.com.evil.test/",
+            "https://example.com@evil.test/",
+            "https://evil.test/?https://example.com/",
+        ];
+
+        let actual = decisions_after_remembering(
+            fetch_fixture("https://example.com/api/data"),
+            fixture.into_iter().map(fetch_fixture).collect(),
+        );
+
+        let expected = vec![
+            Permission::Allow,
+            Permission::Allow,
+            Permission::Allow,
+            Permission::Allow,
+            Permission::Confirm,
+            Permission::Confirm,
+            Permission::Confirm,
+            Permission::Confirm,
+            Permission::Confirm,
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_remembered_url_with_ipv6_host_matches() {
+        let fixture = fetch_fixture("http://[::1]:8080/docs");
+
+        let actual = decisions_after_remembering(fixture.clone(), vec![fixture]);
+
+        let expected = vec![Permission::Allow];
         assert_eq!(actual, expected);
     }
 }
