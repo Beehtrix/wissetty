@@ -147,7 +147,9 @@ Everything is stored in the data directory, usually `~/.wissetty`. [Find your co
 | `builtin_skills/` | Scripts and examples of the [built-in skills](customization.md#built-in-skills), written again each time the agent loads such a skill |
 | `.wissetty.toml`, `permissions.yaml`, `.mcp.json`, `.mcp_trust.json` | Settings |
 
-Protect this directory and its backups like your SSH keys. Wissetty does not check access rules (ACLs) that were set by hand on the data directory. If such rules let other accounts write there, those accounts can also change your skills, scripts and settings.
+The full text of a long [MCP result](mcp.md#what-the-agent-gets-from-a-tool) is saved outside this directory, in a `forge_mcp_…` file in the system's temporary directory. Wissetty does not delete it.
+
+Protect the data directory and its backups like your SSH keys. Wissetty does not check access rules (ACLs) that were set by hand on the data directory. If such rules let other accounts write there, those accounts can also change your skills, scripts and settings.
 
 Do not commit exported conversations (`…-dump.json`, `…-dump.html`) before you have checked them.
 

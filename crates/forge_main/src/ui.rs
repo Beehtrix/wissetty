@@ -4019,6 +4019,11 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
     }
 
     async fn on_chat(&mut self, chat: ChatRequest) -> Result<()> {
+        // Tools of slow MCP servers are normally there for the next message.
+        // Without one, wait for all servers first.
+        if self.cli.is_one_shot() {
+            self.api.get_tools().await?;
+        }
         let mut stream = self.api.chat(chat).await?;
 
         // Always use streaming content writer

@@ -6,8 +6,9 @@ use anyhow::Context;
 use console::style;
 use forge_domain::{
     Agent, AgentId, AgentInput, ChatResponse, ChatResponseContent, Environment, InputModality,
-    Model, PermissionOperation, SystemContext, TemplateConfig, TitleFormat, ToolCallContext,
-    ToolCallFull, ToolCatalog, ToolDefinition, ToolKind, ToolName, ToolOutput, ToolResult,
+    McpConfig, Model, PermissionOperation, ServerName, SystemContext, TemplateConfig, TitleFormat,
+    ToolCallContext, ToolCallFull, ToolCatalog, ToolDefinition, ToolKind, ToolName, ToolOutput,
+    ToolResult,
 };
 use forge_template::Element;
 use futures::future::join_all;
@@ -23,8 +24,8 @@ use crate::mcp_executor::McpExecutor;
 use crate::tool_executor::ToolExecutor;
 use crate::utils::format_display_path;
 use crate::{
-    AgentRegistry, EnvironmentInfra, McpService, PolicyService, ProviderService, Services,
-    ToolResolver,
+    AgentRegistry, EnvironmentInfra, McpConfigManager, McpService, McpWait, PolicyService,
+    ProviderService, Services, ToolResolver,
 };
 
 /// Longest text of the arguments of an MCP tool call that is shown to the user.
@@ -93,6 +94,23 @@ fn describe_mcp_call(input: &ToolCallFull) -> String {
     format!("{} {shown}", input.name)
 }
 
+/// Returns the time limit for calls to an MCP server: its own one, or `default`.
+fn mcp_call_limit(config: &McpConfig, server: &ServerName, default: Duration) -> Duration {
+    let server = config.mcp_servers.get(server);
+    server.and_then(|s| s.call_timeout()).unwrap_or(default)
+}
+
+/// Runs a tool call and stops it when its time limit is over.
+async fn call_with_timeout(
+    tool_name: &ToolName,
+    limit: Duration,
+    call: impl Future<Output = anyhow::Result<ToolOutput>>,
+) -> anyhow::Result<ToolOutput> {
+    timeout(limit, call)
+        .await
+        .context(Error::CallTimeout { timeout: limit.as_secs(), tool_name: tool_name.clone() })?
+}
+
 pub struct ToolRegistry<S> {
     tool_executor: ToolExecutor<S>,
     agent_executor: AgentExecutor<S>,
@@ -110,22 +128,11 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
         }
     }
 
-    async fn call_with_timeout<F, Fut>(
-        &self,
-        tool_name: &ToolName,
-        future: F,
-    ) -> anyhow::Result<ToolOutput>
-    where
-        F: FnOnce() -> Fut,
-        Fut: std::future::Future<Output = anyhow::Result<ToolOutput>>,
-    {
-        let tool_timeout = Duration::from_secs(self.services.get_config()?.tool_timeout_secs);
-        timeout(tool_timeout, future())
-            .await
-            .context(Error::CallTimeout {
-                timeout: tool_timeout.as_secs() / 60,
-                tool_name: tool_name.clone(),
-            })?
+    /// Returns the time limit for tools that have no limit of their own.
+    fn tool_timeout(&self) -> anyhow::Result<Duration> {
+        Ok(Duration::from_secs(
+            self.services.get_config()?.tool_timeout_secs,
+        ))
     }
 
     async fn call_inner(
@@ -189,10 +196,8 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
                 Self::validate_tool_modality(&tool_input, model.as_ref())?;
             }
 
-            self.call_with_timeout(&tool_name, || {
-                self.tool_executor.execute(tool_input, context)
-            })
-            .await
+            let call = self.tool_executor.execute(tool_input, context);
+            call_with_timeout(&tool_name, self.tool_timeout()?, call).await
         } else if self.agent_executor.contains_tool(&input.name).await? {
             // Handle agent delegation tool calls
             let agent_input = AgentInput::try_from(&input)?;
@@ -212,7 +217,7 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
             .into_iter()
             .collect::<anyhow::Result<Vec<_>>>()?;
             Ok(ToolOutput::from(outputs.into_iter()))
-        } else if self.mcp_executor.contains_tool(&input.name).await? {
+        } else if let Some(server) = self.mcp_executor.find_server(&input.name).await? {
             // The arguments are shown only in restricted mode, where the user
             // may have to decide about the call
             let title = if self.services.get_config()?.restricted {
@@ -229,9 +234,10 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
                 return Ok(output);
             }
 
-            let output = self
-                .call_with_timeout(&tool_name, || self.mcp_executor.execute(input))
-                .await?;
+            let config = self.services.read_trusted_mcp_config().await?;
+            let limit = mcp_call_limit(&config, &server, self.tool_timeout()?);
+            let call = self.mcp_executor.execute(&server, input);
+            let output = call_with_timeout(&tool_name, limit, call).await?;
             let text = output
                 .values
                 .iter()
@@ -268,8 +274,13 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
         ToolResult::new(tool_name).call_id(call_id).output(output)
     }
 
+    /// Returns the tools for a chat. Tools of MCP servers that are still
+    /// connecting after a short wait are missing.
+    ///
+    /// # Errors
+    /// Returns an error if the tools, agents or settings can't be read.
     pub async fn list(&self) -> anyhow::Result<Vec<ToolDefinition>> {
-        Ok(self.tools_overview().await?.into())
+        Ok(self.overview(McpWait::Briefly).await?.into())
     }
 
     /// Gets the model for the currently active agent by looking up the agent
@@ -285,8 +296,17 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
         models.iter().find(|m| m.id == agent.model).cloned()
     }
 
+    /// Returns all tools by their origin. Waits until every MCP server is
+    /// connected or has failed.
+    ///
+    /// # Errors
+    /// Returns an error if the tools, agents or settings can't be read.
     pub async fn tools_overview(&self) -> anyhow::Result<ToolsOverview> {
-        let mcp_tools = self.services.get_mcp_servers().await?;
+        self.overview(McpWait::All).await
+    }
+
+    async fn overview(&self, wait: McpWait) -> anyhow::Result<ToolsOverview> {
+        let mcp_tools = self.services.get_mcp_servers(wait).await?;
         let agent_tools = self.agent_executor.agent_definitions().await?;
 
         // Get agents for template rendering in Task tool description
@@ -464,20 +484,55 @@ mod tests {
     use std::collections::BTreeMap;
     use std::path::PathBuf;
     use std::sync::Mutex;
+    use std::time::Duration;
 
     use fake::{Fake, Faker};
     use forge_config::ForgeConfig;
     use forge_domain::{
-        Agent, AgentId, ConfigOperation, Environment, ModelId, PermissionOperation, ProviderId,
-        TemplateConfig, ToolCallArguments, ToolCallContext, ToolCallFull, ToolCatalog, ToolName,
+        Agent, AgentId, ConfigOperation, Environment, McpConfig, ModelId, PermissionOperation,
+        ProviderId, TemplateConfig, ToolCallArguments, ToolCallContext, ToolCallFull, ToolCatalog,
+        ToolName,
     };
     use pretty_assertions::assert_eq;
 
     use crate::error::Error;
     use crate::tool_registry::{
-        ToolRegistry, create_test_agents, denied_output, describe_mcp_call, mcp_operation,
+        ToolRegistry, call_with_timeout, create_test_agents, denied_output, describe_mcp_call,
+        mcp_call_limit, mcp_operation,
     };
     use crate::{EnvironmentInfra, PolicyDecision, PolicyService};
+
+    #[test]
+    fn test_mcp_call_limit_of_a_server() {
+        let fixture: McpConfig = serde_json::from_value(serde_json::json!({
+            "mcpServers": {
+                "own": { "command": "a", "timeout": 5 },
+                "zero": { "command": "a", "timeout": 0 },
+                "unset": { "command": "a" }
+            }
+        }))
+        .unwrap();
+        let default = Duration::from_secs(300);
+
+        let actual = ["own", "zero", "unset"]
+            .map(|name| mcp_call_limit(&fixture, &name.to_string().into(), default).as_secs());
+
+        let expected = [5, 300, 300];
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn test_call_with_timeout_names_the_limit() {
+        let fixture = std::future::pending();
+
+        let actual = call_with_timeout(&ToolName::new("slow"), Duration::from_secs(5), fixture)
+            .await
+            .unwrap_err()
+            .to_string();
+
+        let expected = "Tool 'slow' timed out after 5 seconds";
+        assert_eq!(actual, expected);
+    }
 
     /// Answers every permission check with `allowed` and records it.
     struct MockPolicy {

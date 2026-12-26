@@ -79,6 +79,12 @@ impl Cli {
         self.prompt.is_none() && self.piped_input.is_none() && self.subcommands.is_none()
     }
 
+    /// Returns true if the program answers and ends, so there is no next
+    /// message.
+    pub fn is_one_shot(&self) -> bool {
+        !self.is_interactive() || self.event.is_some()
+    }
+
     /// Returns true for `config migrate`, which has to run before the rest of
     /// the application starts up.
     pub fn is_config_migrate(&self) -> bool {
@@ -1665,6 +1671,20 @@ mod tests {
         let fixture = Cli::parse_from(["wissetty"]);
         let actual = fixture.is_interactive();
         let expected = true;
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_is_one_shot() {
+        let actual = [
+            vec!["wissetty"],
+            vec!["wissetty", "--agent", "muse"],
+            vec!["wissetty", "-p", "hello"],
+            vec!["wissetty", "--event", "{}"],
+            vec!["wissetty", "cmd", "execute", "check"],
+        ]
+        .map(|args| Cli::parse_from(args).is_one_shot());
+        let expected = [false, false, true, true, true];
         assert_eq!(actual, expected);
     }
 

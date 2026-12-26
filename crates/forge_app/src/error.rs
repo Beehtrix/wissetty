@@ -8,7 +8,7 @@ pub enum Error {
     #[error("Tool {0} not found")]
     NotFound(ToolName),
 
-    #[error("Tool '{tool_name}' timed out after {timeout} minutes")]
+    #[error("Tool '{tool_name}' timed out after {timeout} seconds")]
     CallTimeout { tool_name: ToolName, timeout: u64 },
 
     #[error(
