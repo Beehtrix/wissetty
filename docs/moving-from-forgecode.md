@@ -2,6 +2,51 @@
 
 Wissetty reads the settings of ForgeCode, so you can try it before you change anything. This guide moves an existing setup step by step. ForgeCode keeps working until you remove it.
 
+## What is different from ForgeCode
+
+Compared with the last state of ForgeCode, commit `a22b49288` of 31 October 2026. Features that no longer exist are [listed below](#legacy-names-and-removed-features). Changes between versions of Wissetty are described in its [releases](https://github.com/aigent-ist/wissetty/releases).
+
+### Privacy
+
+- No telemetry. Logs stay on your computer and are kept for 7 days.
+- No Forge Services: API keys, workspace indexes and source code are no longer sent there. The agent searches your files locally.
+- No automatic updates and no automatic extension installs.
+
+### Security
+
+- A project's `.env` file can no longer set variables that run code, such as `BASH_ENV` or `LD_PRELOAD`, or turn protection off.
+- Restricted mode also checks MCP tools. If you already have a `permissions.yaml`, it asks about them until you add an `mcp` rule.
+- "Accept and Remember" stores exactly the command you accepted. ForgeCode stored `git status*`, which also allowed `git status; rm -rf .`. Rules saved earlier are not changed, so check yours.
+
+### Models
+
+- Current Claude, GPT and Gemini models are in the lists, up to Claude Opus 5.6 and Fable 5.2, GPT-6.3 and Gemini 4, along with GLM-5.4 for z.ai.
+- One failing provider no longer hides the models of the others.
+- Tools with optional parameters work with Gemini and with strict providers such as Kimi.
+- Choosing a model asks the provider first instead of using a list that is up to 7 days old.
+- Claude on Amazon Bedrock works with thinking turned on.
+
+### MCP
+
+- Expired OAuth tokens are refreshed instead of sent to the server.
+- `mcp login` uses the `oauth` settings from `.mcp.json`.
+
+### Skills
+
+- Six [skills](customization.md#built-in-skills) are built in: `create-skill`, `create-agent`, `create-command`, `create-plan`, `execute-plan` and `github-pr-description`.
+
+### Editing and terminal
+
+- Syntax is checked on your computer after an edit.
+- A patch that does not match the file exactly is rejected and the file stays unchanged.
+- Source files that mention PDF or image data are read as text, not mistaken for a document.
+- A missing attachment stops the message and names every path that was not found.
+- One stray Windows line ending no longer converts the whole file.
+- Agents that work in parallel ask one question at a time.
+- Your own commands in ZSH can ask questions and read the answer.
+- The waiting animation is drawn only in a terminal, so log files and CI output stay clean.
+- A damaged character in a response ends with an error instead of a hang.
+
 ## Install alongside ForgeCode
 
 Build it from a checkout of this repository:
