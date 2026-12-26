@@ -9,6 +9,7 @@ mod highlighter;
 mod info;
 mod input;
 mod logs;
+mod migrate;
 mod model;
 mod oauth_callback;
 mod porcelain;
@@ -24,6 +25,7 @@ mod utils;
 mod zsh;
 
 pub use cli::{Cli, ListCommand, ListCommandGroup, TopLevelCommand};
+pub use migrate::migrate_config;
 pub use sandbox::Sandbox;
 pub use title_display::*;
 pub use ui::UI;

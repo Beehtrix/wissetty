@@ -109,6 +109,9 @@ impl DatabasePool {
 /// Copies the database at `from` to the new file `to`, including changes that
 /// are still in the write-ahead log. Other processes may keep using `from`.
 ///
+/// A write-ahead log left by an interrupted process stays as it is. Opening
+/// the database the usual way would merge the log into it.
+///
 /// # Arguments
 /// * `from` - Existing database file
 /// * `to` - File to create
@@ -118,8 +121,46 @@ impl DatabasePool {
 pub fn copy_database(from: &Path, to: &Path) -> Result<()> {
     let context = || format!("Failed to copy the database {}", from.display());
 
-    let mut connection =
-        SqliteConnection::establish(&from.to_string_lossy()).with_context(context)?;
+    // SQLite keeps the side files next to the file a link points to
+    let source = from.canonicalize().with_context(context)?;
+    let wal = side_file(&source, "-wal");
+    let mut recovery = None;
+    let url = if !wal.exists() {
+        // A read-only connection would leave new side files behind
+        from.to_string_lossy().into_owned()
+    } else if side_file(&source, "-shm").exists() {
+        read_only_url(&source).with_context(context)?
+    } else {
+        // SQLite needs the missing file to read the log, but must not create it
+        // here. Without it no process has the database open, so the files can
+        // be copied, as long as none opens it in the meantime.
+        let parent = to.parent().with_context(context)?;
+        let directory = tempfile::tempdir_in(parent).with_context(context)?;
+        let database = directory.path().join("database");
+        let state = || -> std::io::Result<_> {
+            let (database, wal) = (source.metadata()?, wal.metadata()?);
+            Ok((
+                database.len(),
+                database.modified()?,
+                wal.len(),
+                wal.modified()?,
+                side_file(&source, "-shm").exists(),
+            ))
+        };
+        let before = state().with_context(context)?;
+        std::fs::copy(&source, &database).with_context(context)?;
+        std::fs::copy(&wal, side_file(&database, "-wal")).with_context(context)?;
+        if state().with_context(context)? != before {
+            anyhow::bail!(
+                "The database {} is in use. Close ForgeCode and try again",
+                source.display()
+            );
+        }
+        recovery = Some(directory);
+        database.to_string_lossy().into_owned()
+    };
+
+    let mut connection = SqliteConnection::establish(&url).with_context(context)?;
     diesel::sql_query("PRAGMA busy_timeout = 30000;")
         .execute(&mut connection)
         .with_context(context)?;
@@ -128,7 +169,34 @@ pub fn copy_database(from: &Path, to: &Path) -> Result<()> {
         .execute(&mut connection)
         .with_context(context)?;
 
+    drop(connection);
+    if let Some(directory) = recovery {
+        directory.close().with_context(context)?;
+    }
+
     Ok(())
+}
+
+/// Returns the path of the file SQLite keeps next to `database`.
+fn side_file(database: &Path, suffix: &str) -> PathBuf {
+    let mut path = database.as_os_str().to_owned();
+    path.push(suffix);
+    PathBuf::from(path)
+}
+
+/// Returns a URL that makes SQLite open `database` without writing to it or to
+/// its side files, which have to exist.
+fn read_only_url(database: &Path) -> Result<String> {
+    let url = url::Url::from_file_path(database)
+        .map_err(|()| anyhow::anyhow!("{} is not an absolute path", database.display()))?;
+    // SQLite only accepts the server of a Windows network path as part of the
+    // path
+    let server = url.host_str().map(|host| format!("//{host}"));
+    Ok(format!(
+        "file://{}{}?mode=ro&readonly_shm=1",
+        server.unwrap_or_default(),
+        url.path()
+    ))
 }
 
 // Configure SQLite for better concurrency ref: https://docs.diesel.rs/master/diesel/sqlite/struct.SqliteConnection.html#concurrency

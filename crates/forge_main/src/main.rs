@@ -7,7 +7,7 @@ use clap::Parser;
 use forge_api::ForgeAPI;
 use forge_config::{ConfigReader, ForgeConfig};
 use forge_domain::TitleFormat;
-use forge_main::{Cli, Sandbox, TitleDisplayExt, TopLevelCommand, UI};
+use forge_main::{Cli, Sandbox, TitleDisplayExt, TopLevelCommand, UI, migrate_config};
 
 /// Enables ENABLE_VIRTUAL_TERMINAL_PROCESSING on the stdout console handle.
 ///
@@ -95,6 +95,12 @@ async fn run() -> Result<()> {
 
     // Initialize and run the UI
     let mut cli = Cli::parse();
+
+    // Before anything creates logs or a database, which would end up in the
+    // directory that is about to be copied
+    if cli.is_config_migrate() {
+        return migrate_config();
+    }
 
     // Check if there's piped input, but skip for `wissetty select` since that
     // command uses stdin for its item list.

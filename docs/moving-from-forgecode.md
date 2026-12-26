@@ -32,6 +32,8 @@ The second command should now print a path in `~/.wissetty`.
 | credentials, agents, skills, commands and other files | same name |
 | `logs`, `cache` | not copied |
 
+If the directory already holds a file under both names, for example because you used Wissetty in it, both keep their name, Wissetty uses the new one, and the command tells you.
+
 The old directory is not changed. The copy contains your API keys, so protect `~/.wissetty` like the original.
 
 ## 3. Check your provider and model
