@@ -1,5 +1,5 @@
-<h1 align="center">Wissetty: AI-Enhanced Terminal Development Environment</h1>
-<p align="center">A comprehensive coding agent that integrates AI capabilities with your development environment</p>
+<h1 align="center"><code>&gt;&gt;:</code> Wissetty</h1>
+<p align="center">An AI assistant for developers, DevOps, SysOps, SRE and everyone else who works in the terminal</p>
 
 <p align="center"><code>cargo install --locked --path crates/forge_main</code></p>
 
@@ -193,15 +193,21 @@ Wissetty can guide you through resolving git conflicts, explaining the differenc
 
 ## Why Wissetty?
 
-Wissetty is designed for developers who want to enhance their workflow with AI assistance while maintaining full control over their development environment.
+Wissetty is for developers, DevOps engineers, system administrators, SREs and everyone else who works in a terminal. It brings an AI assistant into the environment you already work in and helps with everyday tasks:
+
+- writing software and scripts
+- configuring systems and tools
+- debugging
+- monitoring
+- other routine work on the command line
+
+What you get:
 
 - **Zero configuration** - Just add your API key and you're ready to go
 - **Seamless integration** - Works right in your terminal, where you already work
 - **Multi-provider support** - Use OpenAI, Anthropic, or other LLM providers
 - **Secure by design** - Restricted shell mode limits file system access and prevents unintended changes
 - **Open-source** - Transparent, extensible, and community-driven
-
-Wissetty helps you code faster, solve complex problems, and learn new technologies without leaving your terminal.
 
 ---
 
@@ -886,7 +892,7 @@ System-level environment variables (usually set automatically):
 WISSETTY_CONFIG=/custom/config/dir             # Base directory for all Wissetty config files (default: ~/.wissetty)
 WISSETTY_MAX_SEARCH_RESULT_BYTES=10240         # Maximum bytes for search results (default: 10240 - 10 KB)
 WISSETTY_CUSTOM_HISTORY_PATH=/path/to/history  # Custom path for Wissetty history file (default: uses system default location)
-WISSETTY_BANNER="Your custom banner text"      # Custom banner text to display on startup (default: Wissetty ASCII art)
+WISSETTY_BANNER="Your custom banner text"      # Custom banner text to display on startup (default: the >>: logo and name)
 WISSETTY_MAX_CONVERSATIONS=100                 # Maximum number of conversations to show in list (default: 100)
 WISSETTY_MAX_LINE_CHARS=2000                   # Maximum characters per line for file read operations (default: 2000)
 WISSETTY_MAX_STDOUT_LINE_CHARS=500             # Maximum characters per line for shell output (default: 500)
