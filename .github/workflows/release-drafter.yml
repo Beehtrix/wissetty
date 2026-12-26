@@ -40,10 +40,28 @@ jobs:
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         GH_REPO: ${{ github.repository }}
-    - name: Release Drafter
+    - id: drafter
+      name: Release Drafter
       uses: release-drafter/release-drafter@219950ee989b0cc9e6515de35a006bb6686309b7
       with:
         config-name: release-drafter.yml
         version: ${{ steps.first.outputs.version }}
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    - name: Apply Release Notes
+      if: steps.drafter.outputs.id != ''
+      run: |-
+        set -euo pipefail
+        if gh api -H "Accept: application/vnd.github.raw+json" "repos/$GH_REPO/contents/docs/releases/$TAG.md?ref=main" > notes.md 2> error.txt; then
+          gh api -X PATCH "repos/$GH_REPO/releases/$RELEASE_ID" -F body=@notes.md --silent
+        elif grep -q "HTTP 404" error.txt; then
+          echo "No notes for $TAG, keeping the generated text"
+        else
+          cat error.txt >&2
+          exit 1
+        fi
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        GH_REPO: ${{ github.repository }}
+        RELEASE_ID: ${{ steps.drafter.outputs.id }}
+        TAG: ${{ steps.drafter.outputs.tag_name }}
