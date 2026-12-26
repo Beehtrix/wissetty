@@ -1,11 +1,31 @@
 # Decisions
 
-Decisions that explain why the project is the way it is. Each record is one short page: the decision, the reasons and what was rejected. How Wissetty works is described in the [documentation](../README.md), not here.
+Decisions that explain why the project is the way it is, in the order in which they were made. Each record is one short page: the decision, the reasons and what was rejected. How Wissetty works is described in the [documentation](../README.md), not here.
 
-- [Plans live on branches](plans-on-branches.md)
-- [The agent does not ask by default](permissions-off-by-default.md)
-- [Old ForgeCode names keep working](forgecode-names.md)
-- [The database stores workspace paths](workspace-paths.md)
-- [The new MCP protocol is set explicitly](mcp-protocol-version.md)
+| No. | Date | Decision | Status | Source |
+| --- | --- | --- | --- | --- |
+| 0001 | 2026-12-25 | [Old ForgeCode names keep working](0001-2026-12-25-forgecode-names.md) | in force | [#18](https://github.com/aigent-ist/wissetty/pull/18) |
+| 0002 | 2026-12-26 | [The agent does not ask by default](0002-2026-12-26-permissions-off-by-default.md) | in force | [#78](https://github.com/aigent-ist/wissetty/pull/78) |
+| 0003 | 2026-12-26 | [Plans live on branches](0003-2026-12-26-plans-on-branches.md) | in force | [#77](https://github.com/aigent-ist/wissetty/pull/77), [#78](https://github.com/aigent-ist/wissetty/pull/78) |
+| 0004 | 2026-12-26 | [The database stores workspace paths](0004-2026-12-26-workspace-paths.md) | in force | [#96](https://github.com/aigent-ist/wissetty/pull/96), [#97](https://github.com/aigent-ist/wissetty/pull/97) |
+| 0005 | 2026-12-26 | [The new MCP protocol is set explicitly](0005-2026-12-26-mcp-protocol-version.md) | in force | [#102](https://github.com/aigent-ist/wissetty/pull/102), [#103](https://github.com/aigent-ist/wissetty/pull/103) |
 
-To add a record, create a file named after its topic and link to it here. When a decision changes, update its record and say what replaced it; the git history keeps the old text.
+## Add a record
+
+1. Create `NNNN-YYYY-MM-DD-topic.md` with the next free number and the date on which the decision was made, not the date of the file. If another branch took the number first, use the next one.
+2. Start it like this:
+
+   ```markdown
+   # NNNN: Title
+
+   - **Date:** YYYY-MM-DD
+   - **Status:** in force
+   - **Source:** link to the pull request or issue in which it was decided
+   ```
+
+   Then come the sections `Decision`, `Reasons`, `Rejected` and, if there are any, `Consequences`. You know the number of the pull request once it is open, so add the link in a later commit.
+3. Add a row to the table above.
+
+## Change a decision
+
+Do not rewrite the old record. Add a new one, and set the status of the old one to `replaced by NNNN`, with a link, in the record and in the table. Corrections that do not change the decision, such as a broken link, are made in place.

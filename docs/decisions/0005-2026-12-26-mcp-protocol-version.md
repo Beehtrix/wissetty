@@ -1,6 +1,8 @@
-# The new MCP protocol is set explicitly
+# 0005: The new MCP protocol is set explicitly
 
-Decided in December 2026.
+- **Date:** 2026-12-26
+- **Status:** in force
+- **Source:** [#102](https://github.com/aigent-ist/wissetty/pull/102), [#103](https://github.com/aigent-ist/wissetty/pull/103)
 
 ## Decision
 
