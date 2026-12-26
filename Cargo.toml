@@ -139,7 +139,7 @@ uuid = { version = "1.23.0", features = [
     "fast-rng",
     "serde",
 ] }
-fnv_rs = "0.4.3"
+fnv = "1.0.7"
 merge = { version = "0.2", features = ["derive"] }
 hex = "0.4.3"
 rmcp = { version = "3.12.0", features = [

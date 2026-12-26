@@ -303,7 +303,7 @@ impl McpConfig {
     pub fn cache_key(&self) -> u64 {
         use std::hash::{Hash, Hasher};
 
-        let mut hasher = fnv_rs::Fnv64::default();
+        let mut hasher = fnv::FnvHasher::default();
         Hash::hash(self, &mut hasher);
         hasher.finish()
     }
@@ -404,6 +404,28 @@ mod tests {
         // Hashes should be identical
         let actual = fixture1.cache_key();
         let expected = fixture2.cache_key();
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_mcp_config_hash_is_stable() {
+        // Trusted configurations are saved by this value
+        let fixture = McpConfig {
+            mcp_servers: BTreeMap::from([
+                (
+                    "server1".to_string().into(),
+                    McpServerConfig::new_http("http://localhost:3000"),
+                ),
+                (
+                    "server2".to_string().into(),
+                    McpServerConfig::new_stdio("node", vec!["index.js".to_string()], None),
+                ),
+            ]),
+        };
+
+        let actual = fixture.cache_key();
+
+        let expected = 14622380200696748212;
         assert_eq!(actual, expected);
     }
 
