@@ -1,0 +1,115 @@
+# MCP servers
+
+The [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) connects the agent to external tools, for example a browser, a database, an issue tracker or your own API. The tools of a server appear next to the built-in tools, and the agent uses them when they fit the task.
+
+## User and project configuration
+
+| Scope | File | Used |
+| --- | --- | --- |
+| `user` | `.mcp.json` in the [data directory](configuration.md#find-your-configuration), usually `~/.wissetty/.mcp.json` | in all projects |
+| `local` | `.mcp.json` in the current directory | in this project, after you [trust](#trust-a-project-server) it |
+
+Both files are combined. If a server has the same name in both, the project's definition is used once you have accepted the file.
+
+You can edit the files, or import JSON with a command. The default scope is `local`:
+
+```bash
+wissetty mcp import '{"mcpServers":{"playwright":{"command":"npx","args":["@playwright/mcp@latest"]}}}'
+wissetty mcp import --scope user '{"mcpServers":{"docs":{"url":"https://mcp.example.com/mcp"}}}'
+```
+
+## Trust a project server
+
+A project's `.mcp.json` can start programs on your machine, so Wissetty asks before it uses the file. The question appears when the interactive mode starts, or when Wissetty first needs the servers.
+
+- **Accept:** the servers in the file are used. A project server replaces your own server of the same name.
+- **Reject:** nothing in the file is used. Your own servers stay as they are, also when the file uses one of their names.
+
+Wissetty remembers both answers in `.mcp_trust.json` in the data directory and asks again when the file changes. Without a terminal, for example in a script, it cannot ask, and the file is recorded as rejected. To decide again, delete the entry from `.mcp_trust.json`. Your user configuration is always trusted.
+
+## Connect local and remote servers
+
+```json
+{
+  "mcpServers": {
+    "database": {
+      "command": "npx",
+      "args": ["-y", "my-database-server"],
+      "env": { "DATABASE_URL": "postgres://localhost/dev" },
+      "timeout": 60
+    },
+    "tracker": {
+      "url": "https://mcp.example.com/mcp",
+      "headers": { "Authorization": "Bearer {{env.TRACKER_TOKEN}}" }
+    }
+  }
+}
+```
+
+A server with `command` is a program that Wissetty starts. A server with `url` is reached over HTTP; Wissetty detects whether it uses streamable HTTP or SSE.
+
+| Field | For | Meaning |
+| --- | --- | --- |
+| `command`, `args` | local | Program and arguments |
+| `env` | local | Environment variables for the program |
+| `url` | remote | Address of the server |
+| `headers` | remote | HTTP headers |
+| `oauth` | remote | [OAuth settings](#authenticate-with-oauth) |
+| `timeout` | both | Time limit for a call in seconds, default `tool_timeout_secs` (300) |
+| `disable` | both | `true` turns the server off |
+
+Write `{{env.NAME}}` in `headers`, or in the `clientId` and `clientSecret` of `oauth`, to insert an environment variable. This keeps tokens out of the file. It does not work in the other fields. If the variable is not set, the text is sent unchanged.
+
+## Authenticate with OAuth
+
+If a remote server asks for a login, Wissetty opens your browser when it first connects. You can also sign in and out yourself:
+
+```bash
+wissetty mcp login tracker
+wissetty mcp logout tracker
+wissetty mcp logout all
+```
+
+Most servers need no settings. For a server that requires a registered client, use an `oauth` object:
+
+```json
+{
+  "mcpServers": {
+    "tracker": {
+      "url": "https://mcp.example.com/mcp",
+      "oauth": {
+        "clientId": "{{env.TRACKER_CLIENT_ID}}",
+        "clientSecret": "{{env.TRACKER_CLIENT_SECRET}}",
+        "scopes": ["read", "write"]
+      }
+    }
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `clientId`, `clientSecret` | Registered client. A secret needs an ID. |
+| `scopes` | Permissions to request |
+| `authUrl`, `tokenUrl` | Addresses, if the server does not announce them |
+| `redirectUri` | Local callback address, default `http://127.0.0.1:8765/callback` |
+
+Set `"oauth": false` to turn OAuth off for a server. Tokens are saved in `.mcp-credentials.json` in the data directory.
+
+## Inspect, reload, and remove servers
+
+```bash
+wissetty mcp list                          # servers and their tools
+wissetty mcp show <name>                   # configuration of one server
+wissetty mcp reload                        # read the servers and tools again
+wissetty mcp remove <name>                 # from the project file
+wissetty mcp remove --scope user <name>    # from the user file
+```
+
+`mcp list` needs a default model. Tool lists are cached, so run `mcp reload` after a server has got new tools.
+
+The agents `wissetty` and `muse` can use all MCP tools. For your own agent add `mcp_*` to its [`tools`](customization.md#define-an-agent).
+
+[Restricted mode](security-and-privacy.md#restricted-mode-and-permission-rules) does not check calls to MCP tools. Connect only servers you trust. What a server returns becomes part of the conversation and is sent to your model provider.
+
+If a server does not start, see [Troubleshooting](troubleshooting.md#zsh-and-mcp-diagnostics).
