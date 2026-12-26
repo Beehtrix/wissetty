@@ -5,14 +5,24 @@ This page takes you from installation to a first answer, and explains how to upd
 ## Requirements
 
 - An account or API key for at least one [AI provider](providers.md), or a local model server such as Ollama
-- Linux, macOS or Windows
+- Linux, macOS, or Windows 10 or newer, on an x86-64 or ARM64 processor. [Differences between systems](#differences-between-systems) lists what does not work the same everywhere.
 - Git, for commit messages, sandboxes and the project overview the agent receives
 - ZSH 5.0 or newer, only for the optional [ZSH integration](zsh.md)
 - A [Nerd Font](https://www.nerdfonts.com/), only for the icons. Set `NERD_FONT=0` if your terminal shows boxes instead of icons.
 
+## Prepare your system
+
+To build Wissetty you need [Git](https://git-scm.com/), a [Rust toolchain](https://rustup.rs/) and a C compiler:
+
+- **Linux:** install `gcc` or `clang` from your distribution, for example `sudo apt install build-essential` on Debian and Ubuntu.
+- **macOS:** run `xcode-select --install`. It installs Apple's command line tools, which also contain Git.
+- **Windows:** the `rustup` installer offers to install the Visual Studio C++ tools; accept that. If you install them yourself, choose the workload *Desktop development with C++*. On an ARM64 computer also add *C++ Clang Compiler for Windows* and *MSBuild support for LLVM (clang-cl) toolset* in the Visual Studio Installer.
+
+In WSL, follow the steps for Linux.
+
 ## Install Wissetty
 
-Build it from source with a [Rust toolchain](https://rustup.rs/):
+Build it from source. The commands are the same in a Linux or macOS shell and in PowerShell:
 
 ```bash
 git clone https://github.com/aigent-ist/wissetty.git
@@ -22,7 +32,7 @@ cargo install --locked --path crates/forge_main
 
 `rustup` picks the compiler version from `rust-toolchain.toml`. The internal crates still have names that start with `forge_`; the installed command is `wissetty`.
 
-With Nix, run it from the checkout without installing:
+With Nix on Linux or macOS, run it from the checkout without installing:
 
 ```bash
 nix run .
@@ -34,7 +44,7 @@ Check the installation:
 wissetty --version
 ```
 
-If the shell does not find the command, add Cargo's `bin` directory (usually `~/.cargo/bin`) to your `PATH`.
+If the shell does not find the command, add Cargo's `bin` directory to your `PATH`: usually `~/.cargo/bin`, on Windows `%USERPROFILE%\.cargo\bin`.
 
 ## Sign in and run your first prompt
 
@@ -72,6 +82,18 @@ Next steps:
 - [Usage](usage.md) describes the three ways to work with Wissetty.
 - [ZSH integration](zsh.md) lets you type `: your question` at the normal shell prompt. Set it up with `wissetty zsh setup`.
 - [Customization](customization.md) explains how to give the agent instructions for your project.
+
+## Differences between systems
+
+| | Linux and macOS | Windows |
+| --- | --- | --- |
+| Shell that runs the agent's commands | `$SHELL`, otherwise `/bin/sh` | `%COMSPEC%`, normally `cmd.exe`, also when you start Wissetty in PowerShell |
+| `:` prefix in the shell | In ZSH, see [ZSH integration](zsh.md) | Not in `cmd.exe` or PowerShell. Use the interactive mode or `wissetty -p`, or run Wissetty in WSL |
+| `wissetty logs` | Works | Needs a `tail` program in the `PATH`. Without it, `wissetty logs --list` shows the files to open |
+| Credential files | Readable only by you | Get the permissions of the data directory |
+| Data directory | `~/.wissetty` | `%USERPROFILE%\.wissetty` |
+
+Wissetty in WSL is the Linux program. It has its own data directory, separate from the one on Windows.
 
 ## Update Wissetty
 

@@ -43,7 +43,15 @@ Wissetty continues [ForgeCode](https://github.com/tailcallhq/forgecode) as a sep
 
 ## Install
 
-Build Wissetty from source with [Git](https://git-scm.com/) and a [Rust toolchain](https://rustup.rs/):
+Wissetty runs on:
+
+| System | Processors |
+| --- | --- |
+| Linux | x86-64, ARM64 |
+| macOS | Apple silicon, Intel |
+| Windows 10 or newer | x86-64, ARM64 |
+
+Build it from source with [Git](https://git-scm.com/) and a [Rust toolchain](https://rustup.rs/). The commands are the same on all three systems, also in PowerShell:
 
 ```bash
 git clone https://github.com/aigent-ist/wissetty.git
@@ -52,7 +60,7 @@ cargo install --locked --path crates/forge_main
 wissetty --version
 ```
 
-[Getting started](docs/getting-started.md) covers requirements, Nix, updating and removal.
+You also need a C compiler: see [what to install on your system](docs/getting-started.md#prepare-your-system). [Getting started](docs/getting-started.md) also covers Nix, updating and removal.
 
 ## Quickstart
 
@@ -72,7 +80,7 @@ Or ask one question and return to the shell:
 wissetty -p "Which parts of this project have no tests?"
 ```
 
-If you use ZSH with Oh My Zsh, set up the `:` prefix:
+If you use ZSH with Oh My Zsh on Linux, macOS or WSL, set up the `:` prefix:
 
 ```bash
 wissetty zsh setup
