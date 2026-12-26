@@ -20,7 +20,6 @@ mod title_display;
 mod tools_display;
 mod ui;
 mod utils;
-mod vscode;
 mod zsh;
 
 pub use cli::{Cli, ListCommand, ListCommandGroup, TopLevelCommand};

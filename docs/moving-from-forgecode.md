@@ -79,7 +79,7 @@ The old names below still work. When both are present, the new name wins.
 
 - **Workspace indexing and semantic search:** the `workspace` commands, `:index` and the `:workspace-*` commands. The agent searches your files locally instead.
 - **Automatic updates:** `wissetty update` only tells you how to update.
-- **Automatic installation of the VS Code extension.**
+- **Installing the ForgeCode VS Code extension:** the `vscode` command was removed. The extension is a separate product that looks for the `forge` program.
 - **Approximate patch matching:** a patch that does not match the file exactly is rejected and the file stays unchanged.
 - **Settings:** `services_url`, `sem_search_top_k`, `max_sem_search_results`, `auto_install_vscode_extension` and `use_text_patch_fallback`. They are ignored if they are still in your configuration file.
 

@@ -771,14 +771,6 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                     self.writeln(data?)?;
                 }
             }
-            TopLevelCommand::Vscode(vscode_command) => {
-                match vscode_command {
-                    crate::cli::VscodeCommand::InstallExtension => {
-                        self.on_vscode_extension_install().await?;
-                    }
-                }
-                return Ok(());
-            }
             TopLevelCommand::Update(_) => {
                 self.on_update()?;
                 return Ok(());
@@ -1863,35 +1855,6 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         self.writeln_title(TitleFormat::info(
             "Updates are disabled in this build. Build a newer version from source to update.",
         ))
-    }
-
-    /// Install the Forge VS Code extension
-    async fn on_vscode_extension_install(&mut self) -> anyhow::Result<()> {
-        self.spinner
-            .start(Some("Installing Forge VS Code extension"))?;
-
-        match crate::vscode::install_extension() {
-            Ok(true) => {
-                self.spinner.stop(None)?;
-                self.writeln_title(TitleFormat::info(
-                    "Forge VS Code extension installed successfully",
-                ))?;
-            }
-            Ok(false) => {
-                self.spinner.stop(None)?;
-                self.writeln_title(TitleFormat::error(
-                    "Failed to install Forge VS Code extension.",
-                ))?;
-            }
-            Err(e) => {
-                self.spinner.stop(None)?;
-                self.writeln_title(TitleFormat::error(format!(
-                    "Failed to install Forge VS Code extension: {e}"
-                )))?;
-            }
-        }
-
-        Ok(())
     }
 
     /// Setup ZSH integration by updating .zshrc
