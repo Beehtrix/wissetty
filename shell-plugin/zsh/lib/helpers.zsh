@@ -136,24 +136,20 @@ function _forge_select_model_pair_global() {
     [[ ${#reply[@]} -ge 2 ]]
 }
 
-function _forge_reset() {
-  # Print newlines equal to the current buffer display line count so that
-  # ZLE's zrefresh() clears these padding lines instead of conversation
-  # output. When BUFFER spans multiple display lines (newlines or terminal
-  # wrap), ZLE tracks the multi-line state internally (olnct). On
-  # reset-prompt, zrefresh() compares olnct (old multi-line count) against
-  # nlnct (new count after clearing) and clears the delta lines. By
-  # printing padding here, the cleared lines are blank ones we inserted
-  # rather than the wissetty conversation output that precedes them.
-  local pad="${BUFFERLINES:-1}" _i
-  for ((_i=1; _i<pad; _i++)); do print; done
+# Tells ZLE that an action is about to print below the command line. Call it once
+# before the action. ZLE then draws a new prompt below the output when the widget
+# ends. Actions must not call `zle reset-prompt`: it moves up by the height of the
+# prompt and erases the last lines of the output.
+function _forge_begin_output() {
+    zle -I
+    # `zle -I` moves to a new line, but actions start with their own `echo`
+    print -n '\e[A'
+}
 
-  # Clear buffer and reset cursor position
-  BUFFER=""
-  CURSOR=0
-  # Force widget redraw and prompt reset
-  zle -I
-  zle reset-prompt
+# Clears the command line
+function _forge_reset() {
+    BUFFER=""
+    CURSOR=0
 }
 
 # Helper function to print messages with consistent formatting based on log level
