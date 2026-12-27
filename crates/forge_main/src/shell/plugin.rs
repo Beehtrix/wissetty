@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use anyhow::Result;
 use clap::CommandFactory;
 use clap_complete::generate;
@@ -5,33 +7,52 @@ use clap_complete::generate;
 use super::{Shell, normalize_script};
 use crate::cli::Cli;
 
+/// Text in the plugin files that stands for the path of the executable.
+const EXECUTABLE_PLACEHOLDER: &str = "@@WISSETTY_EXECUTABLE@@";
+
 impl Shell {
     /// Generates the complete plugin by combining the embedded files and the
     /// clap completions.
     ///
     /// # Errors
     ///
-    /// Returns error if an embedded file or the completions are not UTF-8
+    /// Returns error if the path of the running executable is unknown, or if an
+    /// embedded file or the completions are not UTF-8
     pub fn plugin(self) -> Result<String> {
+        self.plugin_for(&std::env::current_exe()?)
+    }
+
+    /// Generates the plugin for an executable at the given path, which only the
+    /// PowerShell plugin contains.
+    fn plugin_for(self, executable: &Path) -> Result<String> {
         let spec = self.spec();
-        let mut output = strip_comments(spec.plugin_prologue);
+
+        // Generate clap completions for the CLI
+        let mut cmd = Cli::command();
+        let mut completions = Vec::new();
+        generate(spec.completions, &mut cmd, "wissetty", &mut completions);
+        // PowerShell accepts `using` only at the start of a script
+        let (usings, completions): (Vec<_>, Vec<_>) = std::str::from_utf8(&completions)?
+            .split_inclusive('\n')
+            .partition(|line| line.starts_with("using namespace "));
+
+        let mut output = usings.concat();
+        output.push_str(&strip_comments(spec.plugin_prologue).replace(
+            EXECUTABLE_PLACEHOLDER,
+            &escape_powershell(&executable.to_string_lossy()),
+        ));
 
         // Join the embedded files
         for file in forge_embed::files(spec.plugin_lib) {
             output.push_str(&strip_comments(std::str::from_utf8(file.contents())?));
         }
 
-        // Generate clap completions for the CLI
-        let mut cmd = Cli::command();
-        let mut completions = Vec::new();
-        generate(spec.completions, &mut cmd, "wissetty", &mut completions);
-
         // Append completions to the output with clear separator
         output.push_str("\n# --- Clap Completions ---\n");
-        output.push_str(&String::from_utf8(completions)?);
+        output.push_str(&completions.concat());
 
         // Set a variable to indicate the plugin is loaded (with timestamp)
-        output.push_str("\n_WISSETTY_PLUGIN_LOADED=$(date +%s)\n");
+        output.push_str(spec.plugin_loaded);
         output.push_str(&strip_comments(spec.plugin_epilogue));
 
         Ok(output)
@@ -39,12 +60,24 @@ impl Shell {
 
     /// Generates the theme that shows the status in the prompt.
     pub fn theme(self) -> String {
-        let mut content = normalize_script(self.spec().theme);
+        let spec = self.spec();
+        let mut content = normalize_script(spec.theme);
 
         // Set a variable to indicate the theme is loaded (with timestamp)
-        content.push_str("\n_WISSETTY_THEME_LOADED=$(date +%s)\n");
+        content.push_str(spec.theme_loaded);
         content
     }
+}
+
+/// Escapes a text for a PowerShell string in single quotes. PowerShell treats
+/// typographic quotes like the plain one.
+fn escape_powershell(text: &str) -> String {
+    text.chars()
+        .flat_map(|c| {
+            let repeat = matches!(c, '\'' | '\u{2018}'..='\u{201b}');
+            std::iter::repeat_n(c, if repeat { 2 } else { 1 })
+        })
+        .collect()
 }
 
 /// Returns a script without its comment lines and empty lines.
@@ -65,6 +98,7 @@ mod tests {
 
     use super::*;
 
+    #[cfg(not(windows))]
     #[test]
     fn test_generated_plugin_wraps_zle_commands_with_osc133_markers() {
         let fixture = Shell::Zsh.plugin().unwrap();
@@ -87,6 +121,7 @@ mod tests {
         assert_eq!(actual, expected);
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn test_generated_plugin_binds_alt_shortcuts() {
         let fixture = Shell::Zsh.plugin().unwrap();
@@ -104,6 +139,7 @@ mod tests {
 
     /// Regression: forge keybindings must survive zsh-vi-mode's `zvm_init`
     /// by re-applying via `zvm_after_init_commands` (#2681).
+    #[cfg(not(windows))]
     #[test]
     fn test_generated_plugin_registers_zvm_after_init_hook() {
         let fixture = Shell::Zsh.plugin().unwrap();
@@ -116,6 +152,7 @@ mod tests {
 
     /// The plugin text without the clap completions, which change with every
     /// CLI option.
+    #[cfg(not(windows))]
     #[test]
     fn test_zsh_plugin_snapshot() {
         let fixture = Shell::Zsh.plugin().unwrap();
@@ -125,8 +162,36 @@ mod tests {
         assert!(rest.ends_with("\n_WISSETTY_PLUGIN_LOADED=$(date +%s)\n"));
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn test_zsh_theme_snapshot() {
         insta::assert_snapshot!("zsh_theme", Shell::Zsh.theme());
+    }
+
+    /// The PowerShell plugin without the clap completions.
+    #[cfg(any(windows, feature = "powershell"))]
+    #[test]
+    fn test_powershell_plugin_snapshot() {
+        let fixture = Shell::PowerShell
+            .plugin_for(Path::new("C:\\it's here\\wissetty.exe"))
+            .unwrap();
+        let (plugin, rest) = fixture.split_once("# --- Clap Completions ---").unwrap();
+
+        insta::assert_snapshot!("powershell_plugin", plugin);
+        assert!(rest.contains("Register-ArgumentCompleter -Native -CommandName 'wissetty'"));
+        assert!(!rest.contains("using namespace"));
+    }
+
+    #[cfg(any(windows, feature = "powershell"))]
+    #[test]
+    fn test_powershell_theme_snapshot() {
+        insta::assert_snapshot!("powershell_theme", Shell::PowerShell.theme());
+    }
+
+    #[test]
+    fn test_escape_powershell() {
+        let actual = escape_powershell("C:\\it's ‘a’ \"$b`");
+        let expected = "C:\\it''s ‘‘a’’ \"$b`";
+        assert_eq!(actual, expected);
     }
 }

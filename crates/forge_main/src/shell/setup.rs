@@ -81,6 +81,8 @@ pub struct SetupResult {
     pub message: String,
     /// Path to backup file if one was created
     pub backup_path: Option<PathBuf>,
+    /// Reason why the shell will not read the startup file
+    pub warning: Option<String>,
 }
 
 impl Shell {
@@ -97,14 +99,22 @@ impl Shell {
     /// # Errors
     ///
     /// Returns error if:
-    /// - The HOME environment variable is not set
+    /// - The startup file cannot be located: the HOME environment variable is
+    ///   not set, or PowerShell is missing or too old
     /// - The startup file cannot be read or written
     /// - Invalid setup markers are found (incomplete or incorrectly ordered)
     /// - A backup of the existing file cannot be created
     pub fn setup(self, options: &SetupOptions) -> Result<SetupResult> {
         let spec = self.spec();
-        let path = startup_path(spec, |name| std::env::var(name).ok())?;
-        setup_file(spec, &path, options)
+        match self {
+            #[cfg(not(windows))]
+            Shell::Zsh | Shell::Bash => {
+                let path = startup_path(spec, |name| std::env::var(name).ok())?;
+                setup_file(spec, &path, options)
+            }
+            #[cfg(any(windows, feature = "powershell"))]
+            Shell::PowerShell => super::powershell::setup(spec, options),
+        }
     }
 }
 
@@ -118,6 +128,7 @@ impl Shell {
 /// # Errors
 ///
 /// Returns error if the HOME environment variable is not set
+#[cfg(not(windows))]
 fn startup_path(spec: &ShellSpec, variable: impl Fn(&str) -> Option<String>) -> Result<PathBuf> {
     let home = variable("HOME").context("HOME environment variable not set")?;
     let directory = spec.startup_dir_variable.and_then(variable).unwrap_or(home);
@@ -187,7 +198,8 @@ fn create_backup(path: &Path) -> Result<PathBuf> {
     Ok(backup)
 }
 
-/// Writes the marked block to a startup file
+/// Writes the marked block to a startup file, whose folder is created when it
+/// does not exist
 ///
 /// # Arguments
 ///
@@ -199,7 +211,11 @@ fn create_backup(path: &Path) -> Result<PathBuf> {
 ///
 /// Returns error if the file or its backup cannot be read or written, or if it
 /// contains incomplete or incorrectly ordered markers
-fn setup_file(spec: &ShellSpec, path: &Path, options: &SetupOptions) -> Result<SetupResult> {
+pub(super) fn setup_file(
+    spec: &ShellSpec,
+    path: &Path,
+    options: &SetupOptions,
+) -> Result<SetupResult> {
     // Read the existing file or start with an empty one
     let exists = path.exists();
     let content = if exists {
@@ -261,6 +277,7 @@ fn setup_file(spec: &ShellSpec, path: &Path, options: &SetupOptions) -> Result<S
         return Ok(SetupResult {
             message: "wissetty plugins are already up to date".to_string(),
             backup_path: None,
+            warning: None,
         });
     }
 
@@ -270,6 +287,9 @@ fn setup_file(spec: &ShellSpec, path: &Path, options: &SetupOptions) -> Result<S
         None
     };
 
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder).context(format!("Failed to create {}", folder.display()))?;
+    }
     fs::write(path, &new_content).context(format!("Failed to write to {}", path.display()))?;
 
     let message = if replaced_legacy {
@@ -278,10 +298,10 @@ fn setup_file(spec: &ShellSpec, path: &Path, options: &SetupOptions) -> Result<S
         format!("wissetty plugins {action}")
     };
 
-    Ok(SetupResult { message, backup_path })
+    Ok(SetupResult { message, backup_path, warning: None })
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(windows)))]
 mod tests {
     use pretty_assertions::assert_eq;
 
@@ -389,6 +409,7 @@ mod tests {
         let expected = SetupResult {
             message: "wissetty plugins are already up to date".to_string(),
             backup_path: None,
+            warning: None,
         };
 
         assert_eq!(actual, expected);

@@ -44,7 +44,7 @@ use crate::input::Console;
 use crate::model::{AppCommand, ForgeCommandManager};
 use crate::porcelain::Porcelain;
 use crate::prompt::ForgePrompt;
-use crate::shell::{SetupOptions, Shell, ShellRPrompt};
+use crate::shell::{SetupOptions, Shell, ShellRPrompt, ShellSpec};
 use crate::state::UIState;
 use crate::stream_renderer::{SharedSpinner, StreamingWriter};
 use crate::title_display::TitleDisplayExt;
@@ -679,12 +679,19 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                 }
                 return Ok(());
             }
+            #[cfg(not(windows))]
             TopLevelCommand::Zsh(command) => {
                 self.on_shell_command(Shell::Zsh, command).await?;
                 return Ok(());
             }
+            #[cfg(not(windows))]
             TopLevelCommand::Bash(command) => {
                 self.on_shell_command(Shell::Bash, command).await?;
+                return Ok(());
+            }
+            #[cfg(any(windows, feature = "powershell"))]
+            TopLevelCommand::PowerShell(command) => {
+                self.on_shell_command(Shell::PowerShell, command).await?;
                 return Ok(());
             }
             TopLevelCommand::Mcp(mcp_command) => match mcp_command.command {
@@ -1955,10 +1962,8 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         self.writeln(crate::update::update_instructions(&executable))
     }
 
-    /// Setup shell integration by updating the startup file
-    async fn on_shell_setup(&mut self, shell: Shell) -> anyhow::Result<()> {
-        let spec = shell.spec();
-
+    /// Asks for the font and the editor that setup writes to the startup file
+    fn ask_setup_options(spec: &ShellSpec) -> anyhow::Result<SetupOptions> {
         // Check nerd font support
         println!();
         println!(
@@ -2038,6 +2043,18 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         if let Some(editor) = forge_editor {
             options = options.editor(editor);
         }
+        Ok(options)
+    }
+
+    /// Setup shell integration by updating the startup file
+    async fn on_shell_setup(&mut self, shell: Shell) -> anyhow::Result<()> {
+        let spec = shell.spec();
+        let options = if spec.asks_for_exports {
+            Self::ask_setup_options(spec)?
+        } else {
+            SetupOptions::default()
+        };
+
         self.spinner
             .start(Some(&format!("Configuring {}", spec.name)))?;
         let result = shell.setup(&options)?;
@@ -2052,19 +2069,19 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         }
 
         self.writeln_title(TitleFormat::info(result.message))?;
+        if let Some(warning) = result.warning {
+            self.writeln_title(TitleFormat::warning(warning))?;
+        }
 
         self.writeln_title(TitleFormat::debug(format!(
             "running wissetty {} doctor",
-            spec.command
+            spec.subcommand
         )))?;
         println!();
         let doctor_result = self.on_shell_doctor(shell).await;
 
         if doctor_result.is_ok() {
-            self.writeln_title(TitleFormat::action(format!(
-                "run `{}` now (or open a new terminal window) to load the updated shell config",
-                spec.reload_command
-            )))?;
+            self.writeln_title(TitleFormat::action(spec.reload_hint))?;
             self.writeln_title(TitleFormat::action(
                 "run `: Hi` after restarting your shell to confirm everything works",
             ))?;

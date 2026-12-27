@@ -32,7 +32,8 @@ use crate::utils::humanize_number;
 /// is used as a safe default.
 #[derive(Setters)]
 pub struct ShellRPrompt {
-    /// Markup of the shell that shows the text. Defaults to ZSH.
+    /// Markup of the shell that shows the text. Defaults to ZSH, on Windows
+    /// to PowerShell.
     style: PromptStyle,
     agent: Option<AgentId>,
     model: Option<ModelId>,
@@ -70,7 +71,10 @@ impl ShellRPrompt {
 impl Default for ShellRPrompt {
     fn default() -> Self {
         Self {
+            #[cfg(not(windows))]
             style: PromptStyle::Zsh,
+            #[cfg(windows)]
+            style: PromptStyle::PowerShell,
             agent: None,
             model: None,
             token_count: None,
@@ -203,7 +207,7 @@ impl Display for ShellRPrompt {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(windows)))]
 mod tests {
     use pretty_assertions::assert_eq;
 

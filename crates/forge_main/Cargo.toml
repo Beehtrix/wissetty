@@ -9,6 +9,11 @@ license.workspace = true
 name = "wissetty"
 path = "src/main.rs"
 
+[features]
+# Compiles the PowerShell integration into binaries for other systems than
+# Windows, so that its tests can run there. No release enables it.
+powershell = []
+
 [dependencies]
 thiserror = { workspace = true }
 clap.workspace = true
@@ -69,6 +74,12 @@ tokio = { workspace = true, features = ["macros", "rt", "time", "test-util"] }
 insta.workspace = true
 pretty_assertions.workspace = true
 fake = { version = "5.1.0", features = ["derive"] }
+portable-pty = "0.9.0"
 
 [target.'cfg(unix)'.dev-dependencies]
 nix = { version = "0.31.2", default-features = false, features = ["process", "term"] }
+
+[[test]]
+name = "powershell"
+path = "tests/powershell/main.rs"
+required-features = ["powershell"]

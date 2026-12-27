@@ -8,6 +8,8 @@
 mod detect;
 pub(crate) mod paste;
 mod plugin;
+#[cfg(any(windows, feature = "powershell"))]
+mod powershell;
 mod rprompt;
 mod script;
 mod setup;
@@ -27,20 +29,14 @@ pub(crate) fn normalize_script(content: &str) -> String {
     content.replace("\r\n", "\n").replace('\r', "\n")
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(windows)))]
 mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
 
-    /// Lists the branches of every `case "$user_action"` in the dispatcher of a
-    /// shell, each with the agent or the action it selects.
-    ///
-    /// # Arguments
-    ///
-    /// * `shell` - Shell whose dispatcher is read
-    /// * `prefix` - Prefix of the action functions, which is left out
-    fn dispatch_fixture(shell: Shell, prefix: &str) -> Vec<Vec<(String, String)>> {
+    /// Reads the dispatcher of a shell.
+    fn dispatcher_fixture(shell: Shell) -> String {
         let file = shell
             .spec()
             .plugin_lib
@@ -52,6 +48,17 @@ mod tests {
             })
             .expect("The dispatcher should exist");
         normalize_script(file.contents_utf8().unwrap())
+    }
+
+    /// Lists the branches of every `case "$user_action"` in the dispatcher of a
+    /// shell, each with the agent or the action it selects.
+    ///
+    /// # Arguments
+    ///
+    /// * `shell` - Shell whose dispatcher is read
+    /// * `prefix` - Prefix of the action functions, which is left out
+    fn dispatch_fixture(shell: Shell, prefix: &str) -> Vec<Vec<(String, String)>> {
+        dispatcher_fixture(shell)
             .split("case \"$user_action\" in\n")
             .skip(1)
             .map(|block| {
@@ -84,5 +91,43 @@ mod tests {
         // Aliases of agents, then actions
         assert_eq!(expected.len(), 2);
         assert!(expected.iter().all(|branches| branches.len() > 2));
+    }
+
+    /// Lists the same branches of the dispatcher of PowerShell, in the notation
+    /// of ZSH.
+    #[cfg(feature = "powershell")]
+    fn powershell_dispatch_fixture() -> Vec<Vec<(String, String)>> {
+        dispatcher_fixture(Shell::PowerShell)
+            .split("switch -CaseSensitive")
+            .skip(1)
+            .map(|block| {
+                block
+                    .lines()
+                    .skip(1)
+                    .take_while(|line| *line != "    }")
+                    .map(|line| {
+                        let (names, body) = line.trim().split_once(" { ").unwrap();
+                        let names = names.trim_matches(['\'', '^', '$', '(', ')']);
+                        let target = body
+                            .trim_end_matches(" }")
+                            .trim_start_matches("$action = ")
+                            .trim_start_matches("_wissetty_action_")
+                            .replace("$text", "\"$input_text\"")
+                            .replace("$action", "\"$user_action\"")
+                            .replace('\'', "\"");
+                        (names.replace("default", "*"), target)
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[cfg(feature = "powershell")]
+    #[test]
+    fn test_powershell_dispatcher_knows_the_same_commands() {
+        let actual = powershell_dispatch_fixture();
+        let expected = dispatch_fixture(Shell::Zsh, "_forge_action_");
+
+        assert_eq!(actual, expected);
     }
 }
