@@ -81,6 +81,9 @@ impl Transformer for ProviderPipeline<'_> {
                 || is_deepseek_compatible(provider, request)
                 || when_model("kimi")(request)
                 || is_xiaomi_mimo_provider(provider)
+                || is_zai_provider(provider)
+                || provider.id == ProviderId::BIG_MODEL
+                || provider.id == ProviderId::CEREBRAS
         });
 
         let default_reasoning_content = DefaultReasoningContent.when(move |request: &Request| {
@@ -431,6 +434,7 @@ mod tests {
                 tool_call_id: None,
                 tool_calls: None,
                 reasoning_details: None,
+                reasoning: None,
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
@@ -443,6 +447,7 @@ mod tests {
                 tool_call_id: None,
                 tool_calls: None,
                 reasoning_details: None,
+                reasoning: None,
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
@@ -481,6 +486,7 @@ mod tests {
                 tool_call_id: None,
                 tool_calls: None,
                 reasoning_details: None,
+                reasoning: None,
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
@@ -493,6 +499,7 @@ mod tests {
                 tool_call_id: None,
                 tool_calls: None,
                 reasoning_details: None,
+                reasoning: None,
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
@@ -593,6 +600,7 @@ mod tests {
             tool_call_id: Some(forge_domain::ToolCallId::new(long_id)),
             tool_calls: None,
             reasoning_details: None,
+            reasoning: None,
             reasoning_text: None,
             reasoning_opaque: None,
             reasoning_content: None,
@@ -624,6 +632,7 @@ mod tests {
             tool_call_id: Some(forge_domain::ToolCallId::new(long_id)),
             tool_calls: None,
             reasoning_details: None,
+            reasoning: None,
             reasoning_text: None,
             reasoning_opaque: None,
             reasoning_content: None,
@@ -668,6 +677,7 @@ mod tests {
                 tool_call_id: None,
                 tool_calls: None,
                 reasoning_details: None,
+                reasoning: None,
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
@@ -709,6 +719,7 @@ mod tests {
                 tool_call_id: None,
                 tool_calls: None,
                 reasoning_details: None,
+                reasoning: None,
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
@@ -740,6 +751,7 @@ mod tests {
                     tool_call_id: None,
                     tool_calls: None,
                     reasoning_details: None,
+                    reasoning: None,
                     reasoning_text: None,
                     reasoning_opaque: None,
                     reasoning_content: None,
@@ -752,6 +764,7 @@ mod tests {
                     tool_call_id: None,
                     tool_calls: None,
                     reasoning_details: None,
+                    reasoning: None,
                     reasoning_text: None,
                     reasoning_opaque: None,
                     reasoning_content: None,
@@ -799,6 +812,7 @@ mod tests {
                     tool_call_id: None,
                     tool_calls: None,
                     reasoning_details: None,
+                    reasoning: None,
                     reasoning_text: None,
                     reasoning_opaque: None,
                     reasoning_content: None,
@@ -811,6 +825,7 @@ mod tests {
                     tool_call_id: None,
                     tool_calls: None,
                     reasoning_details: None,
+                    reasoning: None,
                     reasoning_text: None,
                     reasoning_opaque: None,
                     reasoning_content: None,
@@ -857,6 +872,7 @@ mod tests {
                 tool_call_id: None,
                 tool_calls: None,
                 reasoning_details: None,
+                reasoning: None,
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
@@ -1024,6 +1040,7 @@ mod tests {
                 format: None,
                 index: None,
             }]),
+            reasoning: None,
             reasoning_text: None,
             reasoning_opaque: None,
             reasoning_content: None,
@@ -1056,6 +1073,7 @@ mod tests {
                 format: None,
                 index: None,
             }]),
+            reasoning: None,
             reasoning_text: None,
             reasoning_opaque: None,
             reasoning_content: None,
@@ -1080,6 +1098,7 @@ mod tests {
             tool_call_id: None,
             tool_calls: None,
             reasoning_details: None,
+            reasoning: None,
             reasoning_text: None,
             reasoning_opaque: None,
             reasoning_content: None,
@@ -1147,6 +1166,7 @@ mod tests {
                     format: None,
                     index: None,
                 }]),
+                reasoning: None,
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
@@ -1173,6 +1193,7 @@ mod tests {
                 tool_call_id: None,
                 tool_calls: None,
                 reasoning_details: None,
+                reasoning: None,
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
@@ -1225,6 +1246,7 @@ mod tests {
                     format: None,
                     index: None,
                 }]),
+                reasoning: None,
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
@@ -1259,6 +1281,7 @@ mod tests {
                 format: None,
                 index: None,
             }]),
+            reasoning: None,
             reasoning_text: None,
             reasoning_opaque: None,
             reasoning_content: None,
@@ -1283,6 +1306,7 @@ mod tests {
             tool_call_id: None,
             tool_calls: None,
             reasoning_details: None,
+            reasoning: None,
             reasoning_text: None,
             reasoning_opaque: None,
             reasoning_content: None,
@@ -1334,5 +1358,39 @@ mod tests {
         });
 
         assert_eq!(actual.tools.unwrap()[0].function.parameters, expected);
+    }
+
+    #[test]
+    fn test_earlier_reasoning_is_sent_in_the_field_of_the_provider() {
+        let fixture = |id: ProviderId| {
+            let provider = Provider { id, ..zai("key") };
+            let detail = forge_domain::ReasoningFull::default()
+                .type_of("reasoning.text".to_string())
+                .text("thinking".to_string());
+            let message =
+                forge_domain::ContextMessage::assistant("answer", None, Some(vec![detail]), None);
+            let request = Request::default()
+                .model(forge_domain::ModelId::new("glm-5.4"))
+                .messages(vec![crate::dto::openai::Message::from(message)]);
+            let request = ProviderPipeline::new(&provider, false).transform(request);
+            serde_json::to_value(request.messages).unwrap()
+        };
+
+        let actual = [
+            ProviderId::ZAI,
+            ProviderId::ZAI_CODING,
+            ProviderId::BIG_MODEL,
+            ProviderId::CEREBRAS,
+        ]
+        .map(fixture);
+
+        let content = serde_json::json!([
+            { "role": "assistant", "content": "answer", "reasoning_content": "thinking" }
+        ]);
+        let cerebras = serde_json::json!([
+            { "role": "assistant", "content": "answer", "reasoning": "thinking" }
+        ]);
+        let expected = [content.clone(), content.clone(), content, cerebras];
+        assert_eq!(actual, expected);
     }
 }
