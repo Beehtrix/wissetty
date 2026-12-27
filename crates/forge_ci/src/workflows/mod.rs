@@ -1,5 +1,6 @@
 //! Workflow definitions for CI/CD
 
+mod all_targets;
 mod audit;
 mod autofix;
 mod ci;
@@ -12,6 +13,7 @@ mod release_publish;
 mod sign_off;
 mod stale;
 
+pub use all_targets::*;
 pub use audit::*;
 pub use autofix::*;
 pub use ci::*;
