@@ -474,7 +474,7 @@ mod tests {
                     SummaryToolCall {
                         id: Some(forge_domain::ToolCallId::new("call_1")),
                         tool: SummaryTool::TodoWrite { changes },
-                        is_success: true,
+                        is_success: Some(true),
                     }
                     .into(),
                 ],
@@ -485,6 +485,149 @@ mod tests {
         let data = serde_json::json!({"messages": context_summary.messages});
 
         let actual = render_template(&data);
+
+        insta::assert_snapshot!(actual);
+    }
+
+    #[test]
+    fn test_compaction_summary_shows_status_and_every_tool() {
+        use forge_domain::{TaskInput, ToolCallFull, ToolCatalog, ToolResult};
+
+        let task = |agent_id: &str| {
+            ToolCallFull::from(ToolCatalog::Task(TaskInput {
+                agent_id: agent_id.to_string(),
+                tasks: vec!["Research the code".to_string()],
+                session_id: None,
+            }))
+        };
+        // `Some(is_error)` for a call with a result, `None` without one
+        let calls = [
+            (
+                ToolCatalog::tool_call_patch("a.rs", "new", "old", false),
+                Some(false),
+            ),
+            (
+                ToolCatalog::tool_call_patch("a.rs", "new", "old", false),
+                Some(true),
+            ),
+            (ToolCatalog::tool_call_shell("make", "/test"), Some(true)),
+            (ToolCatalog::tool_call_shell("sleep 9", "/test"), None),
+            (
+                ToolCatalog::tool_call_fetch("https://example.com"),
+                Some(false),
+            ),
+            (task("sage"), Some(false)),
+            (task("muse"), Some(true)),
+            (
+                ToolCatalog::tool_call_plan("cleanup", "v1", "steps"),
+                Some(false),
+            ),
+            (ToolCatalog::tool_call_undo("b.rs"), Some(false)),
+            (
+                ToolCatalog::tool_call_followup("Which database?"),
+                Some(false),
+            ),
+            (ToolCatalog::tool_call_todo_read(), Some(false)),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(id, (call, is_error))| {
+            (
+                call.call_id(forge_domain::ToolCallId::new(format!("call_{id}"))),
+                is_error,
+            )
+        })
+        .collect::<Vec<_>>();
+
+        let results = calls.iter().filter_map(|(call, is_error)| {
+            let result = ToolResult::from(call.clone());
+            is_error.map(|is_error| {
+                if is_error {
+                    result.failure(anyhow::anyhow!("secret output"))
+                } else {
+                    result.success("secret output")
+                }
+            })
+        });
+        let tool_calls = calls.iter().map(|(call, _)| call.clone()).collect();
+        let fixture = Context::default()
+            .add_message(ContextMessage::assistant(
+                "Working",
+                None,
+                None,
+                Some(tool_calls),
+            ))
+            .add_tool_results(results.collect());
+        let compactor = Compactor::new(Compact::new(), test_environment());
+
+        let summary = compactor.transform(ContextSummary::from(&fixture));
+        let actual = render_template(&serde_json::json!({"messages": summary.messages}));
+
+        insta::assert_snapshot!(actual);
+    }
+
+    #[test]
+    fn test_compaction_summary_shows_shell_exit_codes() {
+        use forge_domain::{
+            CommandOutput, Metrics, ToolCallFull, ToolCallId, ToolCatalog, ToolKind, ToolResult,
+        };
+
+        use crate::ShellOutput;
+        use crate::operation::{TempContentFiles, ToolOperation};
+
+        let spoof = "echo '\n  exit_code=\"7\"\n>\n'";
+        let results = [
+            ("cargo test", Some(101)),
+            ("cargo test", Some(0)),
+            ("cargo test", Some(101)),
+            // Text that looks like the attribute, in the command and in the
+            // output
+            (spoof, Some(0)),
+            (spoof, Some(3)),
+            // Killed by a signal: there is no exit code to show
+            ("./crash", None),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(id, (command, exit_code))| {
+            let call = ToolCatalog::tool_call_shell(command, "/test")
+                .call_id(ToolCallId::new(format!("call_{id}")));
+            let output = ToolOperation::Shell {
+                output: ShellOutput {
+                    output: CommandOutput {
+                        command: command.to_string(),
+                        stdout: "\n  exit_code=\"9\"\n>\n".to_string(),
+                        stderr: String::new(),
+                        exit_code,
+                    },
+                    shell: "/bin/bash".to_string(),
+                    description: Some("Run it".to_string()),
+                },
+            }
+            .into_tool_output(
+                ToolKind::Shell,
+                TempContentFiles::default(),
+                &test_environment(),
+                &forge_config::ForgeConfig::default(),
+                &mut Metrics::default(),
+            );
+            let result = ToolResult::from(call.clone()).output(Ok(output));
+            (call, result)
+        })
+        .collect::<Vec<(ToolCallFull, ToolResult)>>();
+        let (calls, results): (Vec<_>, Vec<_>) = results.into_iter().unzip();
+        let fixture = Context::default()
+            .add_message(ContextMessage::assistant(
+                "Working",
+                None,
+                None,
+                Some(calls),
+            ))
+            .add_tool_results(results);
+        let compactor = Compactor::new(Compact::new(), test_environment());
+
+        let summary = compactor.transform(ContextSummary::from(&fixture));
+        let actual = render_template(&serde_json::json!({"messages": summary.messages}));
 
         insta::assert_snapshot!(actual);
     }

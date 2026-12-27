@@ -1,0 +1,48 @@
+---
+source: crates/forge_app/src/compact.rs
+expression: actual
+---
+Use the following summary frames as the authoritative reference for all coding suggestions and decisions. Do not re-explain or revisit it unless I ask. Additional summary frames will be added as the conversation progresses.
+
+## Summary
+
+### 1. Assistant
+
+````
+Working
+````
+**Execute:** (exit code 101) 
+```
+cargo test
+```
+**Execute:** 
+```
+cargo test
+```
+**Execute:** (exit code 101) 
+```
+cargo test
+```
+**Execute:** 
+```
+echo '
+  exit_code="7"
+>
+'
+```
+**Execute:** (exit code 3) 
+```
+echo '
+  exit_code="7"
+>
+'
+```
+**Execute:** 
+```
+./crash
+```
+
+
+---
+
+Proceed with implementation based on this context.
