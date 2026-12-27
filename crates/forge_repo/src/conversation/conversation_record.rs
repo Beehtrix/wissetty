@@ -343,6 +343,10 @@ pub(super) struct TextMessageRecord {
     reasoning_details: Option<Vec<ReasoningFullRecord>>,
     #[serde(default, skip_serializing_if = "is_false")]
     droppable: bool,
+    /// Data of a compaction summary. Kept as plain JSON, so data that another
+    /// version wrote cannot prevent the conversation from loading.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    summary: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     phase: Option<MessagePhaseRecord>,
 }
@@ -369,6 +373,10 @@ impl From<&forge_domain::TextMessage> for TextMessageRecord {
                 .as_ref()
                 .map(|details| details.iter().map(ReasoningFullRecord::from).collect()),
             droppable: msg.droppable,
+            summary: msg
+                .summary
+                .as_ref()
+                .and_then(|summary| serde_json::to_value(summary).ok()),
             phase: msg.phase.map(MessagePhaseRecord::from),
         }
     }
@@ -391,6 +399,9 @@ impl TryFrom<TextMessageRecord> for forge_domain::TextMessage {
                 .reasoning_details
                 .map(|details| details.into_iter().map(Into::into).collect()),
             droppable: record.droppable,
+            summary: record
+                .summary
+                .and_then(|summary| serde_json::from_value(summary).ok()),
             phase: record.phase.map(Into::into),
         })
     }

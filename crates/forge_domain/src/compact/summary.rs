@@ -10,7 +10,7 @@ use crate::{
 };
 
 /// A simplified summary of a context, focusing on messages and their tool calls
-#[derive(Default, PartialEq, Debug, Serialize, Deserialize, derive_setters::Setters)]
+#[derive(Clone, Default, PartialEq, Debug, Serialize, Deserialize, derive_setters::Setters)]
 #[setters(strip_option)]
 #[serde(rename_all = "snake_case")]
 pub struct ContextSummary {
@@ -51,6 +51,35 @@ impl ContextSummary {
     /// Creates a new ContextSummary with the given messages
     pub fn new(messages: Vec<SummaryBlock>) -> Self {
         Self { messages }
+    }
+
+    /// Returns the task list after all recorded changes
+    pub fn todos(&self) -> Vec<Todo> {
+        let mut todos: Vec<Todo> = vec![];
+        let changes = self
+            .messages
+            .iter()
+            .flat_map(|block| &block.contents)
+            .filter_map(|content| match content {
+                SummaryMessage::ToolCall(SummaryToolCall {
+                    tool: SummaryTool::TodoWrite { changes },
+                    ..
+                }) => Some(changes),
+                _ => None,
+            })
+            .flatten();
+
+        for TodoChange { todo, kind } in changes {
+            if *kind == TodoChangeKind::Removed {
+                todos.retain(|item| item.content != todo.content);
+            } else if let Some(item) = todos.iter_mut().find(|item| item.content == todo.content) {
+                *item = todo.clone();
+            } else {
+                todos.push(todo.clone());
+            }
+        }
+
+        todos
     }
 }
 
@@ -247,6 +276,33 @@ impl From<&Context> for ContextSummary {
                 ContextMessage::Text(text_msg) => {
                     // Skip system messages
                     if text_msg.role == Role::System {
+                        continue;
+                    }
+
+                    // Continue from an earlier summary instead of quoting it
+                    if let Some(summary) = &text_msg.summary {
+                        if !buffer.is_empty() {
+                            messages.push(SummaryBlock {
+                                role: current_role,
+                                contents: std::mem::take(&mut buffer),
+                            });
+                        }
+                        current_todos = summary.todos();
+                        messages.extend(summary.messages.iter().cloned().map(|mut block| {
+                            // The status is known, and providers can use the
+                            // same id again
+                            for content in block.contents.iter_mut() {
+                                if let SummaryMessage::ToolCall(call) = content {
+                                    call.id = None;
+                                }
+                            }
+                            block
+                        }));
+                        // Later messages of the same role join the last block
+                        if let Some(last) = messages.pop() {
+                            current_role = last.role;
+                            buffer = last.contents;
+                        }
                         continue;
                     }
 
@@ -1609,6 +1665,50 @@ mod tests {
             ],
         )]);
 
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_context_summary_continues_from_an_earlier_summary() {
+        let write = |id: &str, status: &str| ToolCallFull {
+            name: ToolName::new("todo_write"),
+            call_id: Some(ToolCallId::new(id)),
+            arguments: ToolCallArguments::from(serde_json::json!({
+                "todos": [{"content": "Task", "status": status}]
+            })),
+            thought_signature: None,
+        };
+        let change = |status, kind| {
+            SummaryToolCall::read("").tool(SummaryTool::TodoWrite {
+                changes: vec![TodoChange { todo: Todo::new("Task").id("").status(status), kind }],
+            })
+        };
+        let added =
+            change(crate::TodoStatus::Pending, TodoChangeKind::Added).is_success(Some(true));
+        let earlier = ContextSummary::new(vec![SummaryBlock::new(
+            Role::Assistant,
+            vec![added.clone().id(ToolCallId::new("call_0")).into()],
+        )]);
+        let fixture = context(vec![
+            ContextMessage::Text(TextMessage::new(Role::User, "Rendered").summary(earlier)),
+            assistant_with_tools("Next", vec![write("call_0", "completed")]),
+            tool_result("todo_write", "call_0", true),
+        ]);
+
+        let actual = ContextSummary::from(&fixture);
+
+        // The repeated id does not change the result of the earlier call
+        let updated = change(crate::TodoStatus::Completed, TodoChangeKind::Updated)
+            .id(ToolCallId::new("call_0"))
+            .is_success(Some(false));
+        let expected = ContextSummary::new(vec![SummaryBlock::new(
+            Role::Assistant,
+            vec![
+                added.into(),
+                SummaryMessage::content("Next"),
+                updated.into(),
+            ],
+        )]);
         assert_eq!(actual, expected);
     }
 }

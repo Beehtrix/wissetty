@@ -13,7 +13,7 @@ use tempfile::TempDir;
 use tiny_http::{Header, Request, Response, Server};
 
 /// Beginning of every summary message
-const SUMMARY: &str = "Use the following summary frames";
+const SUMMARY: &str = "Use the following summary of our earlier work";
 
 /// Answer of the scripted provider to one request
 #[derive(Clone)]
@@ -278,9 +278,8 @@ fn test_automatic_compactions_are_spaced_and_keep_the_recent_half() {
         let results = |messages: &[Value]| layout(messages).matches('t').count();
         assert!(kept * 2 >= results(before), "{}", layout(after));
         assert!(kept < results(before), "{}", layout(after));
-        // The prompt stays, and each compaction adds one summary behind it
-        let start = format!("ssu{}a", "S".repeat(compactions.len()));
-        assert!(layout(after).starts_with(&start), "{}", layout(after));
+        // The prompt stays, with a single summary behind it
+        assert!(layout(after).starts_with("ssuSa"), "{}", layout(after));
     }
 
     assert!(compactions.len() >= 3, "{compactions:?}");

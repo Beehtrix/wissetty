@@ -75,6 +75,7 @@ mod tests {
                 reasoning_details: None,
                 droppable: false,
                 phase: None,
+                summary: None,
             }));
 
         // Apply the transformer
@@ -152,6 +153,7 @@ mod tests {
                 reasoning_details: None,
                 droppable: false,
                 phase: None,
+                summary: None,
             }));
 
         let mut transformer = NormalizeToolCallArguments::new();
