@@ -42,6 +42,9 @@ Use the following summary of our earlier work as the authoritative reference for
 **Undo:** `{{tool_call.tool.undo.path}}`{{> status}}
 {{else if tool_call.tool.followup}}
 **Question:** {{tool_call.tool.followup.question}}{{> status}}
+{{#if tool_call.tool.followup.answer}}
+**Answer:** {{tool_call.tool.followup.answer}}
+{{/if}}
 {{else if tool_call.tool.todo_write}}
 **Task Plan:**{{> status}}
 {{#each tool_call.tool.todo_write.changes}}
