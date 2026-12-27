@@ -39,13 +39,14 @@ use crate::conversation_selector::ConversationSelector;
 use crate::display_constants::{CommandType, headers, markers, status};
 use crate::editor::ReadLineError;
 use crate::error::UIError;
-use crate::info::Info;
+use crate::info::{Info, format_path_for_display};
 use crate::input::Console;
 use crate::model::{AppCommand, ForgeCommandManager, RenameTarget};
 use crate::porcelain::Porcelain;
-use crate::prompt::ForgePrompt;
+use crate::prompt::{ForgePrompt, get_git_branch};
 use crate::shell::{SetupOptions, Shell, ShellRPrompt, ShellSpec};
 use crate::state::UIState;
+use crate::status_line::StatusLine;
 use crate::stream_renderer::{SharedSpinner, StreamingWriter};
 use crate::title_display::TitleDisplayExt;
 use crate::tools_display::format_tools;
@@ -73,7 +74,7 @@ fn filter_skills(skills: Vec<forge_domain::Skill>, custom: bool) -> Vec<forge_do
 
 /// Replaces control characters with their escape sequences. The name and the
 /// content of a copied file could otherwise change what the terminal shows.
-fn escape_control_characters(text: &str) -> String {
+pub(crate) fn escape_control_characters(text: &str) -> String {
     let mut escaped = String::new();
     for c in text.chars() {
         if c.is_control() {
@@ -3916,6 +3917,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         // Create the chat request with the event
         let chat = ChatRequest::new(event.into(), conversation_id);
 
+        self.spinner.start(None)?;
         self.on_chat(chat).await
     }
 
@@ -4109,7 +4111,32 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         self.on_chat(chat).await
     }
 
+    /// Collects what the status row shows before the first request. Values that
+    /// cannot be read are left out.
+    async fn status_line(&self) -> StatusLine {
+        let agent = self.api.get_active_agent().await;
+        let provider = self.get_provider(agent.clone()).await.ok();
+        let model = self.get_agent_model(agent.clone()).await;
+        let directory = format_path_for_display(&self.api.environment(), &self.state.cwd);
+
+        let mut status = StatusLine::default().directory(directory);
+        status.agent = agent.map(|agent| agent.as_str().to_uppercase());
+        status.provider = provider.map(|provider| provider.id.as_ref().to_string());
+        status.model = model.map(|model| model.to_string());
+        status.branch = get_git_branch(&self.state.cwd);
+        status
+    }
+
     async fn on_chat(&mut self, chat: ChatRequest) -> Result<()> {
+        let mut status = self.status_line().await;
+        self.spinner.set_status(status.parts());
+        let result = self.stream_chat(chat, &mut status).await;
+        // Also after an error, so that a later spinner does not show it.
+        self.spinner.set_status(Vec::new());
+        result
+    }
+
+    async fn stream_chat(&mut self, chat: ChatRequest, status: &mut StatusLine) -> Result<()> {
         // Tools of slow MCP servers are normally there for the next message.
         // Without one, wait for all servers first.
         if self.cli.is_one_shot() {
@@ -4122,7 +4149,10 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
 
         while let Some(message) = stream.next().await {
             match message {
-                Ok(message) => self.handle_chat_response(message, &mut writer).await?,
+                Ok(message) => {
+                    self.handle_chat_response(message, &mut writer, status)
+                        .await?
+                }
                 Err(err) => {
                     writer.finish()?;
                     self.spinner.stop(None)?;
@@ -4241,6 +4271,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         &mut self,
         message: ChatResponse,
         writer: &mut StreamingWriter<A>,
+        status: &mut StatusLine,
     ) -> Result<()> {
         if message.is_empty() {
             return Ok(());
@@ -4325,8 +4356,18 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
             ChatResponse::TaskReasoning { content } => {
                 writer.write_dimmed(&content)?;
             }
+            ChatResponse::ContextUsage { tokens, compaction_limit, context_window } => {
+                status.tokens = Some(tokens);
+                status.compaction_limit = compaction_limit;
+                status.context_window = context_window;
+                // The agent can switch the branch while it works.
+                status.branch = get_git_branch(&self.state.cwd);
+                self.spinner.set_status(status.parts());
+            }
             ChatResponse::TaskComplete => {
                 writer.finish()?;
+                self.spinner.stop(None)?;
+                self.spinner.set_status(Vec::new());
                 if let Some(conversation_id) = self.state.conversation_id {
                     self.writeln_title(
                         TitleFormat::debug("Finished").sub_title(conversation_id.into_string()),

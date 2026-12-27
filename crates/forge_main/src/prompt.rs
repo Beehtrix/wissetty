@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 use std::fmt::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use convert_case::{Case, Casing};
 use derive_setters::Setters;
@@ -44,7 +44,7 @@ impl ForgePrompt {
     /// Creates a new `ForgePrompt`, resolving the git branch once at
     /// construction time.
     pub fn new(cwd: PathBuf, agent_id: AgentId) -> Self {
-        let git_branch = get_git_branch();
+        let git_branch = get_git_branch(&cwd);
         Self {
             cwd,
             usage: None,
@@ -56,7 +56,7 @@ impl ForgePrompt {
     }
 
     pub fn refresh(&mut self) -> &mut Self {
-        let git_branch = get_git_branch();
+        let git_branch = get_git_branch(&self.cwd);
         self.git_branch = git_branch;
         self
     }
@@ -207,9 +207,10 @@ impl ForgePrompt {
     }
 }
 
-/// Gets the current git branch name if available
-fn get_git_branch() -> Option<String> {
-    let repo = gix::discover(".").ok()?;
+/// Gets the name of the git branch that is checked out in a directory, if
+/// available
+pub(crate) fn get_git_branch(directory: &Path) -> Option<String> {
+    let repo = gix::discover(directory).ok()?;
     let head = repo.head().ok()?;
     head.referent_name().map(|r| r.shorten().to_string())
 }

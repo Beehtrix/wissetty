@@ -6,7 +6,7 @@ use derive_setters::Setters;
 use forge_config::ForgeConfig;
 use forge_domain::{
     Agent, AgentId, Attachment, ChatCompletionMessage, ChatResponse, Context, Conversation,
-    Environment, Event, File, MessageEntry, Metrics, ModelId, ProviderId, Role, Template,
+    Environment, Event, File, MessageEntry, Metrics, Model, ModelId, ProviderId, Role, Template,
     ToolCallFull, ToolDefinition, ToolResult,
 };
 
@@ -31,6 +31,7 @@ pub struct TestContext {
     pub current_time: DateTime<Local>,
     pub title: Option<String>,
     pub model: ModelId,
+    pub models: Vec<Model>,
     pub attachments: Vec<Attachment>,
 
     // Initial metrics to apply to the conversation
@@ -49,6 +50,7 @@ impl Default for TestContext {
     fn default() -> Self {
         Self {
             model: ModelId::new("openai/gpt-1"),
+            models: Default::default(),
             output: TestOutput::default(),
             current_time: Local::now(),
             mock_assistant_responses: Default::default(),

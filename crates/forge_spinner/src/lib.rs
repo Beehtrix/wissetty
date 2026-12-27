@@ -1,6 +1,6 @@
 use std::io::IsTerminal;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -13,6 +13,35 @@ const TICK_DURATION_MS: u64 = 60;
 const TICKS: &[&str; 10] = &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const MIN_TERMINAL_WIDTH: usize = 12;
 const WRAP_GUARD_COLUMNS: usize = 8;
+const STATUS_INDENT: &str = "  ";
+const STATUS_SEPARATOR: &str = " · ";
+/// Moves to the start of the row and erases from there to the end of the
+/// screen, so that the status row and rows wrapped by the terminal go too.
+const CLEAR_ROWS: &str = "\r\x1b[J";
+
+/// One part of the status row below the spinner.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StatusPart {
+    text: String,
+    rank: u8,
+}
+
+impl StatusPart {
+    /// Creates a part of the status row.
+    ///
+    /// # Arguments
+    ///
+    /// * `text` - The text to show, without control characters
+    /// * `rank` - The importance; parts with the lowest rank are left out first
+    ///   when the terminal is too narrow
+    pub fn new(text: impl Into<String>, rank: u8) -> Self {
+        Self { text: text.into(), rank }
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|error| error.into_inner())
+}
 
 fn terminal_width() -> usize {
     terminal_size::terminal_size()
@@ -36,6 +65,46 @@ fn truncate_to_visible_width(value: &str, max_width: usize) -> String {
     output
 }
 
+fn max_line_width(terminal_width: usize) -> usize {
+    terminal_width
+        .saturating_sub(WRAP_GUARD_COLUMNS)
+        .max(MIN_TERMINAL_WIDTH)
+}
+
+/// Joins the parts that fit into the terminal, or returns `None` when there is
+/// nothing to show.
+fn status_text(parts: &[StatusPart], terminal_width: usize) -> Option<String> {
+    let max_width = max_line_width(terminal_width)
+        .min(terminal_width.saturating_sub(1))
+        .saturating_sub(visible_width(STATUS_INDENT));
+    let mut parts: Vec<_> = parts.iter().collect();
+
+    loop {
+        let texts: Vec<_> = parts.iter().map(|part| part.text.as_str()).collect();
+        let text = texts.join(STATUS_SEPARATOR);
+        if parts.len() <= 1 || visible_width(&text) <= max_width {
+            let text = truncate_to_visible_width(&text, max_width);
+            return (!text.is_empty()).then_some(text);
+        }
+        let lowest = parts.iter().map(|part| part.rank).min();
+        if let Some(index) = parts.iter().position(|part| Some(part.rank) == lowest) {
+            parts.remove(index);
+        }
+    }
+}
+
+/// Builds the output of one tick. With a status the cursor returns to the
+/// first row, so that the next tick and clearing start there.
+fn frame(line: &str, status: Option<&str>) -> String {
+    match status {
+        Some(status) => {
+            let status = status.dimmed();
+            format!("{CLEAR_ROWS}{line}\r\n{STATUS_INDENT}{status}\x1b[1A\r")
+        }
+        None => format!("{CLEAR_ROWS}{line}"),
+    }
+}
+
 fn styled_loader_line(
     tick: &str,
     message: &str,
@@ -44,9 +113,7 @@ fn styled_loader_line(
 ) -> String {
     let elapsed = format_elapsed_time(elapsed);
     let suffix = "· Ctrl+C to interrupt";
-    let max_width = terminal_width
-        .saturating_sub(WRAP_GUARD_COLUMNS)
-        .max(MIN_TERMINAL_WIDTH);
+    let max_width = max_line_width(terminal_width);
 
     let tick = tick.green().to_string();
     let elapsed = elapsed.white().to_string();
@@ -69,15 +136,25 @@ struct ActiveSpinner<P: ConsoleWriter> {
     started_at: Instant,
     accumulated_elapsed: Duration,
     printer: Arc<P>,
+    /// Held while the rows are drawn or cleared, so that a tick cannot draw
+    /// after `pause` has cleared them.
+    draw: Arc<Mutex<()>>,
 }
 
 impl<P: ConsoleWriter + 'static> ActiveSpinner<P> {
-    fn start(printer: Arc<P>, accumulated_elapsed: Duration, message: String) -> Self {
+    fn start(
+        printer: Arc<P>,
+        accumulated_elapsed: Duration,
+        message: String,
+        status: Arc<Mutex<Vec<StatusPart>>>,
+    ) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let paused = Arc::new(AtomicBool::new(false));
         let stop_signal = Arc::clone(&stop);
         let paused_signal = Arc::clone(&paused);
         let thread_printer = Arc::clone(&printer);
+        let draw = Arc::new(Mutex::new(()));
+        let thread_draw = Arc::clone(&draw);
         let started_at = Instant::now();
 
         let handle = thread::spawn(move || {
@@ -95,11 +172,19 @@ impl<P: ConsoleWriter + 'static> ActiveSpinner<P> {
                 let tick_index = ((elapsed.as_millis() / TICK_DURATION_MS as u128)
                     % TICKS.len() as u128) as usize;
                 let tick = TICKS.get(tick_index).unwrap_or(&"⠋");
-                let line = styled_loader_line(tick, &message, elapsed, terminal_width());
+                let width = terminal_width();
+                let line = styled_loader_line(tick, &message, elapsed, width);
 
-                if !stop_signal.load(Ordering::Acquire) && !paused_signal.load(Ordering::Acquire) {
-                    let _ = thread_printer.write_err(format!("\r\x1b[2K{line}").as_bytes());
-                    let _ = thread_printer.flush_err();
+                {
+                    let _draw = lock(&thread_draw);
+                    if !stop_signal.load(Ordering::Acquire)
+                        && !paused_signal.load(Ordering::Acquire)
+                    {
+                        let status = status_text(&lock(&status), width);
+                        let frame = frame(&line, status.as_deref());
+                        let _ = thread_printer.write_err(frame.as_bytes());
+                        let _ = thread_printer.flush_err();
+                    }
                 }
 
                 thread::park_timeout(Duration::from_millis(TICK_DURATION_MS));
@@ -113,6 +198,7 @@ impl<P: ConsoleWriter + 'static> ActiveSpinner<P> {
             started_at,
             accumulated_elapsed,
             printer,
+            draw,
         }
     }
 }
@@ -123,9 +209,12 @@ impl<P: ConsoleWriter> ActiveSpinner<P> {
     }
 
     fn pause(&self) {
-        let was_paused = self.paused.swap(true, Ordering::AcqRel);
-        if !was_paused {
-            self.clear_line();
+        {
+            let _draw = lock(&self.draw);
+            let was_paused = self.paused.swap(true, Ordering::AcqRel);
+            if !was_paused {
+                self.clear_rows();
+            }
         }
         if let Some(handle) = &self.handle {
             handle.thread().unpark();
@@ -139,8 +228,8 @@ impl<P: ConsoleWriter> ActiveSpinner<P> {
         }
     }
 
-    fn clear_line(&self) {
-        let _ = self.printer.write_err(b"\r\x1b[2K");
+    fn clear_rows(&self) {
+        let _ = self.printer.write_err(CLEAR_ROWS.as_bytes());
         let _ = self.printer.flush_err();
     }
 
@@ -153,7 +242,7 @@ impl<P: ConsoleWriter> ActiveSpinner<P> {
             let _ = handle.join();
         }
         let elapsed = self.elapsed();
-        self.clear_line();
+        self.clear_rows();
         elapsed
     }
 }
@@ -167,7 +256,7 @@ impl<P: ConsoleWriter> Drop for ActiveSpinner<P> {
         if let Some(handle) = self.handle.take() {
             let _ = handle.join();
         }
-        self.clear_line();
+        self.clear_rows();
     }
 }
 
@@ -201,7 +290,8 @@ fn format_elapsed_time(duration: Duration) -> String {
 /// Manages spinner functionality for the UI.
 ///
 /// Renders the loader through a resize-safe manual terminal writer that clears
-/// and redraws a single truncated line on each tick. Accumulated time is
+/// and redraws a truncated line on each tick, and below it the status row if
+/// there is one. Accumulated time is
 /// preserved across start/stop cycles so paused output can resume without
 /// resetting the elapsed timer.
 pub struct SpinnerManager<P: ConsoleWriter> {
@@ -209,6 +299,8 @@ pub struct SpinnerManager<P: ConsoleWriter> {
     accumulated_elapsed: Duration,
     word_index: Option<usize>,
     message: Option<String>,
+    /// Parts of the status row, read by the render thread on every tick.
+    status: Arc<Mutex<Vec<StatusPart>>>,
     printer: Arc<P>,
     /// Whether stderr is a terminal. When false, the spinner thread is never
     /// started and no ANSI escape codes are emitted, keeping piped output
@@ -225,6 +317,7 @@ impl<P: ConsoleWriter + 'static> SpinnerManager<P> {
             accumulated_elapsed: Duration::ZERO,
             word_index: None,
             message: None,
+            status: Default::default(),
             printer,
             is_terminal: std::io::stderr().is_terminal(),
         }
@@ -263,7 +356,12 @@ impl<P: ConsoleWriter + 'static> SpinnerManager<P> {
 
         self.message = Some(word.clone());
 
-        let spinner = ActiveSpinner::start(self.printer.clone(), self.accumulated_elapsed, word);
+        let spinner = ActiveSpinner::start(
+            self.printer.clone(),
+            self.accumulated_elapsed,
+            word,
+            self.status.clone(),
+        );
         self.spinner = Some(spinner);
 
         Ok(())
@@ -310,12 +408,23 @@ impl<P: ConsoleWriter + 'static> SpinnerManager<P> {
         Ok(())
     }
 
-    /// Resets the elapsed time to zero.
+    /// Sets the status row below the spinner. It appears with the next tick and
+    /// stays when the spinner is stopped and started again.
+    ///
+    /// # Arguments
+    ///
+    /// * `parts` - The parts in display order; an empty list removes the row
+    pub fn set_status(&mut self, parts: Vec<StatusPart>) {
+        *lock(&self.status) = parts;
+    }
+
+    /// Resets the elapsed time to zero and removes the status row.
     /// Call this when starting a completely new task/conversation.
     pub fn reset(&mut self) {
         self.accumulated_elapsed = Duration::ZERO;
         self.word_index = None;
         self.message = None;
+        self.set_status(Vec::new());
     }
 
     /// Writes a line to stdout, suspending the spinner if active.
@@ -390,7 +499,7 @@ mod tests {
     use forge_domain::ConsoleWriter;
     use pretty_assertions::assert_eq;
 
-    use super::{SpinnerManager, format_elapsed_time};
+    use super::{SpinnerManager, StatusPart, format_elapsed_time, frame, status_text};
 
     /// A simple printer that writes directly to stdout/stderr.
     /// Used for testing when synchronized output is not needed.
@@ -523,6 +632,7 @@ mod tests {
         let mut fixture_spinner = SpinnerManager::new(fixture_printer.clone());
         fixture_spinner.set_terminal_for_testing(false);
 
+        fixture_spinner.set_status(fixture_status());
         fixture_spinner.start(Some("Thinking")).unwrap();
         fixture_spinner.set_message("Compacting").unwrap();
         fixture_spinner.write_ln("answer").unwrap();
@@ -555,6 +665,84 @@ mod tests {
         fixture_spinner.stop(None).unwrap();
 
         let expected = (Some(true), Some(true));
+        assert_eq!(actual, expected);
+    }
+
+    fn fixture_status() -> Vec<StatusPart> {
+        vec![
+            StatusPart::new("agent", 2),
+            StatusPart::new("directory", 1),
+            StatusPart::new("context", 3),
+        ]
+    }
+
+    #[test]
+    fn test_status_text_drops_lowest_rank_first() {
+        let fixture = fixture_status();
+
+        let actual = [80, 30, 20, 13, 2].map(|width| status_text(&fixture, width));
+
+        let expected = [
+            Some("agent · directory · context".to_string()),
+            Some("agent · context".to_string()),
+            Some("context".to_string()),
+            Some("context".to_string()),
+            None,
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_status_text_truncates_last_part() {
+        let fixture = vec![StatusPart::new("a long directory", 1)];
+
+        let actual = status_text(&fixture, 20);
+
+        let expected = Some("a long dir".to_string());
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_frame_returns_to_first_row_only_with_status() {
+        colored::control::set_override(false);
+
+        let actual = (frame("line", Some("status")), frame("line", None));
+
+        let expected = (
+            "\r\x1b[Jline\r\n  status\x1b[1A\r".to_string(),
+            "\r\x1b[Jline".to_string(),
+        );
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_spinner_draws_status_and_clears_it_on_pause() {
+        let fixture_printer = Arc::new(RecordingPrinter::default());
+        let mut fixture_spinner = SpinnerManager::new(fixture_printer.clone());
+        fixture_spinner.set_terminal_for_testing(true);
+        fixture_spinner.set_status(fixture_status());
+
+        fixture_spinner.start(Some("Thinking")).unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+        fixture_spinner.pause();
+        let paused = fixture_printer.output().1;
+        std::thread::sleep(Duration::from_millis(200));
+        let later = fixture_printer.output().1;
+
+        assert!(paused.contains("agent · directory · context"));
+        assert!(paused.ends_with("\r\x1b[J"));
+        assert_eq!(later, paused);
+    }
+
+    #[test]
+    fn test_spinner_reset_removes_status() {
+        let mut fixture_spinner = fixture_spinner();
+        fixture_spinner.set_status(fixture_status());
+
+        fixture_spinner.reset();
+
+        let actual = fixture_spinner.status.lock().unwrap().clone();
+        let expected = Vec::new();
         assert_eq!(actual, expected);
     }
 

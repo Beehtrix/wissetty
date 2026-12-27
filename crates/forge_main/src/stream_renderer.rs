@@ -7,7 +7,7 @@ use bstr::ByteSlice;
 use colored::Colorize;
 use forge_domain::ConsoleWriter;
 use forge_markdown_stream::StreamdownRenderer;
-use forge_spinner::SpinnerManager;
+use forge_spinner::{SpinnerManager, StatusPart};
 
 /// Shared spinner wrapper that encapsulates locking for thread-safe spinner
 /// operations.
@@ -54,7 +54,15 @@ impl<P: ConsoleWriter + 'static> SharedSpinner<P> {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).resume()
     }
 
-    /// Resets the stopwatch to zero.
+    /// Sets the status row below the spinner; an empty list removes it.
+    pub fn set_status(&self, parts: Vec<StatusPart>) {
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .set_status(parts)
+    }
+
+    /// Resets the stopwatch to zero and removes the status row.
     pub fn reset(&self) {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).reset()
     }

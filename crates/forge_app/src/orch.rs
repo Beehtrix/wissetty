@@ -272,6 +272,12 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
 
         let mut request_count = 0;
 
+        let context_window = self
+            .models
+            .iter()
+            .find(|model| model.id == model_id)
+            .and_then(|model| model.context_length);
+
         // Retrieve the number of requests allowed per tick.
         let max_requests_per_turn = self.agent.max_requests_per_turn;
         let tool_context =
@@ -290,6 +296,13 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
             self.hook
                 .handle(&request_event, &mut self.conversation)
                 .await?;
+
+            self.send(ChatResponse::ContextUsage {
+                tokens: context.token_count(),
+                compaction_limit: self.agent.compact.token_threshold,
+                context_window,
+            })
+            .await?;
 
             let message = crate::retry::retry_with_config(
                 &self.config.clone().retry.unwrap_or_default(),

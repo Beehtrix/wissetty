@@ -1,6 +1,6 @@
 use forge_domain::{
-    ChatCompletionMessage, ChatResponse, Content, EventValue, FinishReason, ProviderId,
-    ReasoningConfig, Role, ToolCallArguments, ToolCallFull, ToolOutput, ToolResult,
+    ChatCompletionMessage, ChatResponse, Compact, Content, EventValue, FinishReason, Model,
+    ProviderId, ReasoningConfig, Role, ToolCallArguments, ToolCallFull, ToolOutput, ToolResult,
 };
 use pretty_assertions::assert_eq;
 use serde_json::json;
@@ -128,6 +128,41 @@ async fn test_empty_responses() {
         .count();
 
     assert_eq!(retry_attempts, 3, "Should retry 3 times")
+}
+
+#[tokio::test]
+async fn test_context_usage_is_sent_before_each_request() {
+    let tool_call = ToolCallFull::new("fs_read")
+        .arguments(ToolCallArguments::from(json!({"path": "test.txt"})));
+    let tool_result = ToolResult::new("fs_read").output(Ok(ToolOutput::text("file content")));
+    let mut model = Model::new("openai/gpt-1");
+    model.context_length = Some(200_000);
+    let mut fixture = TestContext::default()
+        .models(vec![model])
+        .mock_tool_call_responses(vec![(tool_call.clone(), tool_result)])
+        .mock_assistant_responses(vec![
+            ChatCompletionMessage::assistant("Reading file").tool_calls(vec![tool_call.into()]),
+            ChatCompletionMessage::assistant("Done").finish_reason(FinishReason::Stop),
+        ]);
+    fixture.agent = fixture
+        .agent
+        .compact(Compact::new().token_threshold(90_000_usize));
+
+    fixture.run("Read a file").await.unwrap();
+
+    let actual: Vec<_> = fixture
+        .output
+        .chat_responses
+        .iter()
+        .filter_map(|response| match response {
+            Ok(ChatResponse::ContextUsage { tokens, compaction_limit, context_window }) => {
+                Some((**tokens > 0, *compaction_limit, *context_window))
+            }
+            _ => None,
+        })
+        .collect();
+    let expected = vec![(true, Some(90_000), Some(200_000)); 2];
+    assert_eq!(actual, expected);
 }
 
 #[tokio::test]
