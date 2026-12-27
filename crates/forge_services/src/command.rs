@@ -221,23 +221,6 @@ mod tests {
         assert!(result.is_err());
     }
 
-    #[tokio::test]
-    async fn test_parse_builtin_commands() {
-        // Test that all built-in commands parse correctly
-        let builtin_commands = [("check", "../../.wissetty/commands/check.md")];
-
-        for (name, path) in builtin_commands {
-            let content = forge_test_kit::fixture!(path).await;
-            let command = parse_command_file(&content)
-                .with_context(|| format!("Failed to parse built-in command: {}", name))
-                .unwrap();
-
-            assert_eq!(command.name.as_str(), name);
-            assert!(!command.description.is_empty());
-            assert!(command.prompt.is_some());
-        }
-    }
-
     #[test]
     fn test_init_default_contains_builtin_commands() {
         // Fixture

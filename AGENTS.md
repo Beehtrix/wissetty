@@ -95,11 +95,14 @@ This document contains guidelines and best practices for AI agents working with 
 
 Always verify changes by running tests and linting the codebase
 
-1. Run crate specific tests to ensure they pass.
+1. Run the checks of the CI with the script of the skill `run-quality-check`. It changes no file and reports only the failures. While working, run a single check or crate, and run all checks at the end:
 
    ```
-   cargo insta test --accept
+   python3 .wissetty/skills/run-quality-check/scripts/quality_check.py test -p forge_app
+   python3 .wissetty/skills/run-quality-check/scripts/quality_check.py
    ```
+
+   When a snapshot test fails, look at the difference first. Accept the new snapshot with `cargo insta test --accept` only when the change is intended.
 
 2. **Build Guidelines**:
    - **NEVER** run `cargo build --release` unless absolutely necessary (e.g., performance testing, creating binaries for distribution)
