@@ -382,15 +382,6 @@
           "$ref": "#/$defs/double",
           "default": 0.0
         },
-        "max_tokens": {
-          "description": "Maximum number of tokens to keep after compaction",
-          "type": [
-            "integer",
-            "null"
-          ],
-          "format": "uint",
-          "minimum": 0
-        },
         "message_threshold": {
           "description": "Maximum number of messages before triggering compaction",
           "type": [
@@ -399,13 +390,6 @@
           ],
           "format": "uint",
           "minimum": 0
-        },
-        "model": {
-          "description": "Model ID to use for compaction, useful when compacting with a\ncheaper/faster model. If not specified, the root level model will be\nused.",
-          "type": [
-            "string",
-            "null"
-          ]
         },
         "on_turn_end": {
           "description": "Whether to trigger compaction when the last message is from a user",

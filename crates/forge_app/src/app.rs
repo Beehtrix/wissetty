@@ -89,8 +89,7 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ForgeAp
             .get_agent(&agent_id)
             .await?
             .ok_or(crate::Error::AgentNotFound(agent_id.clone()))?
-            .apply_config(&forge_config)
-            .set_compact_model_if_none();
+            .apply_config(&forge_config);
 
         let agent_provider = agent_provider_resolver
             .get_provider(Some(agent.id.clone()))
@@ -256,10 +255,7 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ForgeAp
         };
 
         // Get compact config from the agent
-        let compact = agent
-            .apply_config(&forge_config)
-            .set_compact_model_if_none()
-            .compact;
+        let compact = agent.apply_config(&forge_config).compact;
 
         // Apply compaction using the Compactor
         let environment = self.services.get_environment();
