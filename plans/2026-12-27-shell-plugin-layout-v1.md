@@ -13,16 +13,16 @@ Issue #131: every shell has its own directory in `shell-plugin/` with the same l
 
 ## Status
 
-- Done: nothing yet
-- Next: task 1
+- Done: tasks 1 to 4
+- Next: task 5
 - Open questions: none
 
 ## Implementation Plan
 
-- [ ] 1. Move the ZSH files with `git mv` to `shell-plugin/zsh/`: `lib/`, `doctor.zsh`, `keyboard.zsh`, and `forge.setup.zsh` and `forge.theme.zsh` as `setup.zsh` and `theme.zsh`. Rename `forge.setup.bash` and `forge.theme.bash` in `shell-plugin/bash/` to `setup.bash` and `theme.bash`. Change the paths in `crates/forge_main/src/shell/spec.rs:6-83` in the same commit, including the one of `ZSH_PLUGIN_LIB`. The content of the scripts stays the same, except for the comment in `shell-plugin/bash/lib/dispatcher.bash:98`, which names the old path of the ZSH dispatcher; the generator leaves comments out. Proof: the snapshots do not change, and the comparison in the verification criteria.
-- [ ] 2. Delete `shell-plugin/forge.plugin.zsh`. The program does not embed it, and it is a second, incomplete list of the modules. Change the module comment in `crates/forge_main/src/cli.rs:6`, the only reference to it, to name `shell-plugin/zsh/`.
-- [ ] 3. Add `ps1` to the file types that `test_removed_hosts_stay_out_of_the_sources` in `crates/forge_ci/tests/guard.rs:65` reads, so that the PowerShell scripts are checked once #87 is merged.
-- [ ] 4. Update `shell-plugin/README.md` to describe the layout. Add decision record 0009 (0008 is taken by the PowerShell branch) with its row in `docs/decisions/README.md`: the ZSH scripts move to `shell-plugin/zsh/`, against one rejected item of 0006. Note this in the status of 0006, in the record and in the table; the rest of 0006 stays in force.
+- [x] 1. Move the ZSH files with `git mv` to `shell-plugin/zsh/`: `lib/`, `doctor.zsh`, `keyboard.zsh`, and `forge.setup.zsh` and `forge.theme.zsh` as `setup.zsh` and `theme.zsh`. Rename `forge.setup.bash` and `forge.theme.bash` in `shell-plugin/bash/` to `setup.bash` and `theme.bash`. Change the paths in `crates/forge_main/src/shell/spec.rs:6-83` in the same commit, including the one of `ZSH_PLUGIN_LIB`. The content of the scripts stays the same, except for the comment in `shell-plugin/bash/lib/dispatcher.bash:98`, which names the old path of the ZSH dispatcher; the generator leaves comments out. Proof: the snapshots do not change, and the comparison in the verification criteria.
+- [x] 2. Delete `shell-plugin/forge.plugin.zsh`. The program does not embed it, and it is a second, incomplete list of the modules. Change the module comment in `crates/forge_main/src/cli.rs:6`, to name `shell-plugin/zsh/`.
+- [x] 3. Add `ps1` to the file types that `test_removed_hosts_stay_out_of_the_sources` in `crates/forge_ci/tests/guard.rs:65` reads, so that the PowerShell scripts are checked once #87 is merged.
+- [x] 4. Update `shell-plugin/README.md` to describe the layout. Add decision record 0009 (the PowerShell branch uses this number too; the branch that is merged second takes the next one) with its row in `docs/decisions/README.md`: the ZSH scripts move to `shell-plugin/zsh/`, against one rejected item of 0006. Note this at that item of 0006, which stays in force: a test allows no other status.
 - [ ] 5. Run all checks of `run-quality-check`, then remove this plan.
 
 ## Verification Criteria
@@ -40,4 +40,4 @@ Issue #131: every shell has its own directory in `shell-plugin/` with the same l
 ## Potential Risks and Mitigations
 
 1. **Open branches change the moved files**
-   Mitigation: git follows renames of unchanged files, so edits in `lib/` merge. The branch that is merged second has to adjust the paths in `spec.rs` and the README by hand.
+   Mitigation: git follows renames of unchanged files, so edits in `lib/` merge. The branch that is merged second has to adjust the paths in `spec.rs`, the README and the number of its decision record by hand.

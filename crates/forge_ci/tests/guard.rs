@@ -62,7 +62,10 @@ fn test_removed_packages_stay_out_of_the_lockfile() {
 #[test]
 fn test_removed_hosts_stay_out_of_the_sources() {
     let mut fixture = read_files(&root().join("crates"), &["rs", "json", "toml"]);
-    fixture.extend(read_files(&root().join("shell-plugin"), &["zsh", "bash"]));
+    fixture.extend(read_files(
+        &root().join("shell-plugin"),
+        &["zsh", "bash", "ps1"],
+    ));
     fixture.retain(|(path, _)| !path.ends_with("forge_ci/tests/guard.rs"));
     assert!(!fixture.is_empty());
 
