@@ -13,8 +13,8 @@ Issue #87: the `:` commands, completion, prompt status and diagnostics of the ZS
 
 ## Status
 
-- **Done:** tasks 1 to 8, tested with 7.4.22 and 7.7.1 on Linux.
-- **Next:** task 9.
+- **Done:** tasks 1 to 9, tested with 7.4.22 and 7.7.1 on Linux.
+- **Next:** task 10.
 - **Open questions:** none. Windows is tested only in CI.
 
 ## Implementation Plan
@@ -27,7 +27,7 @@ Issue #87: the `:` commands, completion, prompt status and diagnostics of the ZS
 - [x] 6. Completion: Tab opens the picker for `:command`, for `@` words on `:` lines and for a lone `@` elsewhere; otherwise it calls what Tab had, so splatting (`@name`) still completes. The clap generator completes the CLI. Proof: terminal tests.
 - [x] 7. Context and status: the wrapper records recent commands, exit codes and times, but only commands that PSReadLine's `AddToHistoryHandler` admits to the history file, and none with `HistorySaveStyle` `SaveNothing`; it obeys `WISSETTY_TERM` and `WISSETTY_TERM_MAX_COMMANDS`; the theme puts agent, model and tokens in front of the user's prompt and keeps `$?` and `$LASTEXITCODE`. `PromptStyle` gets a variant with plain ANSI. Proof: unit test for the style; terminal tests for status, context, its settings and both exclusions.
 - [x] 8. `setup`, `doctor`, `keyboard` for PowerShell (`shell/setup.rs`, `ui.rs`, `shell-plugin/powershell/*.ps1`). `pwsh` reports its version, `$PROFILE` (current user, console host) and the effective execution policy. The existing setup code writes block and backup and now also creates the folder; the questions about fonts and editor, which write `export` lines, are skipped. If the policy is `Restricted` or `AllSigned`, setup prints the command that changes it. The block checks version and PSReadLine and reads the plugin as UTF-8. Without `pwsh`, setup names the required version. Proof: snapshots; tests with the real binary for rerun, backup, policy and missing `pwsh`.
-- [ ] 9. Windows fixes. `command_generator.rs` uses a shell name passed by the plugin for `:suggest` only, and its template gets a PowerShell rule. The preview in `forge_select` no longer takes a shell string: the conversation picker passes its two programs with arguments, the file picker a path, shown as a directory listing, with `bat`, or read in-process. Proof: snapshot of the generator prompt; unit tests of both previews with quotes in names, also on Windows.
+- [x] 9. Windows fixes. `command_generator.rs` uses a shell name passed by the plugin for `:suggest` only, and its template gets a PowerShell rule. The preview in `forge_select` no longer takes a shell string: the conversation picker passes its two programs with arguments, the file picker a path, shown as a directory listing, with `bat`, or read in-process. Proof: snapshot of the generator prompt; unit tests of both previews with quotes in names, also on Windows.
 - [ ] 10. Tests in CI and documentation. `crates/forge_main/tests/powershell/` needs the feature on Linux and uses `portable-pty` (ConPTY and Unix) and a recording stand-in for the binary. `forge_ci` generates a job for Linux and Windows with 7.4.22 and 7.7.1, checked by checksum, and one 5.1 check; on Windows it checks that `wissetty zsh` does not exist. Write `docs/powershell.md`, update pages that name the shells, README, startup tip, release notes and a decision record. Proof: workflow test of `forge_ci`.
 
 ## Verification Criteria

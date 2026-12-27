@@ -45,13 +45,19 @@ where
     /// commands, exit codes, and timestamps.
     pub async fn generate(&self, prompt: UserPrompt) -> Result<String> {
         // Get system information for context
-        let env = self.services.get_environment();
+        let mut env = self.services.get_environment();
+        // The PowerShell plugin names its shell, because no system variable does
+        let plugin_shell = self.services.get_env_var("_WISSETTY_SUGGEST_SHELL");
+        let powershell = plugin_shell.is_some();
+        if let Some(shell) = plugin_shell {
+            env.shell = shell;
+        }
 
         let files = self.services.list_current_directory().await?;
 
         let rendered_system_prompt = TemplateEngine::default().render(
             "wissetty-command-generator-prompt.md",
-            &serde_json::json!({"env": env, "files": files}),
+            &serde_json::json!({"env": env, "files": files, "powershell": powershell}),
         )?;
 
         // Get required services and data - use suggest config if available,
@@ -171,16 +177,14 @@ mod tests {
             exit_codes: &str,
             timestamps: &str,
         ) -> Arc<Self> {
+            self.with_env_var("_WISSETTY_TERM_COMMANDS", commands)
+                .with_env_var("_WISSETTY_TERM_EXIT_CODES", exit_codes)
+                .with_env_var("_WISSETTY_TERM_TIMESTAMPS", timestamps)
+        }
+
+        fn with_env_var(self: Arc<Self>, name: &str, value: &str) -> Arc<Self> {
             let mut env_vars = self.env_vars.clone();
-            env_vars.insert("_WISSETTY_TERM_COMMANDS".to_string(), commands.to_string());
-            env_vars.insert(
-                "_WISSETTY_TERM_EXIT_CODES".to_string(),
-                exit_codes.to_string(),
-            );
-            env_vars.insert(
-                "_WISSETTY_TERM_TIMESTAMPS".to_string(),
-                timestamps.to_string(),
-            );
+            env_vars.insert(name.to_string(), value.to_string());
             Arc::new(Self {
                 files: self.files.clone(),
                 response: self.response.clone(),
@@ -351,6 +355,22 @@ mod tests {
             .unwrap();
 
         assert_eq!(actual, "ls -la");
+        let captured_context = fixture.captured_context.lock().await.clone().unwrap();
+        insta::assert_yaml_snapshot!(captured_context);
+    }
+
+    #[tokio::test]
+    async fn test_generate_for_powershell() {
+        let fixture = MockServices::new(r#"{"command": "Get-ChildItem"}"#, vec![])
+            .with_env_var("_WISSETTY_SUGGEST_SHELL", "PowerShell 7");
+        let generator = CommandGenerator::new(fixture.clone());
+
+        let actual = generator
+            .generate(UserPrompt::from("list all files".to_string()))
+            .await
+            .unwrap();
+
+        assert_eq!(actual, "Get-ChildItem");
         let captured_context = fixture.captured_context.lock().await.clone().unwrap();
         insta::assert_yaml_snapshot!(captured_context);
     }

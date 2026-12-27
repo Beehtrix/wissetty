@@ -1,7 +1,10 @@
+use std::fs::File;
+use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Arc;
 
-use forge_select::{ForgeWidget, PreviewLayout, PreviewPlacement, SelectRow};
+use forge_select::{ForgeWidget, PreviewLayout, PreviewPlacement, SelectRow, preview_output};
 use forge_walker::Walker;
 
 use crate::completer::CommandCompleter;
@@ -43,21 +46,6 @@ pub fn select_workspace_file(
         return Ok(None);
     }
 
-    let has_bat = std::process::Command::new("bat")
-        .arg("--version")
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .is_ok();
-    let cat_cmd = if has_bat {
-        "bat --color=always --style=numbers,changes --line-range=:500"
-    } else {
-        "cat"
-    };
-
-    let preview_cmd = format!(
-        "if [ -d {{}} ]; then ls -la --color=always {{}} 2>/dev/null || ls -la {{}}; else {cat_cmd} {{}}; fi"
-    );
     let rows: Vec<SelectRow> = files
         .into_iter()
         .map(|path| SelectRow {
@@ -70,10 +58,51 @@ pub fn select_workspace_file(
 
     Ok(ForgeWidget::select_rows("File ❯ ", rows)
         .query(Some(query.unwrap_or_default()))
-        .preview(Some(preview_cmd))
+        .preview(Some(preview_path))
         .preview_layout(PreviewLayout { placement: PreviewPlacement::Bottom, percent: 75 })
         .prompt()?
         .map(|row| row.raw))
+}
+
+/// Returns the entries of a directory or the start of a file.
+fn preview_path(row: &SelectRow) -> String {
+    let path = Path::new(&row.raw);
+    if path.is_dir() {
+        let mut list = Command::new("ls");
+        list.args(["-la", "--color=always", "--"]).arg(path);
+        // Windows has no `ls`
+        return preview_output(&mut list).unwrap_or_else(|_| list_directory(path));
+    }
+    let mut bat = Command::new("bat");
+    bat.args([
+        "--color=always",
+        "--style=numbers,changes",
+        "--line-range=:500",
+        "--",
+    ])
+    .arg(path);
+    preview_output(&mut bat).unwrap_or_else(|_| read_start(path))
+}
+
+/// Returns the sorted names in a directory, one on each line.
+fn list_directory(path: &Path) -> String {
+    let mut names: Vec<String> = std::fs::read_dir(path)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names.join("\n")
+}
+
+/// Returns the first part of a file, or the reason why it cannot be read.
+fn read_start(path: &Path) -> String {
+    let mut content = Vec::new();
+    match File::open(path).and_then(|file| file.take(64 * 1024).read_to_end(&mut content)) {
+        Ok(_) => String::from_utf8_lossy(&content).into_owned(),
+        Err(error) => error.to_string(),
+    }
 }
 
 pub struct InputCompleter {
@@ -149,6 +178,33 @@ mod tests {
         let actual = select_workspace_file(list_workspace_files(fixture.path()), None).unwrap();
 
         let expected = None;
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_preview_of_a_file_with_special_characters() {
+        let fixture = tempfile::tempdir().unwrap();
+        let path = fixture.path().join("it's $(a) file.txt");
+        std::fs::write(&path, "content").unwrap();
+        let path = path.to_string_lossy().into_owned();
+
+        let actual = preview_path(&SelectRow::new(path.clone(), path));
+
+        assert!(actual.contains("content"));
+    }
+
+    #[test]
+    fn test_preview_without_programs() {
+        let fixture = tempfile::tempdir().unwrap();
+        std::fs::write(fixture.path().join("b.txt"), "content").unwrap();
+        std::fs::create_dir(fixture.path().join("a b")).unwrap();
+
+        let actual = (
+            list_directory(fixture.path()),
+            read_start(&fixture.path().join("b.txt")),
+        );
+
+        let expected = ("a b\nb.txt".to_string(), "content".to_string());
         assert_eq!(actual, expected);
     }
 }
