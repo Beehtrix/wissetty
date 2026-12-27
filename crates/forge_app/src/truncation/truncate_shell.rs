@@ -136,7 +136,21 @@ fn tag_output(
     }
 }
 
-/// Truncates shell output and creates a temporary file if needed
+/// Returns whether [`truncate_shell_output`] shortens this stdout or stderr,
+/// because it has too many lines or a line that is too long.
+pub fn is_shell_output_truncated(
+    content: &str,
+    prefix_lines: usize,
+    suffix_lines: usize,
+    max_line_length: usize,
+) -> bool {
+    content.lines().count() > prefix_lines.saturating_add(suffix_lines)
+        || content
+            .lines()
+            .any(|line| line.chars().count() > max_line_length)
+}
+
+/// Truncates shell output to the first and last lines and shortens long lines
 pub fn truncate_shell_output(
     stdout: &str,
     stderr: &str,
@@ -205,6 +219,29 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn test_is_truncated_within_limits() {
+        // Four lines and five characters are exactly the limits. "é" has two
+        // bytes but is one character.
+        let fixture = "1\n2\n3\nééééé\n";
+        let actual = is_shell_output_truncated(fixture, 2, 2, 5);
+        assert!(!actual);
+    }
+
+    #[test]
+    fn test_is_truncated_with_too_many_lines() {
+        let fixture = "1\n2\n3\n4\n5";
+        let actual = is_shell_output_truncated(fixture, 2, 2, 5);
+        assert!(actual);
+    }
+
+    #[test]
+    fn test_is_truncated_with_one_long_line() {
+        let fixture = "123456";
+        let actual = is_shell_output_truncated(fixture, 2, 2, 5);
+        assert!(actual);
+    }
 
     #[test]
     fn test_no_truncation_needed() {
