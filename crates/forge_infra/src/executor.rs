@@ -1,15 +1,20 @@
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use bstr::ByteSlice;
 use forge_app::CommandInfra;
 use forge_domain::{CommandOutput, ConsoleWriter as OutputPrinterTrait, Environment};
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::Command;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, watch};
 
 use crate::console::StdConsoleWriter;
+
+/// How long the output is still read after a command has ended. A background
+/// process that the command started can keep the output open for much longer.
+const OUTPUT_GRACE_PERIOD: Duration = Duration::from_secs(1);
 
 /// Service for executing shell commands
 #[derive(Clone, Debug)]
@@ -108,20 +113,27 @@ impl ForgeCommandExecutorService {
         let mut stdout_pipe = child.stdout.take();
         let mut stderr_pipe = child.stderr.take();
 
+        let (ended, _) = watch::channel(false);
+        let wait = async {
+            let status = child.wait().await;
+            ended.send_replace(true);
+            status
+        };
+
         // Stream the output of the command to stdout and stderr concurrently
         let (status, stdout_buffer, stderr_buffer) = if silent {
             tokio::try_join!(
-                child.wait(),
-                stream(&mut stdout_pipe, io::sink()),
-                stream(&mut stderr_pipe, io::sink())
+                wait,
+                stream(&mut stdout_pipe, io::sink(), ended.subscribe()),
+                stream(&mut stderr_pipe, io::sink(), ended.subscribe())
             )?
         } else {
             let stdout_writer = OutputPrinterWriter::stdout(self.output_printer.clone());
             let stderr_writer = OutputPrinterWriter::stderr(self.output_printer.clone());
             let result = tokio::try_join!(
-                child.wait(),
-                stream(&mut stdout_pipe, stdout_writer),
-                stream(&mut stderr_pipe, stderr_writer)
+                wait,
+                stream(&mut stdout_pipe, stdout_writer, ended.subscribe()),
+                stream(&mut stderr_pipe, stderr_writer, ended.subscribe())
             )?;
 
             // If the command's stdout did not end with a newline, the terminal
@@ -136,9 +148,11 @@ impl ForgeCommandExecutorService {
             result
         };
 
-        // Drop happens after `try_join` due to <https://github.com/tokio-rs/tokio/issues/4309>
-        drop(stdout_pipe);
-        drop(stderr_pipe);
+        // This happens after `try_join` due to <https://github.com/tokio-rs/tokio/issues/4309>
+        // A background process may still write to the pipes. Closing them would
+        // end it with a broken pipe, so the rest is read and thrown away.
+        discard_rest(stdout_pipe);
+        discard_rest(stderr_pipe);
         drop(ready);
 
         Ok(CommandOutput {
@@ -184,11 +198,26 @@ impl Write for OutputPrinterWriter {
     }
 }
 
-/// reads the output from A and writes it to W
+/// Reads the rest of the output in the background, until its end.
+fn discard_rest<A: AsyncRead + Unpin + Send + 'static>(pipe: Option<A>) {
+    if let Some(mut pipe) = pipe {
+        tokio::spawn(async move { tokio::io::copy(&mut pipe, &mut tokio::io::sink()).await });
+    }
+}
+
+/// Reads the output from A and writes it to W. Stops at the end of the output,
+/// or [`OUTPUT_GRACE_PERIOD`] after `ended` became true.
 async fn stream<A: AsyncReadExt + Unpin, W: Write>(
     io: &mut Option<A>,
     mut writer: W,
+    mut ended: watch::Receiver<bool>,
 ) -> io::Result<Vec<u8>> {
+    let grace_period_over = async move {
+        let _ = ended.wait_for(|ended| *ended).await;
+        tokio::time::sleep(OUTPUT_GRACE_PERIOD).await;
+    };
+    tokio::pin!(grace_period_over);
+
     let mut output = Vec::new();
     if let Some(io) = io.as_mut() {
         let mut buff = [0; 1024];
@@ -197,7 +226,10 @@ async fn stream<A: AsyncReadExt + Unpin, W: Write>(
         // codepoint.
         let mut pending = Vec::<u8>::new();
         loop {
-            let n = io.read(&mut buff).await?;
+            let n = tokio::select! {
+                n = io.read(&mut buff) => n?,
+                _ = &mut grace_period_over => break,
+            };
             if n == 0 {
                 break;
             }
@@ -464,6 +496,55 @@ mod tests {
         assert_eq!(actual.stdout.trim(), expected.stdout.trim());
         assert_eq!(actual.stderr, expected.stderr);
         assert_eq!(actual.success(), expected.success());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_background_process_does_not_block_commands() {
+        let fixture = ForgeCommandExecutorService::new(test_env(), test_printer());
+        let start = std::time::Instant::now();
+
+        let mut actual = Vec::new();
+        for command in ["sleep 8 & echo first; echo problem >&2", "echo second"] {
+            let output = fixture
+                .execute_command(command.to_string(), PathBuf::from("."), true, None)
+                .await
+                .unwrap();
+            actual.push((output.stdout, output.stderr, output.exit_code));
+        }
+
+        let expected = vec![
+            ("first\n".to_string(), "problem\n".to_string(), Some(0)),
+            ("second\n".to_string(), String::new(), Some(0)),
+        ];
+        assert_eq!(actual, expected);
+        let elapsed = start.elapsed();
+        assert!(elapsed.as_secs() < 5, "took {elapsed:?}");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_background_process_can_write_after_the_command() {
+        let fixture = ForgeCommandExecutorService::new(test_env(), test_printer());
+        let dir = tempfile::tempdir().unwrap();
+        let command = "(sleep 3; echo late; echo late >&2; touch survived) & echo started";
+
+        let actual = fixture
+            .execute_command(command.to_string(), dir.path().to_path_buf(), true, None)
+            .await
+            .unwrap()
+            .stdout;
+
+        let expected = "started\n";
+        assert_eq!(actual, expected);
+        let survived = dir.path().join("survived");
+        for _ in 0..100 {
+            if survived.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert!(survived.exists());
     }
 
     mod write_lossy_utf8 {

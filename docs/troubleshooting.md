@@ -28,6 +28,7 @@ wissetty info             # version, paths, provider and model
 - **Errors about tools:** the model does not support tool calls. Choose another one, or set `tool_supported = false` to chat without tools.
 - **The agent stops and asks whether to continue:** it reached `max_requests_per_turn` or `max_tool_failure_per_turn`.
 - **A long command is cut off:** raise `tool_timeout_secs`.
+- **Output of a background process is missing:** Wissetty stops collecting output one second after the command itself has ended. Redirect the output of the process to a file.
 
 To see exactly what is sent, set `debug_requests` to a file path, repeat the prompt, and remove the setting again. The file contains your prompts and code.
 
