@@ -172,8 +172,8 @@ impl McpProtocolVersionSetting {
     }
 }
 
-/// Adds nothing for an absent field, because trust decisions are saved by the
-/// hash of the configuration and must stay valid.
+/// Adds nothing for an absent field, so that a new field does not change the
+/// key of a configuration that does not use it.
 impl Hash for McpProtocolVersionSetting {
     fn hash<H: Hasher>(&self, state: &mut H) {
         if let Self::Set(value) = self {
@@ -480,13 +480,10 @@ impl From<BTreeMap<ServerName, McpServerConfig>> for McpConfig {
 impl McpConfig {
     /// Compute a deterministic u64 identifier for this config.
     ///
-    /// Uses FNV-64 (a non-cryptographic but stable, seed-free hasher) so the
-    /// same config always produces the same key across process restarts.
-    /// This is required for persisted trust-store lookups: `DefaultHasher`
-    /// uses a random seed per-process and would produce a different value on
-    /// every restart, causing "Trust and remember" to be ignored.
-    /// `BTreeMap` ensures consistent field ordering regardless of insertion
-    /// order.
+    /// Uses FNV-64, which has no seed, so the same config has the same key
+    /// after a restart. `BTreeMap` makes it independent of insertion order.
+    /// A config with a given key can be constructed on purpose, so never use
+    /// the key for a trust decision.
     pub fn cache_key(&self) -> u64 {
         let mut hasher = fnv::FnvHasher::default();
         Hash::hash(self, &mut hasher);
@@ -509,22 +506,23 @@ pub enum McpTrustResponse {
 }
 
 /// Persists accepted and rejected MCP config hashes across restarts. A path
-/// maps to its content hash so that any modification to the file revokes the
-/// stored decision and triggers a new prompt.
+/// maps to the hash of its content so that any change of the configuration
+/// revokes the stored decision and triggers a new prompt. The hash must be a
+/// cryptographic one, because the author of the file is not trusted.
 #[derive(Default, Debug, Clone, Serialize, Deserialize)]
 pub struct McpTrustStore {
     #[serde(default)]
-    trusted: std::collections::HashMap<String, u64>,
+    trusted: std::collections::HashMap<String, String>,
     #[serde(default)]
-    rejected: std::collections::HashMap<String, u64>,
+    rejected: std::collections::HashMap<String, String>,
 }
 
 impl McpTrustStore {
     /// Returns true if the given path+hash pair has been previously accepted.
-    pub fn is_trusted(&self, path: &std::path::Path, content_hash: u64) -> bool {
+    pub fn is_trusted(&self, path: &std::path::Path, content_hash: &str) -> bool {
         self.trusted
             .get(&path.to_string_lossy().into_owned())
-            .is_some_and(|&stored| stored == content_hash)
+            .is_some_and(|stored| stored == content_hash)
     }
 
     /// Returns true if any version of the file at the given path is recorded as
@@ -535,15 +533,15 @@ impl McpTrustStore {
     }
 
     /// Returns true if the given path+hash pair has been previously rejected.
-    pub fn is_rejected(&self, path: &std::path::Path, content_hash: u64) -> bool {
+    pub fn is_rejected(&self, path: &std::path::Path, content_hash: &str) -> bool {
         self.rejected
             .get(&path.to_string_lossy().into_owned())
-            .is_some_and(|&stored| stored == content_hash)
+            .is_some_and(|stored| stored == content_hash)
     }
 
     /// Records an accepted trust decision for the given path and content hash.
     /// Clears any prior rejection for the same path.
-    pub fn remember(&mut self, path: std::path::PathBuf, content_hash: u64) {
+    pub fn remember(&mut self, path: std::path::PathBuf, content_hash: String) {
         let key = path.to_string_lossy().into_owned();
         self.rejected.remove(&key);
         self.trusted.insert(key, content_hash);
@@ -551,7 +549,7 @@ impl McpTrustStore {
 
     /// Records a rejected trust decision for the given path and content hash.
     /// Clears any prior acceptance for the same path.
-    pub fn reject(&mut self, path: std::path::PathBuf, content_hash: u64) {
+    pub fn reject(&mut self, path: std::path::PathBuf, content_hash: String) {
         let key = path.to_string_lossy().into_owned();
         self.trusted.remove(&key);
         self.rejected.insert(key, content_hash);
@@ -601,7 +599,7 @@ mod tests {
 
     #[test]
     fn test_mcp_config_hash_is_stable() {
-        // Trusted configurations are saved by this value
+        // The stored tool list is found by this value
         let fixture = McpConfig {
             mcp_servers: BTreeMap::from([
                 (

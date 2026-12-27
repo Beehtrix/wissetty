@@ -7,7 +7,7 @@ use bytes::Bytes;
 use forge_app::domain::{McpConfig, McpTrustResponse, McpTrustStore, Scope};
 use forge_app::{
     EnvironmentInfra, FileInfoInfra, FileReaderInfra, FileWriterInfra, KVStore, McpConfigManager,
-    McpServerInfra, UserInfra,
+    McpServerInfra, UserInfra, compute_hash,
 };
 use merge::Merge;
 use tokio::sync::Mutex;
@@ -17,7 +17,7 @@ pub struct ForgeMcpManager<I> {
     /// Project configs whose trust prompt was closed without an answer. They
     /// are not used, and the question is not repeated until the next start.
     /// The lock is held during the prompt, so it appears only once.
-    unanswered: Mutex<HashSet<(PathBuf, u64)>>,
+    unanswered: Mutex<HashSet<(PathBuf, String)>>,
 }
 
 impl<I> ForgeMcpManager<I>
@@ -88,21 +88,21 @@ where
             return Ok(local);
         }
 
-        let hash = local.cache_key();
+        let hash = trust_hash(&local)?;
         let mut unanswered = self.unanswered.lock().await;
         let mut store = self.read_trust_store().await?;
 
         // Skip the prompt if this exact config was previously accepted.
-        if store.is_trusted(local_path, hash) {
+        if store.is_trusted(local_path, &hash) {
             return Ok(local);
         }
 
         // Skip the prompt if this exact config was previously rejected.
-        if store.is_rejected(local_path, hash) {
+        if store.is_rejected(local_path, &hash) {
             return Ok(McpConfig::default());
         }
 
-        let key = (local_path.to_path_buf(), hash);
+        let key = (local_path.to_path_buf(), hash.clone());
         if unanswered.contains(&key) {
             return Ok(McpConfig::default());
         }
@@ -135,6 +135,20 @@ where
             }
         }
     }
+}
+
+/// Returns the SHA-256 hash by which a trust decision is saved. It covers the
+/// configuration as JSON, which is also what the trust question shows.
+///
+/// # Arguments
+///
+/// * `config` - Configuration read from the file
+///
+/// # Errors
+///
+/// Fails when the configuration cannot be written as JSON.
+fn trust_hash(config: &McpConfig) -> anyhow::Result<String> {
+    Ok(compute_hash(&serde_json::to_string(config)?))
 }
 
 /// Builds the text shown with the trust question for a project-local
@@ -605,6 +619,40 @@ mod tests {
             ("db", "project-db"),
         ]);
         let expected = (user.clone(), user, 1, false, merged);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_trust_hash_is_stable() {
+        // Answers are saved by this value. If it changes, for example because
+        // of a new field that is always written, every user is asked again.
+        let fixture = config_fixture(&[("db", "project-db")]);
+        let actual = trust_hash(&fixture).unwrap();
+        let expected = "19a4cceb73a2a7076053f58015fddacf9700700606c094940d292d052baab976";
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_answer_saved_with_old_hash_is_asked_again() {
+        let fixture = infra_fixture(Some(McpTrustResponse::Reject));
+        let path = fixture.environment.mcp_local_config();
+        let config = config_fixture(&[("github", "project-github"), ("db", "project-db")]);
+        let old = serde_json::json!({
+            "trusted": { path.display().to_string(): config.cache_key() },
+            "rejected": {}
+        });
+        fixture
+            .files
+            .lock()
+            .unwrap()
+            .insert(fixture.environment.mcp_trust_path(), old.to_string());
+
+        let actual = ForgeMcpManager::new(fixture.clone())
+            .read_trusted_mcp_config()
+            .await
+            .unwrap();
+
+        let expected = config_fixture(&[("github", "user-github"), ("notes", "user-notes")]);
         assert_eq!(actual, expected);
     }
 
