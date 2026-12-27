@@ -115,7 +115,7 @@ impl Compact {
             turn_threshold: None,
             message_threshold: None,
             model: None,
-            eviction_window: Percentage::new(0.2).unwrap(),
+            eviction_window: Percentage::new(0.5).unwrap(),
             retention_window: 0,
             on_turn_end: None,
         }

@@ -124,7 +124,7 @@ Wissetty builds the summary itself from the messages and tool calls, without ano
 | `message_threshold` | `200` | Compact above this number of messages |
 | `turn_threshold` | none | Compact above this number of user turns |
 | `retention_window` | `6` | Number of recent messages that are not summarised |
-| `eviction_window` | `0.2` | Largest share of the context that an automatic compaction summarises, 0 to 1. It is measured in tokens from the first answer of the agent on, so the system prompt and earlier summaries do not count. `0` turns automatic compaction off. |
+| `eviction_window` | `0.5` | Largest share of the context that an automatic compaction summarises, 0 to 1. It is measured in tokens from the first answer of the agent on, so the system prompt and earlier summaries do not count. `0` turns automatic compaction off. |
 | `on_turn_end` | `false` | Compact at every new prompt |
 
 - An automatic compaction respects both windows; the one that keeps more messages applies. `/compact` uses only `retention_window`.

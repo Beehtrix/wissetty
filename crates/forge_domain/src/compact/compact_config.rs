@@ -108,7 +108,7 @@ impl Compact {
 
     /// Share of the context to summarize when neither the agent nor the
     /// configuration sets `eviction_window`
-    pub const DEFAULT_EVICTION_WINDOW: f64 = 0.2;
+    pub const DEFAULT_EVICTION_WINDOW: f64 = 0.5;
 
     /// Creates a new compaction configuration with all fields unset
     pub fn new() -> Self {
