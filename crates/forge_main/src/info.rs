@@ -606,13 +606,51 @@ fn get_git_branch() -> Option<String> {
     }
 }
 
-/// Create an info instance for available commands from a ForgeCommandManager
-impl From<&ForgeCommandManager> for Info {
-    fn from(command_manager: &ForgeCommandManager) -> Self {
-        let mut info = Info::new().add_title("COMMANDS");
+impl Info {
+    /// Lists the commands with their aliases in a column of their own, and the
+    /// keyboard shortcuts.
+    ///
+    /// # Arguments
+    ///
+    /// * `command_manager` - Commands to list
+    /// * `sentinel` - Character that the user types before a command
+    pub fn commands(command_manager: &ForgeCommandManager, sentinel: char) -> Self {
+        let rows = command_manager
+            .list()
+            .into_iter()
+            .map(|command| {
+                let aliases = command
+                    .aliases
+                    .iter()
+                    .map(|alias| format!("{sentinel}{alias}"))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                (
+                    format!("{sentinel}{}", command.name),
+                    aliases,
+                    command.description,
+                )
+            })
+            .collect::<Vec<_>>();
+        let width = |header: &str, column: fn(&(String, String, String)) -> &String| {
+            rows.iter()
+                .map(|row| column(row).len())
+                .fold(header.len(), usize::max)
+        };
+        let name_width = width("COMMAND", |row| &row.0);
+        let alias_width = width("ALIAS", |row| &row.1);
 
-        for command in command_manager.list() {
-            info = info.add_key_value(command.name, command.description);
+        let mut info = Info::new().add_title(format!(
+            "COMMANDS\n  {:<name_width$}  {:<alias_width$}  DESCRIPTION",
+            "COMMAND", "ALIAS"
+        ));
+
+        for (name, aliases, description) in rows {
+            let aliases = format!("{aliases:<alias_width$}").yellow();
+            info = info.add_key_value(
+                format!("{name:<name_width$}"),
+                format!(" {aliases}  {description}"),
+            );
         }
 
         // Use compile-time OS detection for keyboard shortcuts
@@ -1037,7 +1075,7 @@ mod tests {
     #[test]
     fn test_info_from_command_manager() {
         let command_manager = super::ForgeCommandManager::default();
-        let info = super::Info::from(&command_manager);
+        let info = super::Info::commands(&command_manager, '/');
         let display = info.to_string();
 
         // Verify compile-time detection works correctly
@@ -1058,6 +1096,32 @@ mod tests {
         assert!(display.contains("KEYBOARD SHORTCUTS"));
         assert!(display.contains("<ctrl+c>"));
         assert!(display.contains("<ctrl+d>"));
+    }
+
+    #[test]
+    fn test_commands_show_aliases_in_a_column() {
+        let fixture = super::ForgeCommandManager::default();
+        fixture.register_all(Vec::new());
+        let info = super::Info::commands(&fixture, ':').to_string();
+        let info = console::strip_ansi_codes(&info);
+
+        let actual = info
+            .lines()
+            .filter(|line| {
+                ["COMMAND", ":clone ", ":config ", ":config-model "]
+                    .iter()
+                    .any(|start| line.trim_start().starts_with(start))
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+
+        let expected = "\
+COMMANDS
+  COMMAND                   ALIAS    DESCRIPTION
+  :clone                             Clone current or selected conversation
+  :config                   :env :e  Display effective resolved configuration
+  :config-model             :cm      Set the global model";
+        assert_eq!(actual, expected);
     }
 
     #[test]

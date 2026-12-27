@@ -378,7 +378,7 @@
       "type": "object",
       "properties": {
         "eviction_window": {
-          "description": "Maximum percentage of the context that can be summarized during\ncompaction. Valid values are between 0.0 and 1.0, where 0.0 means no\ncompaction and 1.0 allows summarizing all messages. Works alongside\nretention_window - the more conservative limit (fewer messages to\ncompact) takes precedence.",
+          "description": "Maximum percentage of the context that an automatic compaction can\nsummarize, measured in tokens from the first answer of the agent on.\nValid values are between 0.0 and 1.0, where 0.0 means no automatic\ncompaction and 1.0 allows summarizing all messages. Works alongside\nretention_window - the more conservative limit (fewer messages to\ncompact) takes precedence. A manual compaction ignores this value.",
           "$ref": "#/$defs/double",
           "default": 0.0
         },

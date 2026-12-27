@@ -937,7 +937,16 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                     SelectCommand::Conversation { query, parent } => {
                         let conversations = if let Some(parent_id) = parent {
                             let parent_conv = self.validate_conversation_exists(parent_id).await?;
-                            self.fetch_related_conversations(&parent_conv).await
+                            let children = self.fetch_related_conversations(&parent_conv).await;
+                            if children.is_empty() {
+                                // The shell plugins read stdout
+                                self.writeln_to_stderr(
+                                    TitleFormat::info("No child conversations found.")
+                                        .display()
+                                        .to_string(),
+                                )?;
+                            }
+                            children
                         } else {
                             let max_conversations = self.config.max_conversations;
                             let conversations =
@@ -1559,11 +1568,12 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         let custom_commands = self.api.get_commands().await?;
         let mut info = Info::new();
 
-        for cmd in AppCommand::iter().filter(|c| !c.is_internal() && !c.is_agent_switch()) {
+        for cmd in AppCommand::iter().filter(|c| c.is_shell_command() && !c.is_agent_switch()) {
+            let command = cmd.to_command();
             info = info
-                .add_title(cmd.name())
+                .add_title(&command.name)
                 .add_key_value("type", CommandType::Command)
-                .add_key_value("description", cmd.usage());
+                .add_key_value("description", command.searchable_description());
         }
 
         info = info
@@ -1620,11 +1630,11 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         if porcelain {
             self.writeln(self.commands_porcelain().await?)?;
         } else {
-            // Non-porcelain: render in the same flat format as :help in the
-            // REPL.
-            let command_manager = ForgeCommandManager::default();
+            // Non-porcelain: `:help` of the shell plugins, in the same format
+            // as /help in the REPL.
+            let command_manager = ForgeCommandManager::for_shell();
             command_manager.register_all(custom_commands);
-            let info = Info::from(&command_manager);
+            let info = Info::commands(&command_manager, ':');
             self.writeln(info)?;
         }
 
@@ -2287,7 +2297,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                 self.on_agent_change(AgentId::SAGE).await?;
             }
             AppCommand::Help => {
-                let info = Info::from(self.command.as_ref());
+                let info = Info::commands(&self.command, '/');
                 self.writeln(info)?;
             }
             AppCommand::Tools => {
