@@ -370,7 +370,7 @@ async fn test_only_local_servers_are_told_that_reasoning_is_off() {
     let off = ReasoningConfig::default().enabled(false);
     let mut actual = Vec::new();
 
-    for provider in ["vllm", "ollama", "openai"] {
+    for provider in ["vllm", "ollama", "lm_studio", "openai"] {
         let mut ctx = TestContext::default().mock_assistant_responses(vec![
             ChatCompletionMessage::assistant(Content::full("Hello!"))
                 .finish_reason(FinishReason::Stop),
@@ -383,7 +383,7 @@ async fn test_only_local_servers_are_told_that_reasoning_is_off() {
         actual.push(ctx.output.requests.last().unwrap().reasoning.clone());
     }
 
-    let expected = vec![Some(off.clone()), Some(off), None];
+    let expected = vec![Some(off.clone()), Some(off.clone()), Some(off), None];
     assert_eq!(actual, expected);
 }
 

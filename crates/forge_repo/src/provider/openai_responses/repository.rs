@@ -161,7 +161,11 @@ impl<T: HttpInfra> OpenAIResponsesProvider<T> {
         let mut headers =
             create_headers(self.get_headers_for_conversation(conversation_id.as_deref()));
         add_codex_responses_lite_headers(&mut headers, &self.provider, model);
-        let mut request = oai::CreateResponse::from_domain(context)?;
+        let mut request = if self.provider.id.as_ref() == "lm_studio" {
+            super::request::create_lm_studio_request(context)?
+        } else {
+            oai::CreateResponse::from_domain(context)?
+        };
         request.model = Some(model.as_str().to_string());
         raise_unsupported_gpt6_effort(&mut request, &self.provider, model);
 

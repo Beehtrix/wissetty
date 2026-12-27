@@ -26,13 +26,20 @@ fn to_oai_phase(phase: MessagePhase) -> oai::MessagePhase {
 /// - `summary` parts from `reasoning.summary` details
 ///
 /// Details sharing the same ID are merged into a single `ReasoningItem`.
-/// Details without an ID or with empty encrypted content are skipped.
+/// Details without an ID are skipped. Items without encrypted content are
+/// skipped too, unless `replay_text` is set and they have readable text.
+///
+/// # Arguments
+///
+/// * `reasoning_details` - The reasoning of one assistant message
+/// * `replay_text` - Whether the server reads reasoning as plain text
 fn map_reasoning_details_to_input_items(
     reasoning_details: Vec<ReasoningFull>,
+    replay_text: bool,
 ) -> Vec<oai::InputItem> {
-    // Group all details by ID so we can merge encrypted + summary for each
-    // reasoning item.
-    let mut grouped: HashMap<String, (Option<String>, Vec<String>)> = HashMap::new();
+    // Group all details by ID so we can merge encrypted + summary + text for
+    // each reasoning item.
+    let mut grouped: HashMap<String, (Option<String>, Vec<String>, String)> = HashMap::new();
     // Track insertion order so output is deterministic.
     let mut order: Vec<String> = Vec::new();
 
@@ -44,7 +51,7 @@ fn map_reasoning_details_to_input_items(
 
         let entry = grouped.entry(id.clone()).or_insert_with(|| {
             order.push(id.clone());
-            (None, Vec::new())
+            (None, Vec::new(), String::new())
         });
 
         match detail.type_of.as_deref() {
@@ -62,6 +69,9 @@ fn map_reasoning_details_to_input_items(
                     entry.1.push(text);
                 }
             }
+            Some("reasoning.text") if replay_text => {
+                entry.2.push_str(detail.text.as_deref().unwrap_or_default());
+            }
             _ => {}
         }
     }
@@ -69,10 +79,18 @@ fn map_reasoning_details_to_input_items(
     order
         .into_iter()
         .filter_map(|id| {
-            let (encrypted_content, summary_texts) = grouped.remove(&id)?;
+            let (encrypted_content, summary_texts, text) = grouped.remove(&id)?;
 
-            // Must have encrypted content to be a valid reasoning replay item
-            let encrypted_content = encrypted_content?;
+            // Must have encrypted content or readable text to be a valid
+            // reasoning replay item
+            let content = (encrypted_content.is_none() && !text.is_empty()).then(|| {
+                vec![oai::ReasoningItemContent::ReasoningText(
+                    oai::ReasoningTextContent { text },
+                )]
+            });
+            if encrypted_content.is_none() && content.is_none() {
+                return None;
+            }
 
             let summary: Vec<oai::SummaryPart> = summary_texts
                 .into_iter()
@@ -83,8 +101,8 @@ fn map_reasoning_details_to_input_items(
                 oai::ReasoningItem {
                     id: Some(id),
                     summary,
-                    content: None,
-                    encrypted_content: Some(encrypted_content),
+                    content,
+                    encrypted_content,
                     status: None,
                 },
             )))
@@ -203,207 +221,240 @@ fn codex_tool_parameters(schema: &schemars::Schema) -> anyhow::Result<(serde_jso
 /// - max_tokens, temperature, top_p
 impl FromDomain<ChatContext> for oai::CreateResponse {
     fn from_domain(context: ChatContext) -> anyhow::Result<Self> {
-        let prompt_cache_key = context.conversation_id.as_ref().map(ToString::to_string);
+        create_request(context, false)
+    }
+}
 
-        let mut instructions: Option<String> = None;
-        let mut items: Vec<oai::InputItem> = Vec::new();
+/// Converts a context for LM Studio.
+///
+/// LM Studio returns reasoning as plain text without encrypted content, so the
+/// text itself is sent back. Without an effort it uses the default of the
+/// model, so the effort `none` is sent when reasoning is off.
+///
+/// # Arguments
+///
+/// * `context` - The conversation to send
+///
+/// # Errors
+///
+/// Returns an error if the context cannot be converted to a request.
+pub(super) fn create_lm_studio_request(
+    mut context: ChatContext,
+) -> anyhow::Result<oai::CreateResponse> {
+    if let Some(reasoning) = context.reasoning.as_mut()
+        && reasoning.enabled == Some(false)
+    {
+        reasoning.effort = Some(Effort::None);
+    }
+    create_request(context, true)
+}
 
-        for entry in context.messages {
-            match entry.message {
-                ContextMessage::Text(message) => match message.role {
-                    Role::System => {
-                        if instructions.is_none() {
-                            instructions = Some(message.content);
-                        } else {
-                            items.push(oai::InputItem::EasyMessage(oai::EasyInputMessage {
-                                r#type: oai::MessageType::Message,
-                                role: oai::Role::Developer,
-                                content: oai::EasyInputContent::Text(message.content),
-                                phase: None,
-                            }));
-                        }
-                    }
-                    Role::User => {
+/// Converts a context to a request of the Responses API.
+fn create_request(context: ChatContext, replay_text: bool) -> anyhow::Result<oai::CreateResponse> {
+    let prompt_cache_key = context.conversation_id.as_ref().map(ToString::to_string);
+
+    let mut instructions: Option<String> = None;
+    let mut items: Vec<oai::InputItem> = Vec::new();
+
+    for entry in context.messages {
+        match entry.message {
+            ContextMessage::Text(message) => match message.role {
+                Role::System => {
+                    if instructions.is_none() {
+                        instructions = Some(message.content);
+                    } else {
                         items.push(oai::InputItem::EasyMessage(oai::EasyInputMessage {
                             r#type: oai::MessageType::Message,
-                            role: oai::Role::User,
+                            role: oai::Role::Developer,
                             content: oai::EasyInputContent::Text(message.content),
                             phase: None,
                         }));
                     }
-                    Role::Assistant => {
-                        if !message.content.trim().is_empty() {
-                            items.push(oai::InputItem::EasyMessage(oai::EasyInputMessage {
-                                r#type: oai::MessageType::Message,
-                                role: oai::Role::Assistant,
-                                content: oai::EasyInputContent::Text(message.content),
-                                phase: message.phase.map(to_oai_phase),
-                            }));
-                        }
-
-                        if let Some(reasoning_details) = message.reasoning_details {
-                            items.extend(map_reasoning_details_to_input_items(reasoning_details));
-                        }
-
-                        if let Some(tool_calls) = message.tool_calls {
-                            for call in tool_calls {
-                                let call_id =
-                                    call.call_id.as_ref().map(|id| id.as_str().to_string()).ok_or_else(
-                                        || {
-                                            anyhow::anyhow!(
-                                                "Tool call is missing call_id; cannot be sent to Responses API"
-                                            )
-                                        },
-                                    )?;
-
-                                items.push(oai::InputItem::Item(oai::Item::FunctionCall(
-                                    oai::FunctionToolCall {
-                                        arguments: call.arguments.into_string(),
-                                        call_id,
-                                        name: call.name.to_string(),
-                                        namespace: None,
-                                        id: None,
-                                        status: None,
-                                        caller: None,
-                                        r#async: None,
-                                    },
-                                )));
-                            }
-                        }
-                    }
-                },
-                ContextMessage::Tool(result) => {
-                    let call_id = result
-                        .call_id
-                        .as_ref()
-                        .map(|id| id.as_str().to_string())
-                        .ok_or_else(|| {
-                            anyhow::anyhow!(
-                                "Tool result is missing call_id; cannot be sent to Responses API"
-                            )
-                        })?;
-
-                    let output_json = serde_json::to_string(&result.output)
-                        .with_context(|| "Failed to serialize tool output as JSON")?;
-
-                    items.push(oai::InputItem::Item(oai::Item::FunctionCallOutput(
-                        oai::FunctionCallOutputItemParam {
-                            call_id: Some(call_id),
-                            output: oai::FunctionCallOutput::Text(output_json),
-                            id: None,
-                            status: None,
-                            name: None,
-                            namespace: None,
-                            caller: None,
-                        },
-                    )));
                 }
-                ContextMessage::Image(img) => {
-                    // Mirror the Chat Completions request path: represent image
-                    // input as a user message with
-                    // structured content.
+                Role::User => {
                     items.push(oai::InputItem::EasyMessage(oai::EasyInputMessage {
                         r#type: oai::MessageType::Message,
                         role: oai::Role::User,
-                        content: oai::EasyInputContent::ContentList(vec![
-                            oai::InputContent::InputImage(oai::InputImageContent {
-                                detail: oai::ImageDetail::Auto,
-                                file_id: None,
-                                image_url: Some(img.url().clone()),
-                                prompt_cache_breakpoint: None,
-                            }),
-                        ]),
+                        content: oai::EasyInputContent::Text(message.content),
                         phase: None,
                     }));
                 }
+                Role::Assistant => {
+                    if !message.content.trim().is_empty() {
+                        items.push(oai::InputItem::EasyMessage(oai::EasyInputMessage {
+                            r#type: oai::MessageType::Message,
+                            role: oai::Role::Assistant,
+                            content: oai::EasyInputContent::Text(message.content),
+                            phase: message.phase.map(to_oai_phase),
+                        }));
+                    }
+
+                    if let Some(reasoning_details) = message.reasoning_details {
+                        items.extend(map_reasoning_details_to_input_items(
+                            reasoning_details,
+                            replay_text,
+                        ));
+                    }
+
+                    if let Some(tool_calls) = message.tool_calls {
+                        for call in tool_calls {
+                            let call_id = call
+                                .call_id
+                                .as_ref()
+                                .map(|id| id.as_str().to_string())
+                                .ok_or_else(|| {
+                                anyhow::anyhow!(
+                                    "Tool call is missing call_id; cannot be sent to Responses API"
+                                )
+                            })?;
+
+                            items.push(oai::InputItem::Item(oai::Item::FunctionCall(
+                                oai::FunctionToolCall {
+                                    arguments: call.arguments.into_string(),
+                                    call_id,
+                                    name: call.name.to_string(),
+                                    namespace: None,
+                                    id: None,
+                                    status: None,
+                                    caller: None,
+                                    r#async: None,
+                                },
+                            )));
+                        }
+                    }
+                }
+            },
+            ContextMessage::Tool(result) => {
+                let call_id = result
+                    .call_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_string())
+                    .ok_or_else(|| {
+                        anyhow::anyhow!(
+                            "Tool result is missing call_id; cannot be sent to Responses API"
+                        )
+                    })?;
+
+                let output_json = serde_json::to_string(&result.output)
+                    .with_context(|| "Failed to serialize tool output as JSON")?;
+
+                items.push(oai::InputItem::Item(oai::Item::FunctionCallOutput(
+                    oai::FunctionCallOutputItemParam {
+                        call_id: Some(call_id),
+                        output: oai::FunctionCallOutput::Text(output_json),
+                        id: None,
+                        status: None,
+                        name: None,
+                        namespace: None,
+                        caller: None,
+                    },
+                )));
+            }
+            ContextMessage::Image(img) => {
+                // Mirror the Chat Completions request path: represent image
+                // input as a user message with
+                // structured content.
+                items.push(oai::InputItem::EasyMessage(oai::EasyInputMessage {
+                    r#type: oai::MessageType::Message,
+                    role: oai::Role::User,
+                    content: oai::EasyInputContent::ContentList(vec![
+                        oai::InputContent::InputImage(oai::InputImageContent {
+                            detail: oai::ImageDetail::Auto,
+                            file_id: None,
+                            image_url: Some(img.url().clone()),
+                            prompt_cache_breakpoint: None,
+                        }),
+                    ]),
+                    phase: None,
+                }));
             }
         }
-
-        let max_output_tokens = context
-            .max_tokens
-            .map(|tokens| u32::try_from(tokens).context("max_tokens must fit into u32"))
-            .transpose()?;
-
-        let tools = (!context.tools.is_empty())
-            .then(|| {
-                context
-                    .tools
-                    .into_iter()
-                    .map(|tool| {
-                        let (parameters, is_strict) = codex_tool_parameters(&tool.input_schema)?;
-
-                        Ok(oai::Tool::Function(oai::FunctionTool {
-                            name: tool.name.to_string(),
-                            parameters: Some(parameters),
-                            strict: Some(is_strict),
-                            description: Some(tool.description),
-                            defer_loading: None,
-                            r#async: None,
-                            output_schema: None,
-                            allowed_callers: None,
-                        }))
-                    })
-                    .collect::<anyhow::Result<Vec<oai::Tool>>>()
-            })
-            .transpose()?;
-
-        let tool_choice = context
-            .tool_choice
-            .map(oai::ToolChoiceParam::from_domain)
-            .transpose()?;
-
-        let mut builder = oai::CreateResponseArgs::default();
-        builder.input(oai::InputParam::Items(items));
-
-        if let Some(instructions) = instructions {
-            builder.instructions(instructions);
-        }
-
-        if let Some(max_output_tokens) = max_output_tokens {
-            builder.max_output_tokens(max_output_tokens);
-        }
-
-        if let Some(temperature) = context.temperature {
-            builder.temperature(temperature.value());
-        }
-
-        // Some OpenAI Codex/"reasoning" models reject `top_p` entirely (even
-        // when set to defaults). To avoid hard failures, we currently
-        // omit it for the Responses API path.
-
-        if let Some(tools) = tools {
-            builder.tools(tools);
-        }
-
-        if let Some(tool_choice) = tool_choice {
-            builder.tool_choice(tool_choice);
-        }
-
-        // Apply reasoning configuration if provided
-        if let Some(reasoning) = context.reasoning {
-            let reasoning_config = oai::Reasoning::from_domain(reasoning)?;
-            builder.reasoning(reasoning_config);
-        }
-
-        if let Some(prompt_cache_key) = prompt_cache_key {
-            builder.prompt_cache_key(prompt_cache_key);
-        }
-
-        let mut response = builder.build().map_err(anyhow::Error::from)?;
-
-        response.stream = Some(true);
-
-        // When reasoning is configured, request encrypted content so it can be
-        // replayed in subsequent turns for stateless reasoning continuity.
-        if response.reasoning.is_some() {
-            let includes = response.include.get_or_insert_with(Vec::new);
-            if !includes.contains(&oai::IncludeEnum::ReasoningEncryptedContent) {
-                includes.push(oai::IncludeEnum::ReasoningEncryptedContent);
-            }
-        }
-
-        Ok(response)
     }
+
+    let max_output_tokens = context
+        .max_tokens
+        .map(|tokens| u32::try_from(tokens).context("max_tokens must fit into u32"))
+        .transpose()?;
+
+    let tools = (!context.tools.is_empty())
+        .then(|| {
+            context
+                .tools
+                .into_iter()
+                .map(|tool| {
+                    let (parameters, is_strict) = codex_tool_parameters(&tool.input_schema)?;
+
+                    Ok(oai::Tool::Function(oai::FunctionTool {
+                        name: tool.name.to_string(),
+                        parameters: Some(parameters),
+                        strict: Some(is_strict),
+                        description: Some(tool.description),
+                        defer_loading: None,
+                        r#async: None,
+                        output_schema: None,
+                        allowed_callers: None,
+                    }))
+                })
+                .collect::<anyhow::Result<Vec<oai::Tool>>>()
+        })
+        .transpose()?;
+
+    let tool_choice = context
+        .tool_choice
+        .map(oai::ToolChoiceParam::from_domain)
+        .transpose()?;
+
+    let mut builder = oai::CreateResponseArgs::default();
+    builder.input(oai::InputParam::Items(items));
+
+    if let Some(instructions) = instructions {
+        builder.instructions(instructions);
+    }
+
+    if let Some(max_output_tokens) = max_output_tokens {
+        builder.max_output_tokens(max_output_tokens);
+    }
+
+    if let Some(temperature) = context.temperature {
+        builder.temperature(temperature.value());
+    }
+
+    // Some OpenAI Codex/"reasoning" models reject `top_p` entirely (even
+    // when set to defaults). To avoid hard failures, we currently
+    // omit it for the Responses API path.
+
+    if let Some(tools) = tools {
+        builder.tools(tools);
+    }
+
+    if let Some(tool_choice) = tool_choice {
+        builder.tool_choice(tool_choice);
+    }
+
+    // Apply reasoning configuration if provided
+    if let Some(reasoning) = context.reasoning {
+        let reasoning_config = oai::Reasoning::from_domain(reasoning)?;
+        builder.reasoning(reasoning_config);
+    }
+
+    if let Some(prompt_cache_key) = prompt_cache_key {
+        builder.prompt_cache_key(prompt_cache_key);
+    }
+
+    let mut response = builder.build().map_err(anyhow::Error::from)?;
+
+    response.stream = Some(true);
+
+    // When reasoning is configured, request encrypted content so it can be
+    // replayed in subsequent turns for stateless reasoning continuity.
+    if response.reasoning.is_some() {
+        let includes = response.include.get_or_insert_with(Vec::new);
+        if !includes.contains(&oai::IncludeEnum::ReasoningEncryptedContent) {
+            includes.push(oai::IncludeEnum::ReasoningEncryptedContent);
+        }
+    }
+
+    Ok(response)
 }
 
 #[cfg(test)]
@@ -418,7 +469,7 @@ mod tests {
 
     use crate::provider::FromDomain;
     use crate::provider::openai_responses::request::{
-        codex_tool_parameters, has_open_additional_properties,
+        codex_tool_parameters, create_lm_studio_request, has_open_additional_properties,
     };
 
     #[test]
@@ -1327,6 +1378,63 @@ mod tests {
         };
 
         assert_eq!(reasoning_item, &expected);
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_only_lm_studio_gets_reasoning_text() -> anyhow::Result<()> {
+        use forge_domain::ReasoningFull;
+
+        let detail = |text: &str| {
+            ReasoningFull::default()
+                .type_of(Some("reasoning.text".to_string()))
+                .id(Some("rs_1".to_string()))
+                .text(Some(text.to_string()))
+        };
+        let fixture = ChatContext::default().add_message(ContextMessage::assistant(
+            "",
+            None,
+            Some(vec![detail("First "), detail("second")]),
+            None,
+        ));
+
+        let actual = (
+            create_lm_studio_request(fixture.clone())?.input,
+            oai::CreateResponse::from_domain(fixture)?.input,
+        );
+
+        let expected = (
+            oai::InputParam::Items(vec![oai::InputItem::Item(oai::Item::Reasoning(
+                oai::ReasoningItem {
+                    id: Some("rs_1".to_string()),
+                    summary: vec![],
+                    content: Some(vec![oai::ReasoningItemContent::ReasoningText(
+                        oai::ReasoningTextContent { text: "First second".to_string() },
+                    )]),
+                    encrypted_content: None,
+                    status: None,
+                },
+            ))]),
+            oai::InputParam::Items(vec![]),
+        );
+        assert_eq!(actual, expected);
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_lm_studio_is_told_that_reasoning_is_off() -> anyhow::Result<()> {
+        use forge_domain::ReasoningConfig;
+
+        let fixture = ChatContext::default().reasoning(ReasoningConfig::default().enabled(false));
+
+        let actual = create_lm_studio_request(fixture)?
+            .reasoning
+            .and_then(|reasoning| reasoning.effort);
+
+        let expected = Some(oai::ReasoningEffort::None);
+        assert_eq!(actual, expected);
 
         Ok(())
     }
