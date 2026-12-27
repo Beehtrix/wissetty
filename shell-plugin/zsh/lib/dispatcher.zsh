@@ -131,6 +131,12 @@ function forge-accept-line() {
         ;;
     esac
     
+    # `:commit preview [hint]` is the same as `:commit-preview [hint]`
+    if [[ "$user_action" == "commit" && "$input_text" =~ "^[[:space:]]*preview([[:space:]]+(.*))?$" ]]; then
+        user_action="commit-preview"
+        input_text="${match[2]}"
+    fi
+
     # ⚠️  IMPORTANT: When adding a new command here, you MUST also add it to:
     #     shell-plugin/bash/lib/dispatcher.bash (a test compares both files)
     #     crates/forge_main/src/model.rs, which provides the command list

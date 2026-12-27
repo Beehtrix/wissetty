@@ -87,7 +87,7 @@ Writing and Git:
 | `:edit [text]`, `:ed` | Write the prompt in your editor. It is then placed on the command line; press Enter to send it. |
 | `:suggest <description>`, `:s` | Turn a description into a shell command and place it on the command line. Check it, then press Enter. |
 | `:commit [hint]` | Commit with a generated message |
-| `:commit-preview [hint]` | Generate the message and place the `git commit` command on the command line |
+| `:commit-preview [hint]`, `:commit preview [hint]` | Generate the message and place the `git commit` command on the command line |
 
 Agents, models and settings:
 

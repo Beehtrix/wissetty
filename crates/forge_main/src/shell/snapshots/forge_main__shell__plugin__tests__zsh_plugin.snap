@@ -759,6 +759,10 @@ function forge-accept-line() {
             user_action="wissetty"
         ;;
     esac
+    if [[ "$user_action" == "commit" && "$input_text" =~ "^[[:space:]]*preview([[:space:]]+(.*))?$" ]]; then
+        user_action="commit-preview"
+        input_text="${match[2]}"
+    fi
     _forge_osc133_emit "B"
     _forge_osc133_emit "C"
     _forge_begin_output

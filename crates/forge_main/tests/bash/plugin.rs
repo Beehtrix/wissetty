@@ -548,6 +548,37 @@ fn test_commit_preview_quotes_the_message() {
 }
 
 #[test]
+fn test_commit_preview_as_an_argument_does_not_commit() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session().start().unwrap();
+    for line in [
+        ":commit preview",
+        ":commit  preview  the API",
+        ":commit previews of files",
+        ":commit",
+    ] {
+        fixture.run(line);
+    }
+    let actual: Vec<_> = fixture
+        .calls()
+        .into_iter()
+        .filter(|call| call.args.iter().any(|arg| arg == "commit"))
+        .map(|call| call.args.join(" "))
+        .collect();
+    let expected = [
+        "commit --preview --max-diff 100000",
+        "commit --preview --max-diff 100000 the API",
+        "commit --max-diff 100000 previews of files",
+        "commit --max-diff 100000",
+    ]
+    .map(String::from)
+    .to_vec();
+    assert_eq!(actual, expected);
+}
+
+#[test]
 fn test_alt_colon_puts_the_prefix_in_front() {
     if !is_supported() {
         return;
