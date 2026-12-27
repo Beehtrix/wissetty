@@ -119,10 +119,10 @@ Wissetty builds the summary itself from the messages and tool calls, without ano
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `token_threshold` | `100000` | Compact above this number of tokens |
+| `token_threshold` | `100000` | Compact when the conversation reaches this number of tokens |
 | `token_threshold_percentage` | none | The same as a share of the model's context, 0 to 1. The lower limit applies. |
-| `message_threshold` | `200` | Compact above this number of messages |
-| `turn_threshold` | none | Compact above this number of user turns |
+| `message_threshold` | `200` | Compact when the conversation reaches this number of messages |
+| `turn_threshold` | none | Compact when the conversation reaches this number of user messages. Summaries count as user messages. |
 | `retention_window` | `6` | Number of recent messages that are not summarised |
 | `eviction_window` | `0.5` | Largest share of the context that an automatic compaction summarises, 0 to 1. It is measured in tokens from the first answer of the agent on, so the system prompt and earlier summaries do not count. `0` turns automatic compaction off. |
 | `on_turn_end` | `false` | Compact at every new prompt |
@@ -131,6 +131,7 @@ Wissetty builds the summary itself from the messages and tool calls, without ano
 - A tool call always stays together with its results, so a few more messages can be kept.
 - When a limit is reached, Wissetty compacts only if this lowers the number of tokens, messages or turns by at least a tenth of that limit. Otherwise it waits until the conversation has grown, so that a compaction does not follow after every answer.
 - With a very small `eviction_window` or a very large `retention_window`, the conversation can therefore grow far beyond the limits. Use `/compact` in this case.
+- The token reduction that `/compact` reports is an estimate for the messages only. Each request also contains the tool definitions, which stay the same, so the whole request shrinks by a smaller share.
 - An [agent](customization.md) can set its own values under `compact`. Values that it does not set come from here.
 
 ### `[retry]`: repeat failed requests
