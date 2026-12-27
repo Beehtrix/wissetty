@@ -37,7 +37,10 @@ case "$tool" in
         # The older versions do not compile as current C. The build tools of Bash
         # ignore CFLAGS, so the compiler gets the standard too.
         export CC="gcc -std=gnu89" CFLAGS="-O1 -std=gnu89 -w"
-        if ! { ./configure --without-bash-malloc && make -j2; } >build.log 2>&1; then
+        # In 3.2 two parallel makes build lib/readline and delete each other's files
+        jobs=2
+        [[ "$version" != 3.2.* ]] || jobs=1
+        if ! { ./configure --without-bash-malloc && make -j"$jobs"; } >build.log 2>&1; then
             tail -n 40 build.log >&2
             exit 1
         fi
