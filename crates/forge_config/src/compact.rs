@@ -55,11 +55,12 @@ pub struct Compact {
     #[serde(default)]
     pub retention_window: usize,
 
-    /// Maximum percentage of the context that can be summarized during
-    /// compaction. Valid values are between 0.0 and 1.0, where 0.0 means no
+    /// Maximum percentage of the context that an automatic compaction can
+    /// summarize, measured in tokens from the first answer of the agent on.
+    /// Valid values are between 0.0 and 1.0, where 0.0 means no automatic
     /// compaction and 1.0 allows summarizing all messages. Works alongside
     /// retention_window - the more conservative limit (fewer messages to
-    /// compact) takes precedence.
+    /// compact) takes precedence. A manual compaction ignores this value.
     #[serde(default)]
     pub eviction_window: Percentage,
 

@@ -11,17 +11,18 @@ Fix #122 and #123 together. In long runs an agent keeps the recent part of its c
 
 ## Status
 
-- Done: nothing yet
-- Next: task 1
+- Done: tasks 1 to 5
+- Next: task 6
+- Measured in simulated runs (one prompt, one tool call of 500 tokens per response, `message_threshold` 200, retention 6): of 200 messages 160 stay with eviction 0.2, 100 with 0.5 and 6 with 1.0. The next compaction follows after 17 to 19, 47 to 49 and 95 to 96 responses.
 - Open questions: the user has not confirmed the new default `eviction_window = 0.5`. Task 6 is a commit of its own, so it can be dropped.
 
 ## Implementation Plan
 
-- [ ] 1. Make `retention_window` and `eviction_window` optional in the domain type `Compact` (`crates/forge_domain/src/compact/compact_config.rs`), merge them like the other optional fields and apply the built-in defaults in `Compactor::compact`. Adapt `apply_config` in `crates/forge_app/src/agent.rs` and replace its two `CURRENT BEHAVIOR` tests. Tests: no own values, one own value, own value 0.
-- [ ] 2. Correct `CompactionStrategy::Evict` in `crates/forge_domain/src/compact/strategy.rs`: count the budget from the first assistant message and return the number of messages to keep. Use the larger number of kept messages in `crates/forge_app/src/compact.rs`. Tests: 200 messages with several windows, a large system prompt, earlier summaries.
-- [ ] 3. Simplify the end of the range in `strategy.rs`, so that it moves back until no tool call is separated from its results. Test: every retention value for a context with parallel calls.
-- [ ] 4. Keep the result of an automatic compaction only when it is clearly smaller, as described in the decisions: a check in `compact_config.rs`, used by `crates/forge_app/src/hooks/compaction.rs`. Tests: simulated runs that count the responses between compactions for each trigger.
-- [ ] 5. Update `docs/configuration.md`, the field descriptions, `wissetty.schema.json` and `docs/releases/v1.0.0.md`.
+- [x] 1. Make `retention_window` and `eviction_window` optional in the domain type `Compact` (`crates/forge_domain/src/compact/compact_config.rs`), merge them like the other optional fields and apply the built-in defaults in `Compactor::compact`. Adapt `apply_config` in `crates/forge_app/src/agent.rs` and replace its two `CURRENT BEHAVIOR` tests. Tests: no own values, one own value, own value 0.
+- [x] 2. Correct `CompactionStrategy::Evict` in `crates/forge_domain/src/compact/strategy.rs`: count the budget from the first assistant message and return the number of messages to keep. Use the larger number of kept messages in `crates/forge_app/src/compact.rs`. Tests: 200 messages with several windows, a large system prompt, earlier summaries.
+- [x] 3. Simplify the end of the range in `strategy.rs`, so that it moves back until no tool call is separated from its results. Test: every retention value for a context with parallel calls.
+- [x] 4. Keep the result of an automatic compaction only when it is clearly smaller, as described in the decisions: a check in `compact_config.rs`, used by `crates/forge_app/src/hooks/compaction.rs`. Tests: simulated runs that count the responses between compactions for each trigger.
+- [x] 5. Update `docs/configuration.md`, the field descriptions, `wissetty.schema.json` and `docs/releases/v1.0.0.md`.
 - [ ] 6. Separate last code commit: change the default `eviction_window` from 0.2 to 0.5 in the bundled configuration, both types, the documentation and the tests of the default.
 
 ## Verification Criteria
