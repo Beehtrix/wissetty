@@ -11,6 +11,7 @@ Decisions that explain why the project is the way it is, in the order in which t
 | 0005 | 2026-12-26 | [The new MCP protocol is set explicitly](0005-2026-12-26-mcp-protocol-version.md) | in force | [#102](https://github.com/aigent-ist/wissetty/pull/102), [#103](https://github.com/aigent-ist/wissetty/pull/103) |
 | 0006 | 2026-12-26 | [Each shell has its own plugin scripts](0006-2026-12-26-shell-integrations.md) | in force | [#70](https://github.com/aigent-ist/wissetty/issues/70) |
 | 0007 | 2026-12-26 | [Slow MCP servers do not hold up a message](0007-2026-12-26-slow-mcp-servers.md) | in force | [#85](https://github.com/aigent-ist/wissetty/issues/85) |
+| 0008 | 2026-12-27 | [An automatic compaction keeps the recent half and must be worth it](0008-2026-12-27-compaction-windows.md) | in force | [#122](https://github.com/aigent-ist/wissetty/issues/122), [#123](https://github.com/aigent-ist/wissetty/issues/123) |
 
 ## Add a record
 

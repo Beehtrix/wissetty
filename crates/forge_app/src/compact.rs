@@ -39,14 +39,23 @@ impl Compactor {
 impl Compactor {
     /// Apply compaction to the context if requested.
     pub fn compact(&self, context: Context, max: bool) -> anyhow::Result<Context> {
-        let eviction = CompactionStrategy::evict(self.compact.eviction_window);
-        let retention = CompactionStrategy::retain(self.compact.retention_window);
+        let eviction = CompactionStrategy::evict(
+            self.compact
+                .eviction_window
+                .unwrap_or(Compact::DEFAULT_EVICTION_WINDOW),
+        );
+        let retention = CompactionStrategy::retain(
+            self.compact
+                .retention_window
+                .unwrap_or(Compact::DEFAULT_RETENTION_WINDOW),
+        );
 
+        // A manual compaction uses only the retention window. Otherwise the
+        // limit that keeps more messages wins.
         let strategy = if max {
-            // TODO: Consider using `eviction.max(retention)`
             retention
         } else {
-            eviction.min(retention)
+            eviction.max(retention)
         };
 
         match strategy.eviction_range(&context) {
