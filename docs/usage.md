@@ -127,7 +127,7 @@ wissetty conversation delete <id>          # cannot be undone
 
 With an ID, `resume`, `show` and `dump` also work from another directory. Run `delete` in the directory the conversation belongs to.
 
-Long conversations are compacted automatically: older messages are replaced by a summary when the limits in the [`[compact]` settings](configuration.md#toml-and-schema) are reached.
+Long conversations are compacted automatically: older messages are replaced by a summary when the limits in the [`[compact]` settings](configuration.md#compact-shorten-long-conversations) are reached.
 
 ## Attach files and images
 
