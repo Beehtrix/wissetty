@@ -71,7 +71,7 @@ impl Transformer for ProviderPipeline<'_> {
                 || provider.id == ProviderId::GITHUB_COPILOT
                 || is_deepseek_compatible(provider, request)
                 || provider.id == ProviderId::NVIDIA
-                || turns_vllm_reasoning_off(provider, request)
+                || turns_local_reasoning_off(provider, request)
         });
 
         let github_copilot_reasoning =
@@ -168,13 +168,24 @@ fn is_deepseek_compatible(provider: &Provider<Url>, request: &Request) -> bool {
     false
 }
 
-/// Checks if the request turns reasoning off for a model on vLLM.
+/// Checks if the provider is a local server that has to be told when reasoning
+/// is off, because otherwise the default of the model applies.
 ///
-/// Only `none` is sent to vLLM, because the other levels a model accepts depend
-/// on its chat template. gpt-oss is left out: vLLM rejects `none` for it.
-fn turns_vllm_reasoning_off(provider: &Provider<Url>, request: &Request) -> bool {
-    provider.id.as_ref() == "vllm"
-        && !when_model("gpt-oss")(request)
+/// # Arguments
+///
+/// * `provider_id` - The provider that gets the request
+pub(crate) fn needs_reasoning_off(provider_id: &ProviderId) -> bool {
+    matches!(&***provider_id, "vllm" | "ollama" | "llama_cpp" | "jan_ai")
+}
+
+/// Checks if the request turns reasoning off for a model on a local server.
+///
+/// Only `none` is sent to these servers, because the other levels a model
+/// accepts depend on the model. gpt-oss on vLLM is left out: vLLM rejects
+/// `none` for it.
+fn turns_local_reasoning_off(provider: &Provider<Url>, request: &Request) -> bool {
+    needs_reasoning_off(&provider.id)
+        && !(provider.id.as_ref() == "vllm" && when_model("gpt-oss")(request))
         && request.reasoning.as_ref().is_some_and(|reasoning| {
             reasoning.enabled == Some(false) || reasoning.effort == Some(Effort::None)
         })
@@ -1184,12 +1195,14 @@ mod tests {
     }
 
     #[test]
-    fn test_vllm_gets_only_the_effort_none() {
-        let fixture = |model: &str, reasoning: ReasoningConfig| {
+    fn test_local_servers_get_only_the_effort_none() {
+        let fixture = |id: &str, model: &str, reasoning: ReasoningConfig| {
+            let id = ProviderId::from_str(id).unwrap();
+            let provider = Provider { id, ..vllm("key") };
             let request = Request::default()
                 .model(ModelId::new(model))
                 .reasoning(reasoning);
-            ProviderPipeline::new(&vllm("key"), false)
+            ProviderPipeline::new(&provider, false)
                 .transform(request)
                 .reasoning_effort
         };
@@ -1202,10 +1215,15 @@ mod tests {
             .effort(Effort::Medium);
 
         let actual = [
-            fixture("Qwen4-35B-A3B", off.clone()),
-            fixture("Qwen4-35B-A3B", none),
-            fixture("Qwen4-35B-A3B", medium),
-            fixture("openai/gpt-oss-120b", off),
+            fixture("vllm", "Qwen4-35B-A3B", off.clone()),
+            fixture("vllm", "Qwen4-35B-A3B", none),
+            fixture("vllm", "Qwen4-35B-A3B", medium.clone()),
+            fixture("vllm", "openai/gpt-oss-120b", off.clone()),
+            fixture("ollama", "qwen4", off.clone()),
+            fixture("ollama", "qwen4", medium),
+            fixture("ollama", "gpt-oss:20b", off.clone()),
+            fixture("llama_cpp", "qwen4", off.clone()),
+            fixture("jan_ai", "qwen4", off),
         ];
 
         let expected = [
@@ -1213,6 +1231,11 @@ mod tests {
             Some("none".to_string()),
             None,
             None,
+            Some("none".to_string()),
+            None,
+            Some("none".to_string()),
+            Some("none".to_string()),
+            Some("none".to_string()),
         ];
         assert_eq!(actual, expected);
     }
