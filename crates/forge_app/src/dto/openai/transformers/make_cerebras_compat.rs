@@ -2,7 +2,11 @@ use forge_domain::Transformer;
 
 use crate::dto::openai::Request;
 
-/// makes the Request compatible with the OpenAI API.
+/// Makes the request compatible with the Cerebras API.
+///
+/// Cerebras does not support parallel tool calls and expects earlier reasoning
+/// in the `reasoning` field. This transformer must run after
+/// `ReasoningContent`, which creates the flat text.
 pub struct MakeCerebrasCompat;
 
 impl Transformer for MakeCerebrasCompat {
@@ -11,6 +15,9 @@ impl Transformer for MakeCerebrasCompat {
     fn transform(&mut self, mut request: Self::Value) -> Self::Value {
         // remove fields that are not supported by cerebras.
         request.parallel_tool_calls = None;
+        for message in request.messages.iter_mut().flatten() {
+            message.reasoning = message.reasoning_content.take();
+        }
         request
     }
 }

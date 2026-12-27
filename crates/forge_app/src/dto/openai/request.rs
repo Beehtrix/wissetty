@@ -34,6 +34,9 @@ pub struct Message {
     pub tool_calls: Option<Vec<ToolCall>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reasoning_details: Option<Vec<ReasoningDetail>>,
+    /// The flat reasoning text for Cerebras
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<String>,
     // GitHub Copilot format (flat fields instead of array)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reasoning_text: Option<String>,
@@ -489,6 +492,7 @@ impl From<ContextMessage> for Message {
                         })
                         .collect::<Vec<ReasoningDetail>>()
                 }),
+                reasoning: None,
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
@@ -502,6 +506,7 @@ impl From<ContextMessage> for Message {
                 content: Some(tool_result.into()),
                 tool_calls: None,
                 reasoning_details: None,
+                reasoning: None,
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
@@ -520,6 +525,7 @@ impl From<ContextMessage> for Message {
                     tool_call_id: None,
                     tool_calls: None,
                     reasoning_details: None,
+                    reasoning: None,
                     reasoning_text: None,
                     reasoning_opaque: None,
                     reasoning_content: None,
