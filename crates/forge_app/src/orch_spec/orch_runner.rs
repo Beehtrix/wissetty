@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
 use forge_domain::{
-    Attachment, ChatCompletionMessage, ChatResponse, Conversation, ConversationId, Environment,
-    Event, Hook, ProviderId, ToolCallFull, ToolErrorTracker, ToolResult,
+    Attachment, ChatCompletionMessage, ChatResponse, Context, Conversation, ConversationId,
+    Environment, Event, Hook, ProviderId, ToolCallFull, ToolErrorTracker, ToolResult,
 };
 use handlebars::{Handlebars, no_escape};
 use include_dir::{Dir, include_dir};
@@ -29,6 +29,9 @@ pub struct Runner {
     hb: Handlebars<'static>,
     // History of all the updates made to the conversation
     conversation_history: Mutex<Vec<Conversation>>,
+
+    // Contexts of all the requests sent to the LLM
+    requests: Mutex<Vec<Context>>,
 
     // Tool call requests and the mock responses
     test_tool_calls: Mutex<VecDeque<(ToolCallFull, ToolResult)>>,
@@ -63,6 +66,7 @@ impl Runner {
             config: setup.config.clone(),
             env: setup.env.clone(),
             conversation_history: Mutex::new(Vec::new()),
+            requests: Mutex::new(Vec::new()),
             test_tool_calls: Mutex::new(VecDeque::from(setup.mock_tool_call_responses.clone())),
             test_completions: Mutex::new(VecDeque::from(setup.mock_assistant_responses.clone())),
             test_shell_outputs: Mutex::new(VecDeque::from(setup.mock_shell_outputs.clone())),
@@ -152,6 +156,10 @@ impl Runner {
             .output
             .conversation_history
             .extend(runner.get_history().await);
+        setup
+            .output
+            .requests
+            .extend(runner.requests.lock().await.clone());
 
         result
     }
@@ -165,6 +173,7 @@ impl AgentService for Runner {
         context: forge_domain::Context,
         _provider_id: Option<ProviderId>,
     ) -> forge_domain::ResultStream<ChatCompletionMessage, anyhow::Error> {
+        self.requests.lock().await.push(context.clone());
         let mut responses = self.test_completions.lock().await;
 
         if let Some(message) = responses.pop_front() {

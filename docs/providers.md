@@ -107,6 +107,8 @@ The reasoning effort applies to all agents. Values are `none`, `minimal`, `low`,
 wissetty config set reasoning-effort high
 ```
 
+With vLLM only `none` has an effect, and it needs vLLM 0.18 or newer. With the other levels, the model uses its own default. gpt-oss on vLLM cannot turn thinking off.
+
 An [agent](customization.md#define-an-agent) can have its own provider and model.
 
 ## Configure custom endpoints

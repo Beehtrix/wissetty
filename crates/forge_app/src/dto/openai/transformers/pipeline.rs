@@ -1,4 +1,4 @@
-use forge_domain::{DefaultTransformation, Provider, ProviderId, Transformer};
+use forge_domain::{DefaultTransformation, Effort, Provider, ProviderId, Transformer};
 use url::Url;
 
 use super::default_reasoning_content::DefaultReasoningContent;
@@ -71,6 +71,7 @@ impl Transformer for ProviderPipeline<'_> {
                 || provider.id == ProviderId::GITHUB_COPILOT
                 || is_deepseek_compatible(provider, request)
                 || provider.id == ProviderId::NVIDIA
+                || turns_vllm_reasoning_off(provider, request)
         });
 
         let github_copilot_reasoning =
@@ -167,6 +168,18 @@ fn is_deepseek_compatible(provider: &Provider<Url>, request: &Request) -> bool {
     false
 }
 
+/// Checks if the request turns reasoning off for a model on vLLM.
+///
+/// Only `none` is sent to vLLM, because the other levels a model accepts depend
+/// on its chat template. gpt-oss is left out: vLLM rejects `none` for it.
+fn turns_vllm_reasoning_off(provider: &Provider<Url>, request: &Request) -> bool {
+    provider.id.as_ref() == "vllm"
+        && !when_model("gpt-oss")(request)
+        && request.reasoning.as_ref().is_some_and(|reasoning| {
+            reasoning.enabled == Some(false) || reasoning.effort == Some(Effort::None)
+        })
+}
+
 /// Checks if provider is Xiaomi MiMo, which requires reasoning to be replayed
 /// as a flat reasoning_content field in follow-up requests.
 fn is_xiaomi_mimo_provider(provider: &Provider<Url>) -> bool {
@@ -199,7 +212,7 @@ mod tests {
     use std::collections::HashMap;
     use std::str::FromStr;
 
-    use forge_domain::ModelId;
+    use forge_domain::{ModelId, ReasoningConfig};
     use url::Url;
 
     use super::*;
@@ -1168,6 +1181,40 @@ mod tests {
 
         assert_eq!(actual.reasoning_effort, Some("none".to_string()));
         assert_eq!(actual.reasoning, None);
+    }
+
+    #[test]
+    fn test_vllm_gets_only_the_effort_none() {
+        let fixture = |model: &str, reasoning: ReasoningConfig| {
+            let request = Request::default()
+                .model(ModelId::new(model))
+                .reasoning(reasoning);
+            ProviderPipeline::new(&vllm("key"), false)
+                .transform(request)
+                .reasoning_effort
+        };
+        let off = ReasoningConfig::default().enabled(false);
+        let none = ReasoningConfig::default()
+            .enabled(true)
+            .effort(Effort::None);
+        let medium = ReasoningConfig::default()
+            .enabled(true)
+            .effort(Effort::Medium);
+
+        let actual = [
+            fixture("Qwen4-35B-A3B", off.clone()),
+            fixture("Qwen4-35B-A3B", none),
+            fixture("Qwen4-35B-A3B", medium),
+            fixture("openai/gpt-oss-120b", off),
+        ];
+
+        let expected = [
+            Some("none".to_string()),
+            Some("none".to_string()),
+            None,
+            None,
+        ];
+        assert_eq!(actual, expected);
     }
 
     #[test]

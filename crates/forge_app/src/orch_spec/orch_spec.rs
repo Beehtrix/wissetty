@@ -1,6 +1,6 @@
 use forge_domain::{
-    ChatCompletionMessage, ChatResponse, Content, EventValue, FinishReason, ReasoningConfig, Role,
-    ToolCallArguments, ToolCallFull, ToolOutput, ToolResult,
+    ChatCompletionMessage, ChatResponse, Content, EventValue, FinishReason, ProviderId,
+    ReasoningConfig, Role, ToolCallArguments, ToolCallFull, ToolOutput, ToolResult,
 };
 use pretty_assertions::assert_eq;
 use serde_json::json;
@@ -363,6 +363,28 @@ async fn test_reasoning_not_supported_when_disabled() {
     let conversation = ctx.output.conversation_history.last().unwrap();
     let context = conversation.context.as_ref().unwrap();
     assert!(!context.is_reasoning_supported());
+}
+
+#[tokio::test]
+async fn test_only_vllm_is_told_that_reasoning_is_off() {
+    let off = ReasoningConfig::default().enabled(false);
+    let mut actual = Vec::new();
+
+    for provider in ["vllm", "openai"] {
+        let mut ctx = TestContext::default().mock_assistant_responses(vec![
+            ChatCompletionMessage::assistant(Content::full("Hello!"))
+                .finish_reason(FinishReason::Stop),
+        ]);
+        ctx.agent = ctx
+            .agent
+            .provider(ProviderId::from(provider.to_string()))
+            .reasoning(off.clone());
+        ctx.run("Hi").await.unwrap();
+        actual.push(ctx.output.requests.last().unwrap().reasoning.clone());
+    }
+
+    let expected = vec![Some(off), None];
+    assert_eq!(actual, expected);
 }
 
 #[tokio::test]
