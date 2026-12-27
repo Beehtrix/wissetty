@@ -15,6 +15,7 @@ mod inquire;
 mod kv_storage;
 mod mcp_client;
 mod mcp_server;
+mod private_file;
 mod walker;
 
 pub use console::StdConsoleWriter;
@@ -24,3 +25,4 @@ pub use forge_infra::*;
 pub use http::sanitize_headers;
 pub use kv_storage::CacacheStorage;
 pub use mcp_client::*;
+pub use private_file::replace_private_file;

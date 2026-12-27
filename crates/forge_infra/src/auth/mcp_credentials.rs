@@ -10,6 +10,8 @@ use forge_domain::Environment;
 use serde::{Deserialize, Serialize};
 use tokio::fs;
 
+use crate::private_file::replace_private_file;
+
 /// MCP OAuth tokens for a single server.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct McpOAuthTokens {
@@ -66,28 +68,20 @@ impl McpCredentialStore {
 
     /// Save the credential store to disk
     ///
-    /// Sets file permissions to 0o600 (user read/write only) on Unix systems.
+    /// Replaces the file in one step, so that an interrupted write or a
+    /// parallel read never leaves or sees a part of it. On Unix only the owner
+    /// can read the file (`0o600`), from its creation on.
     ///
     /// # Arguments
     /// * `env` - The environment containing the base path for storage
+    ///
+    /// # Errors
+    /// Fails when the file cannot be written. An existing file is unchanged
+    /// then.
     pub async fn save(&self, env: &Environment) -> Result<()> {
         let path = Self::credential_path(env);
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).await?;
-        }
-        let content = serde_json::to_string_pretty(self)?;
-        fs::write(&path, content).await?;
-
-        // Set permissions to 0o600 (user read/write only)
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let metadata = fs::metadata(&path).await?;
-            let mut perms = metadata.permissions();
-            perms.set_mode(0o600);
-            fs::set_permissions(&path, perms).await?;
-        }
-        Ok(())
+        let content = serde_json::to_vec_pretty(self)?;
+        tokio::task::spawn_blocking(move || replace_private_file(&path, &content)).await?
     }
 
     /// Get the path to the credential file
@@ -123,6 +117,7 @@ impl McpCredentialStore {
 mod tests {
     use std::path::PathBuf;
 
+    use pretty_assertions::assert_eq;
     use tempfile::TempDir;
 
     use super::*;
@@ -197,5 +192,49 @@ mod tests {
         let env = test_env(tmp.path().to_path_buf());
         let store = McpCredentialStore::load(&env).await.unwrap();
         assert!(store.credentials.is_empty());
+    }
+
+    #[cfg(unix)]
+    fn mode(path: &std::path::Path) -> u32 {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_save_creates_private_file_and_leaves_no_other() {
+        let tmp = TempDir::new().unwrap();
+        let env = test_env(tmp.path().join("missing"));
+
+        McpCredentialStore::default().save(&env).await.unwrap();
+
+        let files = std::fs::read_dir(&env.base_path).unwrap().count();
+        let actual = (mode(&McpCredentialStore::credential_path(&env)), files);
+        let expected = (0o600, 1);
+        assert_eq!(actual, expected);
+    }
+
+    /// A reader that opened the old file still sees all of it, so the file was
+    /// replaced and not written in place.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_save_replaces_readable_file() {
+        use std::io::Read;
+        use std::os::unix::fs::PermissionsExt;
+
+        let tmp = TempDir::new().unwrap();
+        let env = test_env(tmp.path().to_path_buf());
+        let path = McpCredentialStore::credential_path(&env);
+        std::fs::write(&path, "old content").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let mut reader = std::fs::File::open(&path).unwrap();
+
+        McpCredentialStore::default().save(&env).await.unwrap();
+
+        let mut old = String::new();
+        reader.read_to_string(&mut old).unwrap();
+        let actual = (mode(&path), old);
+        let expected = (0o600, "old content".to_string());
+        assert_eq!(actual, expected);
     }
 }
