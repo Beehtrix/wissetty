@@ -8,8 +8,8 @@ const MAX_COMMAND: usize = 200;
 
 /// Shortens long contents of a summary.
 ///
-/// Long messages of the user lose their middle, because the request is mostly
-/// at the start or at the end. Long shell commands lose their end.
+/// Long messages and answers of the user lose their middle, because the request
+/// is mostly at the start or at the end. Long shell commands lose their end.
 pub struct ShortenContents;
 
 impl Transformer for ShortenContents {
@@ -20,11 +20,11 @@ impl Transformer for ShortenContents {
             for content in block.contents.iter_mut() {
                 match content {
                     SummaryMessage::Text(text) if block.role == Role::User => cut_middle(text),
-                    SummaryMessage::ToolCall(call) => {
-                        if let SummaryTool::Shell { command, .. } = &mut call.tool {
-                            cut_end(command);
-                        }
-                    }
+                    SummaryMessage::ToolCall(call) => match &mut call.tool {
+                        SummaryTool::Shell { command, .. } => cut_end(command),
+                        SummaryTool::Followup { answer: Some(answer), .. } => cut_middle(answer),
+                        _ => {}
+                    },
                     SummaryMessage::Text(_) => {}
                 }
             }

@@ -24,8 +24,9 @@ enum Operation<'a> {
     Search(&'a str),
     /// Fetch operation for a specific URL
     Fetch(&'a str),
-    /// Follow-up question
-    Followup(&'a str),
+    /// Follow-up question with its answer, so that different answers are not
+    /// the same operation
+    Followup(&'a str, Option<&'a str>),
     /// Plan creation with a specific name
     Plan(&'a str),
     /// Skill loading by name
@@ -51,7 +52,9 @@ fn to_op(tool: &SummaryTool) -> Operation<'_> {
         SummaryTool::Shell { command, exit_code } => Operation::Shell(command, *exit_code),
         SummaryTool::Search { pattern } => Operation::Search(pattern),
         SummaryTool::Fetch { url } => Operation::Fetch(url),
-        SummaryTool::Followup { question } => Operation::Followup(question),
+        SummaryTool::Followup { question, answer } => {
+            Operation::Followup(question, answer.as_deref())
+        }
         SummaryTool::Plan { plan_name } => Operation::Plan(plan_name),
         SummaryTool::Skill { name } => Operation::Skill(name),
         SummaryTool::Task { agent_id } => Operation::Task(agent_id),
@@ -381,6 +384,30 @@ mod tests {
             ],
         )]);
 
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_keeps_followups_with_different_answers() {
+        let ask = |answer: &str| -> SummaryMessage {
+            SummaryToolCall::followup("Continue?")
+                .tool(SummaryTool::Followup {
+                    question: "Continue?".to_string(),
+                    answer: Some(answer.to_string()),
+                })
+                .into()
+        };
+        let fixture = ContextSummary::new(vec![SummaryBlock::new(
+            Role::Assistant,
+            vec![ask("No"), ask("No"), ask("Yes")],
+        )]);
+
+        let actual = TrimContextSummary.transform(fixture);
+
+        let expected = ContextSummary::new(vec![SummaryBlock::new(
+            Role::Assistant,
+            vec![ask("No"), ask("Yes")],
+        )]);
         assert_eq!(actual, expected);
     }
 

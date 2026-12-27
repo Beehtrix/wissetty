@@ -592,6 +592,46 @@ mod tests {
     }
 
     #[test]
+    fn test_compaction_summary_shows_answers_to_questions() {
+        use forge_domain::{Metrics, ToolCallId, ToolCatalog, ToolKind, ToolResult};
+
+        use crate::operation::{TempContentFiles, ToolOperation};
+
+        let (calls, results): (Vec<_>, Vec<_>) = [
+            ("Which database?", Some("User selected: PostgreSQL")),
+            ("Which type?", Some("Vec<&str>, not &lt;\nSecond line")),
+            ("May I delete the old data?", None),
+            ("May I delete the old data?", Some("User selected: Yes")),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(id, (question, answer))| {
+            let call = ToolCatalog::tool_call_followup(question)
+                .call_id(ToolCallId::new(format!("call_{id}")));
+            let output = ToolOperation::FollowUp { output: answer.map(str::to_string) }
+                .into_tool_output(
+                    ToolKind::Followup,
+                    TempContentFiles::default(),
+                    &test_environment(),
+                    &forge_config::ForgeConfig::default(),
+                    &mut Metrics::default(),
+                );
+            let result = ToolResult::from(call.clone()).output(Ok(output));
+            (call, result)
+        })
+        .unzip();
+        let fixture = Context::default()
+            .add_message(ContextMessage::assistant("Asking", None, None, Some(calls)))
+            .add_tool_results(results);
+        let compactor = Compactor::new(Compact::new(), test_environment());
+
+        let summary = compactor.transform(ContextSummary::from(&fixture));
+        let actual = render_template(&serde_json::json!({"messages": summary.messages}));
+
+        insta::assert_snapshot!(actual);
+    }
+
+    #[test]
     fn test_compaction_summary_shows_shell_exit_codes() {
         use forge_domain::{
             CommandOutput, Metrics, ToolCallFull, ToolCallId, ToolCatalog, ToolKind, ToolResult,

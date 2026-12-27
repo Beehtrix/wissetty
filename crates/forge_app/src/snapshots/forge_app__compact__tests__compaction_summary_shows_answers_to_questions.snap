@@ -1,0 +1,27 @@
+---
+source: crates/forge_app/src/compact.rs
+expression: actual
+---
+Use the following summary of our earlier work as the authoritative reference for all coding suggestions and decisions. Do not re-explain or revisit it unless I ask. Older details may be missing.
+
+## Summary
+
+### 1. Assistant
+
+````
+Asking
+````
+**Question:** Which database?
+**Answer:** User selected: PostgreSQL
+**Question:** Which type?
+**Answer:** Vec<&str>, not &lt;
+Second line
+**Question:** May I delete the old data?
+**Answer:** No feedback provided
+**Question:** May I delete the old data?
+**Answer:** User selected: Yes
+
+
+---
+
+Proceed with implementation based on this context.

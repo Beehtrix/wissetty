@@ -173,7 +173,7 @@ impl SummaryToolCall {
     pub fn followup(question: impl Into<String>) -> Self {
         Self {
             id: None,
-            tool: SummaryTool::Followup { question: question.into() },
+            tool: SummaryTool::Followup { question: question.into(), answer: None },
             is_success: Some(true),
         }
     }
@@ -227,6 +227,9 @@ pub enum SummaryTool {
     },
     Followup {
         question: String,
+        /// The answer of the user or the note that there was none, or `None` if
+        /// the result contains neither
+        answer: Option<String>,
     },
     Plan {
         plan_name: String,
@@ -371,8 +374,14 @@ impl From<&Context> for ContextSummary {
                     && let Some(result) = tool_results.get(call_id)
                 {
                     tool_data.is_success = Some(!result.is_error());
-                    if let SummaryTool::Shell { command, exit_code } = &mut tool_data.tool {
-                        *exit_code = shell_exit_code(result, command);
+                    match &mut tool_data.tool {
+                        SummaryTool::Shell { command, exit_code } => {
+                            *exit_code = shell_exit_code(result, command);
+                        }
+                        SummaryTool::Followup { answer, .. } => {
+                            *answer = followup_answer(result);
+                        }
+                        _ => {}
                     }
                 }
             });
@@ -400,6 +409,28 @@ fn shell_exit_code(result: &ToolResult, command: &str) -> Option<i32> {
         .last()?
         .parse()
         .ok()
+}
+
+/// Reads the answer of the user from a followup result. For a cancelled
+/// question this is the note that there was no answer. Returns `None` if the
+/// result has another format.
+fn followup_answer(result: &ToolResult) -> Option<String> {
+    let output = result.output.as_str()?;
+    let text = output
+        .strip_prefix("<feedback>")
+        .and_then(|text| text.strip_suffix("</feedback>"))
+        .or_else(|| {
+            output
+                .strip_prefix("<interrupted>")?
+                .strip_suffix("</interrupted>")
+        })?;
+
+    // The result escapes these three characters
+    Some(
+        text.replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&amp;", "&"),
+    )
 }
 
 /// Extracts summary messages from a text message, using current_todos for diff
@@ -458,7 +489,7 @@ fn extract_tool_info(call: &ToolCallFull, current_todos: &[Todo]) -> Option<Summ
             ToolCatalog::Undo(input) => Some(SummaryTool::Undo { path: input.path }),
             ToolCatalog::Fetch(input) => Some(SummaryTool::Fetch { url: input.url }),
             ToolCatalog::Followup(input) => {
-                Some(SummaryTool::Followup { question: input.question })
+                Some(SummaryTool::Followup { question: input.question, answer: None })
             }
             ToolCatalog::Plan(input) => Some(SummaryTool::Plan { plan_name: input.plan_name }),
             ToolCatalog::Skill(input) => Some(SummaryTool::Skill { name: input.name }),
@@ -1242,7 +1273,10 @@ mod tests {
 
         let expected = Block::ToolCall(SummaryToolCall {
             id: None,
-            tool: SummaryTool::Followup { question: "What should I do next?".to_string() },
+            tool: SummaryTool::Followup {
+                question: "What should I do next?".to_string(),
+                answer: None,
+            },
             is_success: Some(true),
         });
 

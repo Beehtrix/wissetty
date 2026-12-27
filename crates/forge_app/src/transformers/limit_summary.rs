@@ -19,7 +19,7 @@ enum Stage {
     OlderText,
     /// Failed calls and calls without a result
     Failure,
-    /// Messages of the user
+    /// Messages of the user and answers to questions of the agent
     UserMessage,
     /// The last change of each file, the task list and the recent texts of the
     /// agent
@@ -136,12 +136,12 @@ fn removal_order(summary: &ContextSummary) -> Vec<(usize, usize)> {
                             Stage::Lookup
                         }
                     }
+                    SummaryTool::Followup { .. } => Stage::UserMessage,
                     SummaryTool::FileRead { .. }
                     | SummaryTool::Search { .. }
                     | SummaryTool::Fetch { .. }
                     | SummaryTool::TodoRead => Stage::Lookup,
                     SummaryTool::Shell { .. }
-                    | SummaryTool::Followup { .. }
                     | SummaryTool::Plan { .. }
                     | SummaryTool::Skill { .. }
                     | SummaryTool::Task { .. }
@@ -354,6 +354,27 @@ mod tests {
         let actual = limited(5);
 
         let expected = ContextSummary::new(vec![essential_block()]);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_answers_stay_as_long_as_messages_of_the_user() {
+        let setup = ContextSummary::new(vec![assistant(vec![
+            SummaryToolCall::followup("Which database?").into(),
+            failed(SummaryToolCall::shell("make")),
+        ])]);
+
+        let actual = limit_summary(setup, |summary| {
+            Ok(summary
+                .messages
+                .iter()
+                .all(|block| block.contents.len() <= 1))
+        })
+        .unwrap();
+
+        let expected = ContextSummary::new(vec![assistant(vec![
+            SummaryToolCall::followup("Which database?").into(),
+        ])]);
         assert_eq!(actual, expected);
     }
 

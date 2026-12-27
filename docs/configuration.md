@@ -128,8 +128,8 @@ Wissetty builds the summary itself from the messages and tool calls, without ano
 | `on_turn_end` | `false` | Compact at every new prompt |
 
 - A conversation has one summary. Each compaction continues it and keeps it below a quarter of `token_threshold`, or below 25,000 tokens without this limit. Both numbers are estimates.
-- When the summary gets too long, the oldest entries of these groups are left out, in this order: reads, searches and replaced file changes; successful commands and other tools; texts of the agent; failed calls; your messages. The last change of each file, the current task list and the last three texts of the agent stay longest. Your first prompt is never summarised.
-- In the summary, a message of yours above 2,000 characters loses its middle and a command is cut to 200 characters.
+- When the summary gets too long, the oldest entries of these groups are left out, in this order: reads, searches and replaced file changes; successful commands and other tools; texts of the agent; failed calls; your messages and your answers to questions of the agent. The last change of each file, the current task list and the last three texts of the agent stay longest. Your first prompt is never summarised.
+- In the summary, a message or answer of yours above 2,000 characters loses its middle and a command is cut to 200 characters.
 - With a `token_threshold` of a few thousand tokens or less, the summary has room for only a few entries.
 - An automatic compaction respects both windows; the one that keeps more messages applies. `/compact` uses only `retention_window`.
 - A tool call always stays together with its results, so a few more messages can be kept.
