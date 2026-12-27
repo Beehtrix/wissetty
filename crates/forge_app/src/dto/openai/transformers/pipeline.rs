@@ -180,7 +180,10 @@ fn is_deepseek_compatible(provider: &Provider<Url>, request: &Request) -> bool {
 ///
 /// * `provider_id` - The provider that gets the request
 pub(crate) fn needs_reasoning_off(provider_id: &ProviderId) -> bool {
-    matches!(&***provider_id, "vllm" | "ollama" | "llama_cpp" | "jan_ai")
+    matches!(
+        &***provider_id,
+        "vllm" | "ollama" | "llama_cpp" | "jan_ai" | "lm_studio"
+    )
 }
 
 /// Checks if the request turns reasoning off for a model on a local server.

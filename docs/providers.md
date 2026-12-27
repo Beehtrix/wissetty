@@ -107,7 +107,7 @@ The reasoning effort applies to all agents. Values are `none`, `minimal`, `low`,
 wissetty config set reasoning-effort high
 ```
 
-With vLLM, Ollama, llama.cpp and Jan only `none` has an effect. With the other levels, the model uses its own default. vLLM needs version 0.18 or newer for `none`, and gpt-oss on vLLM cannot turn thinking off.
+With vLLM, Ollama, llama.cpp and Jan only `none` has an effect. With the other levels, the model uses its own default. LM Studio receives every level. vLLM needs version 0.18 or newer for `none`, and gpt-oss on vLLM cannot turn thinking off.
 
 An [agent](customization.md#define-an-agent) can have its own provider and model.
 
