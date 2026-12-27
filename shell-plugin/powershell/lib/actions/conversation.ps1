@@ -85,34 +85,31 @@ function _wissetty_action_copy {
     _wissetty_log success "Copied to clipboard $Gray[$lines lines, $bytes bytes]"
 }
 
-function _wissetty_action_rename([string]$Text) {
-    if (-not $ConversationId) {
-        _wissetty_log error 'No active conversation. Start a conversation first or use :conversation to select one'
-    } elseif (-not $Text) {
-        _wissetty_log error 'Usage: :rename <name>'
-    } else {
-        _wissetty_exec conversation, rename, $ConversationId, $Text
-    }
-}
-
+# Renames the current, a given or a selected conversation
 function _wissetty_action_conversation_rename([string]$Text) {
-    if ($Text) {
-        $id, $name = $Text -split ' ', 2
-        if ($name) {
-            _wissetty_exec conversation, rename, $id, $name
-        } else {
-            _wissetty_log error 'Usage: :conversation-rename <id> <name>'
+    $id = $ConversationId
+    # Spaces around the text must not hide an ID or become part of the name
+    $name = $Text.Trim()
+    if (-not $name) {
+        $id = _wissetty_select conversation
+        if (-not $id) { return }
+        $name = Read-Host 'Enter new name'
+        if (-not $name) {
+            _wissetty_log error 'No name provided, rename cancelled'
+            return
         }
+    } elseif ($name -match '(?s)^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\s+(.*))?$') {
+        # Only a first word in the form of an ID selects another conversation
+        $id, $name = $Matches[1], $Matches[2]
+        if (-not $name) {
+            _wissetty_log error 'Usage: :conversation-rename [[<id>] <name>]'
+            return
+        }
+    } elseif (-not $id) {
+        _wissetty_log error 'No active conversation. Start a conversation first or use :conversation to select one'
         return
     }
-    $id = _wissetty_select conversation
-    if (-not $id) { return }
-    $name = Read-Host 'Enter new name'
-    if ($name) {
-        _wissetty_exec conversation, rename, $id, $name
-    } else {
-        _wissetty_log error 'No name provided, rename cancelled'
-    }
+    _wissetty_exec conversation, rename, $id, $name
 }
 
 function _wissetty_action_conversation_delete([string]$Text) {

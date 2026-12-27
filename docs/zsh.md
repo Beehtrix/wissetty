@@ -42,7 +42,7 @@ Put the name of an agent after the colon to switch to it. It stays active for th
 :wissetty implement the plan
 ```
 
-`:ask` is an alias of `:sage`, `:plan` of `:muse` and `:forge` of `:wissetty`. Your own agents and [custom commands](customization.md#create-and-run-a-custom-command) work the same way: `:reviewer check the last commit` or `:check only the docs`.
+`:ask` is an alias of `:sage`, `:plan` of `:muse`, and `:forge` and `:act` of `:wissetty`. Your own agents and [custom commands](customization.md#create-and-run-a-custom-command) work the same way: `:reviewer check the last commit` or `:check only the docs`.
 
 To attach a file, type `@` and part of its name and press Tab, or write `@[path]`. Paths that you paste or drop on a line starting with `:` are wrapped in `@[…]` for you. [Attach files and images](usage.md#attach-files-and-images) describes the syntax.
 
@@ -66,16 +66,16 @@ Conversation:
 | Command | Action |
 | --- | --- |
 | `: <text>` | Send a prompt |
-| `:new [prompt]`, `:n` | Start a new conversation and return to the `wissetty` agent |
+| `:conversation-new [prompt]`, `:new`, `:n` | Start a new conversation and return to the `wissetty` agent |
 | `:conversation [id]`, `:c` | Choose a conversation, or open the given one |
 | `:c -` | Return to the previous conversation |
 | `:conversation-tree`, `:ct` | Switch to a conversation started by a sub-agent of the current one |
-| `:clone [id]` | Copy a conversation and switch to the copy |
-| `:rename <name>`, `:rn` | Name the current conversation |
-| `:conversation-rename [<id> <name>]` | Rename another conversation |
+| `:conversation-clone [id]`, `:clone` | Copy a conversation and switch to the copy |
+| `:conversation-rename <name>`, `:rename`, `:rn` | Name the current conversation |
+| `:conversation-rename <id> <name>` | Name the given conversation. Without text after the command, choose one and type its name. |
 | `:conversation-delete [id]`, `:delete` | Delete a conversation after a question. This cannot be undone. Run it in the directory the conversation belongs to. |
 | `:retry`, `:r` | Repeat the last request |
-| `:compact` | Shorten the conversation to free context |
+| `:conversation-compact`, `:compact` | Shorten the conversation to free context |
 | `:copy` | Copy the last answer. Needs `pbcopy`, `xclip` or `xsel`. |
 | `:conversation-dump [html]`, `:dump`, `:d` | Save the conversation as JSON or HTML in the current directory |
 | `:info`, `:i` | Show the session |
@@ -87,7 +87,7 @@ Writing and Git:
 | `:edit [text]`, `:ed` | Write the prompt in your editor. It is then placed on the command line; press Enter to send it. |
 | `:suggest <description>`, `:s` | Turn a description into a shell command and place it on the command line. Check it, then press Enter. |
 | `:commit [hint]` | Commit with a generated message |
-| `:commit-preview [hint]` | Generate the message and place the `git commit` command on the command line |
+| `:commit-preview [hint]`, `:commit preview [hint]` | Generate the message and place the `git commit` command on the command line |
 
 Agents, models and settings:
 

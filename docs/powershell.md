@@ -59,7 +59,7 @@ They work in the Windows, Emacs and Vi mode of PSReadLine. On other lines Enter 
 - `:edit` and the other commands that open an editor use `WISSETTY_EDITOR` or `EDITOR`, otherwise Notepad.
 - `:commands` and attached files are not coloured while you type, and the path of a file that you drop on the window is not marked with `@`.
 - Agent, model and token usage are shown in front of the prompt.
-- `:suggest` writes a PowerShell command. The results of `:suggest`, `:edit` and `:commit-preview` appear in the next prompt line after about a third of a second. Wait for them before you type.
+- `:suggest` writes a PowerShell command. The results of `:suggest`, `:edit` and `:commit-preview` (or `:commit preview`) appear in the next prompt line after about a third of a second. Wait for them before you type.
 
 ## Terminal context
 

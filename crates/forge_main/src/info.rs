@@ -1108,19 +1108,24 @@ mod tests {
         let actual = info
             .lines()
             .filter(|line| {
-                ["COMMAND", ":clone ", ":config ", ":config-model "]
-                    .iter()
-                    .any(|start| line.trim_start().starts_with(start))
+                [
+                    "COMMAND",
+                    ":config ",
+                    ":conversation-clone ",
+                    ":config-model ",
+                ]
+                .iter()
+                .any(|start| line.trim_start().starts_with(start))
             })
             .collect::<Vec<_>>()
             .join("\n");
 
         let expected = "\
 COMMANDS
-  COMMAND                   ALIAS     DESCRIPTION
-  :clone                              Clone current or selected conversation
-  :config                   :env :e   Display effective resolved configuration
-  :config-model             :cm       Set the global model";
+  COMMAND                   ALIAS                      DESCRIPTION
+  :config                   :env :e                    Display effective resolved configuration
+  :config-model             :cm                        Set the global model
+  :conversation-clone       :clone                     Clone current or selected conversation";
         assert_eq!(actual, expected);
     }
 

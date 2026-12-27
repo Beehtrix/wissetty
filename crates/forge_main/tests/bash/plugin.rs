@@ -407,11 +407,75 @@ fn test_names_of_dump_make_the_same_call() {
     }
     let mut fixture = session().start().unwrap();
     fixture.run(": first");
-    for command in [":conversation-dump", ":dump", ":d"] {
+    for command in [
+        ":conversation-dump",
+        ":dump",
+        ":d",
+        ":dump html",
+        ":dump  --html ",
+    ] {
         fixture.run(command);
     }
     let actual = conversation_calls(&fixture, "dump");
-    let expected = vec!["c1"; 3];
+    let expected = ["c1", "c1", "c1", "c1 --html", "c1 --html"].map(String::from);
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_rename_selects_the_conversation() {
+    if !is_supported() {
+        return;
+    }
+    let id = "0198C9A2-7f5e-7c31-9d4b-2f6a1e8b3c5d";
+    let mut fixture = session()
+        .file("out-select-conversation", "picked")
+        .start()
+        .unwrap();
+    let without_conversation = fixture
+        .run(":rename early")
+        .contains("No active conversation");
+    fixture.run(": first");
+    fixture.run(":rename my  title");
+    fixture.run(&format!(":rn {id} other title"));
+    fixture.run(&format!(":rename   {id}  spaced title "));
+    let without_name = fixture.run(&format!(":rename {id}")).contains("Usage:");
+    fixture.send(":conversation-rename\r");
+    fixture.wait_for("Enter new name: ");
+    fixture.send("typed title\r");
+    fixture.wait_for_prompt();
+    let actual = (
+        without_conversation,
+        without_name,
+        // Separate arguments, because the CLI takes the name as one argument
+        fixture
+            .calls()
+            .into_iter()
+            .filter(|call| call.args.iter().any(|arg| arg == "rename"))
+            .map(|call| call.args[4..].to_vec())
+            .collect::<Vec<_>>(),
+    );
+    let expected = (
+        true,
+        true,
+        vec![
+            vec!["c1".to_string(), "my  title".to_string()],
+            vec![id.to_string(), "other title".to_string()],
+            vec![id.to_string(), "spaced title".to_string()],
+            vec!["picked".to_string(), "typed title".to_string()],
+        ],
+    );
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_act_is_an_alias_of_the_default_agent() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session().start().unwrap();
+    fixture.run(":act");
+    let actual = fixture.value("$_WISSETTY_ACTIVE_AGENT");
+    let expected = "wissetty";
     assert_eq!(actual, expected);
 }
 
@@ -536,14 +600,47 @@ fn test_commit_preview_quotes_the_message() {
     if !is_supported() {
         return;
     }
-    let mut fixture = session()
-        .file("out-commit", "fix: it's $(touch hacked)")
-        .start()
-        .unwrap();
-    fixture.run(":commit-preview");
-    fixture.wait_for(r"git commit -m 'fix: it'\''s $(touch hacked)'");
-    let actual = fixture.home().join("hacked").exists();
-    let expected = false;
+    for line in [":commit-preview", ":commit preview"] {
+        let mut fixture = session()
+            .file("out-commit", "fix: it's $(touch hacked)")
+            .start()
+            .unwrap();
+        fixture.run(line);
+        fixture.wait_for(r"git commit -m 'fix: it'\''s $(touch hacked)'");
+        let actual = fixture.home().join("hacked").exists();
+        let expected = false;
+        assert_eq!(actual, expected);
+    }
+}
+
+#[test]
+fn test_commit_preview_as_an_argument_does_not_commit() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session().start().unwrap();
+    for line in [
+        ":commit preview",
+        ":commit  preview  the API",
+        ":commit previews of files",
+        ":commit",
+    ] {
+        fixture.run(line);
+    }
+    let actual: Vec<_> = fixture
+        .calls()
+        .into_iter()
+        .filter(|call| call.args.iter().any(|arg| arg == "commit"))
+        .map(|call| call.args.join(" "))
+        .collect();
+    let expected = [
+        "commit --preview --max-diff 100000",
+        "commit --preview --max-diff 100000 the API",
+        "commit --max-diff 100000 previews of files",
+        "commit --max-diff 100000",
+    ]
+    .map(String::from)
+    .to_vec();
     assert_eq!(actual, expected);
 }
 

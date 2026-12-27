@@ -125,12 +125,18 @@ function forge-accept-line() {
         plan)
             user_action="muse"
         ;;
-        forge)
-            # Name of the default agent before the rename
+        forge|act)
+            # forge is the name of the default agent before the rename
             user_action="wissetty"
         ;;
     esac
     
+    # `:commit preview [hint]` is the same as `:commit-preview [hint]`
+    if [[ "$user_action" == "commit" && "$input_text" =~ "^[[:space:]]*preview([[:space:]]+(.*))?$" ]]; then
+        user_action="commit-preview"
+        input_text="${match[2]}"
+    fi
+
     # ⚠️  IMPORTANT: When adding a new command here, you MUST also add it to:
     #     shell-plugin/bash/lib/dispatcher.bash (a test compares both files)
     #     crates/forge_main/src/model.rs, which provides the command list
@@ -146,7 +152,7 @@ function forge-accept-line() {
     
     # Dispatch to appropriate action handler using pattern matching
     case "$user_action" in
-        new|n)
+        conversation-new|new|n)
             _forge_action_new "$input_text"
         ;;
         info|i)
@@ -155,7 +161,7 @@ function forge-accept-line() {
         conversation-dump|dump|d)
             _forge_action_dump "$input_text"
         ;;
-        compact)
+        conversation-compact|compact)
             _forge_action_compact
         ;;
         retry|r)
@@ -233,13 +239,10 @@ function forge-accept-line() {
             # Note: suggest action intentionally modifies BUFFER, so it is not cleared here
             return $action_status
         ;;
-        clone)
+        conversation-clone|clone)
             _forge_action_clone "$input_text"
         ;;
-        rename|rn)
-            _forge_action_rename "$input_text"
-        ;;
-        conversation-rename)
+        conversation-rename|rename|rn)
             _forge_action_conversation_rename "$input_text"
         ;;
         conversation-delete|delete)

@@ -186,33 +186,28 @@ function _wissetty_action_copy {
     $bytes = [Text.Encoding]::UTF8.GetByteCount($content)
     _wissetty_log success "Copied to clipboard $Gray[$lines lines, $bytes bytes]"
 }
-function _wissetty_action_rename([string]$Text) {
-    if (-not $ConversationId) {
-        _wissetty_log error 'No active conversation. Start a conversation first or use :conversation to select one'
-    } elseif (-not $Text) {
-        _wissetty_log error 'Usage: :rename <name>'
-    } else {
-        _wissetty_exec conversation, rename, $ConversationId, $Text
-    }
-}
 function _wissetty_action_conversation_rename([string]$Text) {
-    if ($Text) {
-        $id, $name = $Text -split ' ', 2
-        if ($name) {
-            _wissetty_exec conversation, rename, $id, $name
-        } else {
-            _wissetty_log error 'Usage: :conversation-rename <id> <name>'
+    $id = $ConversationId
+    $name = $Text.Trim()
+    if (-not $name) {
+        $id = _wissetty_select conversation
+        if (-not $id) { return }
+        $name = Read-Host 'Enter new name'
+        if (-not $name) {
+            _wissetty_log error 'No name provided, rename cancelled'
+            return
         }
+    } elseif ($name -match '(?s)^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\s+(.*))?$') {
+        $id, $name = $Matches[1], $Matches[2]
+        if (-not $name) {
+            _wissetty_log error 'Usage: :conversation-rename [[<id>] <name>]'
+            return
+        }
+    } elseif (-not $id) {
+        _wissetty_log error 'No active conversation. Start a conversation first or use :conversation to select one'
         return
     }
-    $id = _wissetty_select conversation
-    if (-not $id) { return }
-    $name = Read-Host 'Enter new name'
-    if ($name) {
-        _wissetty_exec conversation, rename, $id, $name
-    } else {
-        _wissetty_log error 'No name provided, rename cancelled'
-    }
+    _wissetty_exec conversation, rename, $id, $name
 }
 function _wissetty_action_conversation_delete([string]$Text) {
     $id = $Text
@@ -245,7 +240,7 @@ function _wissetty_action_info {
     }
 }
 function _wissetty_action_dump([string]$Text) {
-    if ($Text -ceq 'html') {
+    if ($Text -cmatch '^\s*(--)?html\s*$') {
         _wissetty_conversation_command dump --html
     } else {
         _wissetty_conversation_command dump
@@ -569,16 +564,20 @@ function _wissetty_dispatch([string]$Line) {
     } else {
         $text = $Line.Substring(2)
     }
-    switch -CaseSensitive ($action) {
-        'ask' { $action = 'sage' }
-        'plan' { $action = 'muse' }
-        'forge' { $action = 'wissetty' }
+    switch -CaseSensitive -Regex ($action) {
+        '^(ask)$' { $action = 'sage' }
+        '^(plan)$' { $action = 'muse' }
+        '^(forge|act)$' { $action = 'wissetty' }
+    }
+    if ($action -ceq 'commit' -and $text -cmatch '(?s)^\s*preview(\s+(.*))?$') {
+        $action = 'commit-preview'
+        $text = $Matches[2]
     }
     switch -CaseSensitive -Regex ($action) {
-        '^(new|n)$' { _wissetty_action_new $text }
+        '^(conversation-new|new|n)$' { _wissetty_action_new $text }
         '^(info|i)$' { _wissetty_action_info }
         '^(conversation-dump|dump|d)$' { _wissetty_action_dump $text }
-        '^(compact)$' { _wissetty_action_compact }
+        '^(conversation-compact|compact)$' { _wissetty_action_compact }
         '^(retry|r)$' { _wissetty_action_retry }
         '^(help)$' { _wissetty_action_help }
         '^(agent|a)$' { _wissetty_action_agent $text }
@@ -599,9 +598,8 @@ function _wissetty_dispatch([string]$Line) {
         '^(commit)$' { _wissetty_action_commit $text }
         '^(commit-preview)$' { _wissetty_action_commit_preview $text }
         '^(suggest|s)$' { _wissetty_action_suggest $text }
-        '^(clone)$' { _wissetty_action_clone $text }
-        '^(rename|rn)$' { _wissetty_action_rename $text }
-        '^(conversation-rename)$' { _wissetty_action_conversation_rename $text }
+        '^(conversation-clone|clone)$' { _wissetty_action_clone $text }
+        '^(conversation-rename|rename|rn)$' { _wissetty_action_conversation_rename $text }
         '^(conversation-delete|delete)$' { _wissetty_action_conversation_delete $text }
         '^(copy)$' { _wissetty_action_copy }
         '^(provider-login|login|provider)$' { _wissetty_action_login $text }

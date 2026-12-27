@@ -20,7 +20,7 @@ function _wissetty_action_info {
 }
 
 function _wissetty_action_dump([string]$Text) {
-    if ($Text -ceq 'html') {
+    if ($Text -cmatch '^\s*(--)?html\s*$') {
         _wissetty_conversation_command dump --html
     } else {
         _wissetty_conversation_command dump

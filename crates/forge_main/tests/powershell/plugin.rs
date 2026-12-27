@@ -183,7 +183,7 @@ fn test_agents_and_custom_commands() {
         ":ask two",
         ":review",
         ":review a 'b'",
-        ":agent wissetty",
+        ":act three",
     ] {
         fixture.run(line);
     }
@@ -202,6 +202,7 @@ fn test_agents_and_custom_commands() {
         "--agent|sage|-p|two|--cid|id-1",
         "--agent|sage|cmd|execute|--cid|id-1|--|review",
         "--agent|sage|cmd|execute|--cid|id-1|--|review|a 'b'",
+        "--agent|wissetty|-p|three|--cid|id-1",
         "--agent|wissetty|list|tools|wissetty",
     ];
     assert_eq!(actual, expected);
@@ -251,16 +252,17 @@ fn test_every_action_calls_wissetty() {
         ":new hello",
         ":info",
         ":dump html",
+        ":dump --html",
         ":dump",
         ":d",
         ":conversation-dump",
         ":compact",
+        ":conversation-compact",
         ":retry",
         ":rename a b",
         ":conversation id-2",
         ":conversation -",
         ":conversation-tree",
-        ":conversation-rename id-3 c d",
         ":config-model",
         ":ccm",
         ":csm",
@@ -268,7 +270,8 @@ fn test_every_action_calls_wissetty() {
         ":config",
         ":logout",
         ":commit fix",
-        ":new",
+        ":commit previews of files",
+        ":conversation-new",
         ":help",
     ] {
         fixture.run(line);
@@ -279,9 +282,11 @@ fn test_every_action_calls_wissetty() {
         "-p hello --cid id-1",
         "info --cid id-1",
         "conversation dump id-1 --html",
+        "conversation dump id-1 --html",
         "conversation dump id-1",
         "conversation dump id-1",
         "conversation dump id-1",
+        "conversation compact id-1",
         "conversation compact id-1",
         "conversation retry id-1",
         "conversation rename id-1 a b",
@@ -292,7 +297,6 @@ fn test_every_action_calls_wissetty() {
         "select conversation --parent id-1",
         "conversation show id-9",
         "conversation info id-9",
-        "conversation rename id-3 c d",
         "select model",
         "config set model openai gpt-5",
         "select model",
@@ -305,10 +309,64 @@ fn test_every_action_calls_wissetty() {
         "select provider --configured",
         "provider logout open_ai",
         "commit --max-diff 100000 fix",
+        "commit --max-diff 100000 previews of files",
         "banner",
         "list command",
     ];
     assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_rename_chooses_the_conversation() {
+    let id = "0c7d5a3e-1111-4222-8333-444455556666";
+    let Some(mut fixture) = session().start() else {
+        return;
+    };
+    let inactive = fixture.run(":rename a b");
+    assert!(inactive.contains("No active conversation"));
+    fixture.run(":conversation id-1");
+    fixture.run(":rename  a  b ");
+    fixture.run(":rn id-3 c");
+    fixture.run(&format!(":conversation-rename {id} c d"));
+    let unnamed = fixture.run(&format!(":conversation-rename {id}"));
+    assert!(unnamed.contains("Usage: :conversation-rename"));
+    fixture.send(":rename\r");
+    fixture.wait_for("Enter new name");
+    fixture.send("typed name\r");
+    fixture.wait_for_prompt();
+    let actual: Vec<String> = fixture
+        .calls()
+        .into_iter()
+        .filter_map(|(arguments, _)| {
+            let line = arguments.join("|");
+            line.split_once("|conversation|rename|")
+                .map(|(_, renamed)| renamed.to_string())
+        })
+        .collect();
+    let expected = [
+        "id-1|a  b".to_string(),
+        "id-1|id-3 c".to_string(),
+        format!("{id}|c d"),
+        "id-9|typed name".to_string(),
+    ];
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_commit_preview_with_a_space() {
+    let Some(mut fixture) = session().start() else {
+        return;
+    };
+    for line in [":commit-preview the API", ":commit  preview  the API"] {
+        fixture.send(&format!("{line}\r"));
+        fixture.wait_for("git commit");
+        fixture.send("\x03");
+        fixture.wait_for_prompt();
+    }
+    let actual = fixture.lines();
+    assert_eq!(actual.len(), 2);
+    assert_eq!(actual[0], actual[1]);
+    assert!(actual[0].contains("--preview"));
 }
 
 #[test]
@@ -323,7 +381,7 @@ fn test_clone_switches_the_conversation() {
     else {
         return;
     };
-    fixture.run(":clone id-2");
+    fixture.run(":conversation-clone id-2");
     fixture.run(":info");
     let actual = fixture.lines();
     let expected = [

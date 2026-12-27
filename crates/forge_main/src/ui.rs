@@ -41,7 +41,7 @@ use crate::editor::ReadLineError;
 use crate::error::UIError;
 use crate::info::Info;
 use crate::input::Console;
-use crate::model::{AppCommand, ForgeCommandManager};
+use crate::model::{AppCommand, ForgeCommandManager, RenameTarget};
 use crate::porcelain::Porcelain;
 use crate::prompt::ForgePrompt;
 use crate::shell::{SetupOptions, Shell, ShellRPrompt, ShellSpec};
@@ -1602,7 +1602,10 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
             .add_key_value(
                 "description",
                 "Implementation agent, by its former name [alias for: wissetty]",
-            );
+            )
+            .add_title("act")
+            .add_key_value("type", CommandType::Agent)
+            .add_key_value("description", "Implementation agent [alias for: wissetty]");
 
         let agent_infos = self.api.get_agent_infos().await?;
         for agent_info in agent_infos {
@@ -2291,9 +2294,6 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
             AppCommand::Delete { id } => {
                 self.handle_delete_conversation(id).await?;
             }
-            AppCommand::Rename { ref name } => {
-                self.handle_rename_conversation(name.join(" ")).await?;
-            }
             AppCommand::Dump { html, .. } => {
                 self.spinner.start(Some("Dumping"))?;
                 self.on_dump(html).await?;
@@ -2344,6 +2344,9 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
             }
             AppCommand::Shell(ref command) => {
                 self.api.execute_shell_command_raw(command).await?;
+            }
+            AppCommand::Commit { preview: true, max_diff_size, .. } => {
+                self.on_commit_preview(max_diff_size).await?;
             }
             AppCommand::Commit { max_diff_size, .. } => {
                 let args = CommitCommandGroup {
@@ -2427,16 +2430,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                 self.on_edit_buffer(initial).await?;
             }
             AppCommand::CommitPreview => {
-                let args = CommitCommandGroup {
-                    preview: true,
-                    max_diff_size: Some(100_000),
-                    diff: None,
-                    text: Vec::new(),
-                };
-                let result = self.handle_commit_command(args).await?;
-                let flags = if result.has_staged_files { "" } else { " -a" };
-                let commit_command = format!("!git commit{flags} -m '{}'", result.message);
-                self.console.set_buffer(commit_command);
+                self.on_commit_preview(None).await?;
             }
             AppCommand::Suggest { description } => {
                 let desc = if description.is_empty() {
@@ -2450,12 +2444,8 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                 self.on_slash_clone(id).await?;
             }
             AppCommand::ConversationRename { name } => {
-                let args = if name.is_empty() {
-                    None
-                } else {
-                    Some(name.join(" ").trim().to_string())
-                };
-                self.on_slash_conversation_rename(args).await?;
+                self.on_slash_conversation_rename(RenameTarget::parse(&name)?)
+                    .await?;
             }
             AppCommand::Copy => {
                 self.on_copy().await?;
@@ -2531,18 +2521,6 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         if self.state.conversation_id == Some(conversation_id) {
             self.on_new().await?;
         }
-        Ok(())
-    }
-
-    async fn handle_rename_conversation(&mut self, name: String) -> anyhow::Result<()> {
-        let conversation_id = self.init_conversation().await?;
-        self.api
-            .rename_conversation(&conversation_id, name.clone())
-            .await?;
-        self.writeln_title(TitleFormat::info(format!(
-            "Conversation renamed to '{}'",
-            name.bold()
-        )))?;
         Ok(())
     }
 
@@ -2774,6 +2752,26 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         }
     }
 
+    /// Generates a commit message and places the `git commit` command in the
+    /// prompt, without committing.
+    ///
+    /// # Arguments
+    /// * `max_diff_size` - Largest diff in bytes sent to the model. If `None`,
+    ///   100,000 bytes are used.
+    async fn on_commit_preview(&mut self, max_diff_size: Option<usize>) -> anyhow::Result<()> {
+        let args = CommitCommandGroup {
+            preview: true,
+            max_diff_size: max_diff_size.or(Some(100_000)),
+            diff: None,
+            text: Vec::new(),
+        };
+        let result = self.handle_commit_command(args).await?;
+        let flags = if result.has_staged_files { "" } else { " -a" };
+        let commit_command = format!("!git commit{flags} -m '{}'", result.message);
+        self.console.set_buffer(commit_command);
+        Ok(())
+    }
+
     /// Clones a conversation (current or selected) and switches to the clone.
     ///
     /// # Arguments
@@ -2836,67 +2834,53 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         Ok(())
     }
 
-    /// Renames any conversation interactively or by explicit ID and name.
+    /// Renames the current, a given or a selected conversation.
     ///
     /// # Arguments
-    /// * `args` - Optional `"<id> <name>"` string. If `None`, shows a
-    ///   conversation picker and prompts for a new name.
-    async fn on_slash_conversation_rename(&mut self, args: Option<String>) -> anyhow::Result<()> {
-        if let Some(args) = args {
-            // Parse as "<id> <name>"
-            let mut parts = args.splitn(2, ' ');
-            let id_str = parts.next().unwrap_or("").trim();
-            let name = parts.next().unwrap_or("").trim();
+    /// * `target` - The conversation and its new name. For a selected
+    ///   conversation, a picker and a question for the name follow.
+    ///
+    /// # Errors
+    /// Returns an error if the conversation cannot be renamed.
+    async fn on_slash_conversation_rename(&mut self, target: RenameTarget) -> anyhow::Result<()> {
+        let (conversation_id, name) = match target {
+            RenameTarget::Current(name) => (self.init_conversation().await?, name),
+            RenameTarget::Given(conversation_id, name) => (conversation_id, name),
+            RenameTarget::Selected => {
+                let conversations = self
+                    .api
+                    .get_conversations(Some(self.config.max_conversations))
+                    .await?;
 
-            if id_str.is_empty() || name.is_empty() {
-                return Err(anyhow::anyhow!("Usage: :conversation-rename <id> <name>"));
-            }
+                if conversations.is_empty() {
+                    self.writeln_title(TitleFormat::error("No conversations found."))?;
+                    return Ok(());
+                }
 
-            let conversation_id = ConversationId::parse(id_str)
-                .map_err(|_| anyhow::anyhow!("Invalid conversation ID: {id_str}"))?;
+                let Some(conversation) = ConversationSelector::select_conversation(
+                    &conversations,
+                    self.state.conversation_id,
+                    None,
+                )
+                .await?
+                else {
+                    return Ok(());
+                };
 
-            self.api
-                .rename_conversation(&conversation_id, name.to_string())
-                .await?;
-            self.writeln_title(TitleFormat::info(format!(
-                "Conversation '{}' renamed to '{}'",
-                conversation_id.into_string().bold(),
-                name.bold()
-            )))?;
-        } else {
-            // Interactive: show picker then prompt for new name
-            let conversations = self
-                .api
-                .get_conversations(Some(self.config.max_conversations))
-                .await?;
-
-            if conversations.is_empty() {
-                self.writeln_title(TitleFormat::error("No conversations found."))?;
-                return Ok(());
-            }
-
-            let selected = ConversationSelector::select_conversation(
-                &conversations,
-                self.state.conversation_id,
-                None,
-            )
-            .await?;
-
-            if let Some(conv) = selected {
-                let name_result = ForgeWidget::input("New name").allow_empty(false).prompt()?;
-
-                if let Some(name) = name_result
-                    && !name.is_empty()
-                {
-                    self.api.rename_conversation(&conv.id, name.clone()).await?;
-                    self.writeln_title(TitleFormat::info(format!(
-                        "Conversation renamed to '{}'",
-                        name.bold()
-                    )))?;
+                match ForgeWidget::input("New name").allow_empty(false).prompt()? {
+                    Some(name) if !name.is_empty() => (conversation.id, name),
+                    _ => return Ok(()),
                 }
             }
-        }
+        };
 
+        self.api
+            .rename_conversation(&conversation_id, name.clone())
+            .await?;
+        self.writeln_title(TitleFormat::info(format!(
+            "Conversation renamed to '{}'",
+            name.bold()
+        )))?;
         Ok(())
     }
 
