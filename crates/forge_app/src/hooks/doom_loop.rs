@@ -270,6 +270,7 @@ mod tests {
             reasoning_details: None,
             droppable: false,
             phase: None,
+            summary: None,
         }
     }
 
@@ -406,6 +407,7 @@ mod tests {
             reasoning_details: None,
             droppable: false,
             phase: None,
+            summary: None,
         };
 
         let user_msg = TextMessage {
@@ -418,6 +420,7 @@ mod tests {
             reasoning_details: None,
             droppable: false,
             phase: None,
+            summary: None,
         };
 
         let assistant_msg_2 = TextMessage {
@@ -430,6 +433,7 @@ mod tests {
             reasoning_details: None,
             droppable: false,
             phase: None,
+            summary: None,
         };
 
         let messages = [

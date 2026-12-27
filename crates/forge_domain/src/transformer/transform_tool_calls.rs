@@ -44,6 +44,7 @@ impl Transformer for TransformToolCalls {
                             model: text_msg.model.clone(),
                             droppable: text_msg.droppable,
                             phase: text_msg.phase,
+                            summary: text_msg.summary.clone(),
                         })
                         .into(),
                     );

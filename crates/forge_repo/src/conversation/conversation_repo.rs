@@ -857,6 +857,7 @@ mod tests {
                     reasoning_details: None,
                     droppable: false,
                     phase: None,
+                    summary: None,
                 }),
                 usage: Some(Usage {
                     prompt_tokens: forge_domain::TokenCount::Actual(100),
@@ -932,6 +933,44 @@ mod tests {
             }
             None => panic!("Expected usage information"),
         }
+    }
+
+    #[test]
+    fn test_context_record_keeps_the_summary() {
+        use forge_domain::{
+            ContextSummary, SummaryBlock, SummaryMessage, SummaryToolCall, TextMessage,
+        };
+
+        let summary = ContextSummary::new(vec![SummaryBlock::new(
+            Role::Assistant,
+            vec![
+                SummaryMessage::content("Done"),
+                SummaryToolCall::shell("ls").is_success(Some(true)).into(),
+            ],
+        )]);
+        let fixture = Context::default().add_message(ContextMessage::Text(
+            TextMessage::new(Role::User, "Summary").summary(summary),
+        ));
+
+        let json = serde_json::to_string(&ContextRecord::from(&fixture)).unwrap();
+        let record: ContextRecord = serde_json::from_str(&json).unwrap();
+        let actual = Context::try_from(record).unwrap();
+
+        let expected = fixture;
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_context_record_without_a_summary_loads() {
+        let fixture = Context::default().add_message(ContextMessage::user("Hello", None));
+
+        let json = serde_json::to_string(&ContextRecord::from(&fixture)).unwrap();
+        assert!(!json.contains("summary"));
+        let record: ContextRecord = serde_json::from_str(&json).unwrap();
+        let actual = Context::try_from(record).unwrap();
+
+        let expected = fixture;
+        assert_eq!(actual, expected);
     }
 
     #[test]

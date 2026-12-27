@@ -4,6 +4,7 @@ use forge_domain::{ContextSummary, Role, Transformer};
 
 use crate::transformers::dedupe_role::DedupeRole;
 use crate::transformers::drop_role::DropRole;
+use crate::transformers::shorten_contents::ShortenContents;
 use crate::transformers::strip_working_dir::StripWorkingDir;
 use crate::transformers::trim_context_summary::TrimContextSummary;
 
@@ -17,6 +18,7 @@ use crate::transformers::trim_context_summary::TrimContextSummary;
 /// 3. Trims context by keeping only the last operation per file path
 /// 4. Deduplicates consecutive Assistant content blocks
 /// 5. Strips working directory prefix from file paths
+/// 6. Shortens long user messages and shell commands
 ///
 /// The transformations are applied in sequence using the pipe combinator.
 pub struct SummaryTransformer {
@@ -43,6 +45,7 @@ impl Transformer for SummaryTransformer {
             .pipe(DedupeRole::new(Role::User))
             .pipe(TrimContextSummary)
             .pipe(StripWorkingDir::new(self.working_dir.clone()))
+            .pipe(ShortenContents)
             .transform(context_summary)
     }
 }

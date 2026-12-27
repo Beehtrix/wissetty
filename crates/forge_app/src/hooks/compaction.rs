@@ -274,7 +274,9 @@ mod tests {
                     .add_message(ContextMessage::user("Do the task", None)),
             );
             let compactions = fixture.responses(400).await;
-            let shortest = intervals(&compactions).into_iter().min().unwrap();
+            // The second summary takes over the fixed text of the first one, so
+            // the first gap can be shorter
+            let shortest = intervals(&compactions).into_iter().skip(1).min().unwrap();
             actual.push(shortest >= 5);
         }
 

@@ -13,20 +13,20 @@ Fixes [#138](https://github.com/aigent-ist/wissetty/issues/138). Every compactio
 
 ## Status
 
-- Done: nothing yet
-- Next: task 1
+- Done: tasks 1 to 6. In the simulation, 900 and 3,000 turns kept one summary of at most 25,000 tokens, with about 15 responses between compactions.
+- Next: task 7
 - Open questions: none
 
 ## Implementation Plan
 
-- [ ] 1. Store the data of a summary with its message: a new optional field `summary` of type `ContextSummary` in `TextMessage` (`crates/forge_domain/src/context.rs:298`) and in `TextMessageRecord` (`crates/forge_repo/src/conversation/conversation_record.rs:305`).
+- [x] 1. Store the data of a summary with its message: a new optional field `summary` of type `ContextSummary` in `TextMessage` (`crates/forge_domain/src/context.rs:298`) and in `TextMessageRecord` (`crates/forge_repo/src/conversation/conversation_record.rs:305`).
   - Conversations without the field load as before, and data that cannot be read leaves a plain message.
   - Test: a conversation record with a summary survives saving and loading; a record without the field loads.
-- [ ] 2. Let `ContextSummary::from` (`crates/forge_domain/src/compact/summary.rs`) continue from a message that has summary data: take over its blocks and its task list, so later task changes are compared with the right state. Depends on task 1.
+- [x] 2. Let `ContextSummary::from` (`crates/forge_domain/src/compact/summary.rs`) continue from a message that has summary data: take over its blocks and its task list, so later task changes are compared with the right state. Depends on task 1.
   - Test: a context with a summary, new calls and a changed task gives one combined summary.
-- [ ] 3. Shorten long contents with a new transformer in `crates/forge_app/src/transformers/`, added to `SummaryTransformer` (`crates/forge_app/src/transformers/compaction.rs`): user messages above 2000 characters lose their middle, shell commands are cut to 200 characters. It runs after the exit codes are read, because these are found with the full command.
+- [x] 3. Shorten long contents with a new transformer in `crates/forge_app/src/transformers/`, added to `SummaryTransformer` (`crates/forge_app/src/transformers/compaction.rs`): user messages above 2000 characters lose their middle, shell commands are cut to 200 characters. It runs after the exit codes are read, because these are found with the full command.
   - Test: long and short contents, characters of several bytes, and a second run that changes nothing.
-- [ ] 4. Limit the summary with a function in the same directory that removes entries until the rendered text fits. Order, always the oldest first:
+- [x] 4. Limit the summary with a function in the same directory that removes entries until the rendered text fits. Order, always the oldest first:
   1. reads, searches, fetches and file changes that a later change of the same file replaces
   2. successful commands and other tools
   3. texts of the agent, except the last three
@@ -35,12 +35,12 @@ Fixes [#138](https://github.com/aigent-ist/wissetty/issues/138). Every compactio
   6. what is left: the last change of each file, the current task list and the last three texts of the agent
   - The changes of the task list become one entry with the current state.
   - Test: one test per step of the order, and one for a summary that already fits.
-- [ ] 5. Use both in `Compactor` (`crates/forge_app/src/compact.rs:68`). Depends on tasks 2 to 4.
+- [x] 5. Use both in `Compactor` (`crates/forge_app/src/compact.rs:68`). Depends on tasks 2 to 4.
   - The range starts at the previous summary if there is one, so user messages between it and the first answer are absorbed too. Its token usage is added to the new entry.
   - The limit is a quarter of `token_threshold`, or 25,000 tokens without a threshold, estimated as four characters per token like `token_count_approx`.
   - The introduction in `templates/wissetty-partial-summary-frame.md` no longer announces more summaries.
   - Test: two compactions leave one summary with the content and usage of both; a run of 900 turns keeps one summary below the limit and an even distance between compactions.
-- [ ] 6. Change the end-to-end test `crates/forge_main/tests/compaction.rs`, which expects one more summary after each compaction, to expect exactly one.
+- [x] 6. Change the end-to-end test `crates/forge_main/tests/compaction.rs`, which expects one more summary after each compaction, to expect exactly one.
 - [ ] 7. Update `docs/configuration.md`, `docs/usage.md` and `docs/releases/v1.0.0.md`. Record the decision as `docs/decisions/0010-2026-12-27-one-compaction-summary.md`, correct the consequence in record 0008 that no longer holds, and remove this plan.
 
 ## Verification Criteria

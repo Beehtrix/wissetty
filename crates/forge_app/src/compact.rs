@@ -1,11 +1,11 @@
 use forge_domain::{
     Compact, CompactionStrategy, Context, ContextMessage, ContextSummary, Environment,
-    MessageEntry, Transformer,
+    MessageEntry, Role, TextMessage, Transformer,
 };
 use tracing::info;
 
 use crate::TemplateEngine;
-use crate::transformers::SummaryTransformer;
+use crate::transformers::{SummaryTransformer, limit_summary};
 
 /// A service dedicated to handling context compaction.
 pub struct Compactor {
@@ -27,12 +27,21 @@ impl Compactor {
     /// 3. Trims context by keeping only the last operation per file path
     /// 4. Deduplicates consecutive assistant content blocks
     /// 5. Strips working directory prefix from file paths
+    /// 6. Shortens long user messages and shell commands
     ///
     /// # Arguments
     ///
     /// * `context_summary` - The context summary to transform
     fn transform(&self, context_summary: ContextSummary) -> ContextSummary {
         SummaryTransformer::new(&self.environment.cwd).transform(context_summary)
+    }
+
+    /// Renders the text of a summary for the model.
+    fn render(context_summary: &ContextSummary) -> anyhow::Result<String> {
+        TemplateEngine::default().render(
+            "wissetty-partial-summary-frame.md",
+            &serde_json::json!({"messages": context_summary.messages}),
+        )
     }
 }
 
@@ -64,13 +73,24 @@ impl Compactor {
         }
     }
 
-    /// Compress a single identified sequence of assistant messages.
+    /// Compress a single identified sequence of assistant messages, together
+    /// with the previous summary and everything after it.
     fn compress_single_sequence(
         &self,
         mut context: Context,
         sequence: (usize, usize),
     ) -> anyhow::Result<Context> {
         let (start, end) = sequence;
+        // The new summary replaces the previous one. User messages can stand
+        // between it and the first assistant message.
+        let start = context
+            .messages
+            .iter()
+            .take(start)
+            .position(
+                |entry| matches!(&**entry, ContextMessage::Text(text) if text.summary.is_some()),
+            )
+            .unwrap_or(start);
 
         // The sequence from the original message that needs to be compacted
         // Filter out droppable messages (e.g., attachments) from compaction
@@ -103,17 +123,21 @@ impl Compactor {
         // Apply transformers to reduce redundant operations and clean up
         let context_summary = self.transform(context_summary);
 
+        // Keep the summary small, however long the conversation gets
+        let limit = self.compact.summary_limit();
+        let context_summary = limit_summary(context_summary, |summary| {
+            let text = Self::render(summary)?;
+            Ok(ContextMessage::user(text, None).token_count_approx() <= limit)
+        })?;
+
         info!(
-            sequence_start = sequence.0,
-            sequence_end = sequence.1,
+            sequence_start = start,
+            sequence_end = end,
             sequence_length = compaction_sequence.len(),
             "Created context compaction summary"
         );
 
-        let summary = TemplateEngine::default().render(
-            "wissetty-partial-summary-frame.md",
-            &serde_json::json!({"messages": context_summary.messages}),
-        )?;
+        let summary = Self::render(&context_summary)?;
 
         // Extended thinking reasoning chain preservation
         //
@@ -154,7 +178,8 @@ impl Compactor {
 
         // Replace the range with the summary, transferring the accumulated
         // usage
-        let mut summary_entry = MessageEntry::from(ContextMessage::user(summary, None));
+        let summary = TextMessage::new(Role::User, summary).summary(context_summary);
+        let mut summary_entry = MessageEntry::from(ContextMessage::Text(summary));
         summary_entry.usage = compacted_usage;
         context
             .messages
@@ -674,6 +699,8 @@ mod tests {
 
     #[test]
     fn test_compaction_keeps_distinct_consecutive_user_messages() {
+        use forge_domain::{SummaryBlock, SummaryMessage};
+
         let compactor = Compactor::new(Compact::new(), test_environment());
         let fixture = Context::default()
             .add_message(ContextMessage::user("Task", None))
@@ -685,20 +712,123 @@ mod tests {
 
         let actual = compactor.compact(fixture, true).unwrap();
 
-        let summary = render_template(&serde_json::json!({
-            "messages": [
-                {"role": "Assistant", "contents": [{"text": "Answer 1"}]},
-                {"role": "User", "contents": [
-                    {"text": "Change file X"},
-                    {"text": "Do not change file X after all"},
-                ]},
-                {"role": "Assistant", "contents": [{"text": "Answer 2"}]},
-            ]
-        }));
+        let block = |role, texts: &[&str]| {
+            let contents = texts.iter().map(|text| SummaryMessage::content(*text));
+            SummaryBlock::new(role, contents.collect())
+        };
+        let summary = ContextSummary::new(vec![
+            block(Role::Assistant, &["Answer 1"]),
+            block(
+                Role::User,
+                &["Change file X", "Do not change file X after all"],
+            ),
+            block(Role::Assistant, &["Answer 2"]),
+        ]);
+        let text = Compactor::render(&summary).unwrap();
         let expected = Context::default()
             .add_message(ContextMessage::user("Task", None))
-            .add_message(ContextMessage::user(summary, None));
+            .add_message(ContextMessage::Text(
+                TextMessage::new(Role::User, text).summary(summary),
+            ));
         assert_eq!(actual, expected);
+    }
+
+    /// Returns the summary data of all messages that have it
+    fn summaries(context: &Context) -> Vec<&ContextSummary> {
+        context
+            .messages
+            .iter()
+            .filter_map(|entry| match &**entry {
+                ContextMessage::Text(text) => text.summary.as_ref(),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn test_second_compaction_replaces_the_first_summary() {
+        use forge_domain::{SummaryBlock, SummaryMessage, TokenCount, Usage};
+
+        let answer = |text: &str, cost: f64| {
+            let usage = Usage {
+                total_tokens: TokenCount::Actual(100),
+                cost: Some(cost),
+                ..Default::default()
+            };
+            MessageEntry::from(ContextMessage::assistant(text, None, None, None)).usage(usage)
+        };
+        let compactor = Compactor::new(Compact::new(), test_environment());
+        let fixture = Context::default()
+            .add_message(ContextMessage::user("Task", None))
+            .add_entry(answer("Answer 1", 0.5));
+
+        let first = compactor.compact(fixture, true).unwrap();
+        // The user message stands between the summary and the next answer
+        let second = first
+            .add_message(ContextMessage::user("Correction", None))
+            .add_entry(answer("Answer 2", 1.0));
+        let usage = second.accumulate_usage();
+        let actual = compactor.compact(second, true).unwrap();
+
+        let block = |role, text: &str| SummaryBlock::new(role, vec![SummaryMessage::content(text)]);
+        let expected = ContextSummary::new(vec![
+            block(Role::Assistant, "Answer 1"),
+            block(Role::User, "Correction"),
+            block(Role::Assistant, "Answer 2"),
+        ]);
+        assert_eq!(summaries(&actual), vec![&expected]);
+        assert_eq!(actual.messages.len(), 2);
+        assert_eq!(actual.accumulate_usage(), usage);
+    }
+
+    #[test]
+    fn test_long_run_keeps_one_small_summary_and_even_gaps() {
+        use forge_domain::{ToolCallArguments, ToolCallFull, ToolCallId, ToolResult};
+
+        let compact = Compact::new().token_threshold(20_000_usize);
+        let compactor = Compactor::new(compact.clone(), test_environment());
+        let mut context = Context::default().add_message(ContextMessage::user("Task", None));
+        let mut compactions = vec![];
+
+        for turn in 0..900 {
+            let id = ToolCallId::new(format!("call_{turn}"));
+            let call =
+                ToolCallFull::new("read")
+                    .call_id(id.clone())
+                    .arguments(ToolCallArguments::from(
+                        serde_json::json!({"file_path": format!("src/{turn}.rs")}),
+                    ));
+            let text = format!("Step {turn} {}", "x".repeat(200));
+            context = context
+                .add_message(ContextMessage::assistant(
+                    text,
+                    None,
+                    None,
+                    Some(vec![call]),
+                ))
+                .add_message(ContextMessage::tool_result(
+                    ToolResult::new("read")
+                        .call_id(id)
+                        .success("y".repeat(4_000)),
+                ));
+
+            if compact.should_compact(&context, context.token_count_approx()) {
+                context = compactor.compact(context, false).unwrap();
+                compactions.push(turn);
+                assert_eq!(summaries(&context).len(), 1);
+                let summary = context.messages[1].token_count_approx();
+                assert!(summary <= compact.summary_limit(), "{summary} tokens");
+            }
+        }
+
+        // Without a limit, the last gaps shrink to a single turn
+        let gaps: Vec<_> = compactions
+            .windows(2)
+            .map(|pair| pair[1] - pair[0])
+            .collect();
+        let smallest = gaps.iter().min().unwrap();
+        let largest = gaps.iter().max().unwrap();
+        assert!(smallest * 2 >= *largest, "{gaps:?}");
     }
 
     #[test]
