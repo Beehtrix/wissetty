@@ -68,7 +68,7 @@ impl Rule {
     pub fn matches(&self, operation: &PermissionOperation) -> bool {
         match (self, operation) {
             (Rule::Write(rule), PermissionOperation::Write { path, cwd, message: _ }) => {
-                let pattern_matches = match_pattern(&rule.write, path);
+                let pattern_matches = match_file(&rule.write, path, cwd);
                 let dir = match &rule.dir {
                     Some(wd_pattern) => match_pattern(wd_pattern, cwd),
                     None => true, /* If no working directory pattern is specified, it matches any
@@ -77,7 +77,7 @@ impl Rule {
                 pattern_matches && dir
             }
             (Rule::Read(rule), PermissionOperation::Read { path, cwd, message: _ }) => {
-                let pattern_matches = match_pattern(&rule.read, path);
+                let pattern_matches = match_file(&rule.read, path, cwd);
                 let dir_matches = match &rule.dir {
                     Some(wd_pattern) => match_pattern(wd_pattern, cwd),
                     None => true, /* If no working directory pattern is specified, it matches any
@@ -127,6 +127,20 @@ fn match_pattern<P: AsRef<Path>>(pattern: &str, target: P) -> bool {
         }
         Err(_) => false, // Invalid pattern doesn't match anything
     }
+}
+
+/// Matches a file by its path and, if it is in `cwd`, by its path relative to
+/// `cwd`. A `./` at the start of the pattern is ignored.
+fn match_file(pattern: &str, path: &Path, cwd: &Path) -> bool {
+    let pattern = pattern.strip_prefix("./").unwrap_or(pattern);
+    match_pattern(pattern, path)
+        || path.strip_prefix(cwd).is_ok_and(|relative| {
+            if relative.as_os_str().is_empty() {
+                match_pattern(pattern, ".")
+            } else {
+                match_pattern(pattern, relative)
+            }
+        })
 }
 
 /// Matches a URL as it was written and in its normalized form, which has a
@@ -227,6 +241,29 @@ mod tests {
         .map(|rule| rule.matches(&operation));
 
         let expected = [true, true, true, false, false, false];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_file_rule_matches_relative_and_absolute_patterns() {
+        let fixture = |read: &str| Rule::Read(ReadRule { read: read.to_string(), dir: None });
+        let operation = PermissionOperation::Read {
+            path: PathBuf::from("/w/secrets/key"),
+            cwd: PathBuf::from("/w"),
+            message: String::new(),
+        };
+
+        let actual = [
+            "secrets/**",
+            "./secrets/**",
+            "/w/secrets/**",
+            "**/secrets/**",
+            "src/**",
+            "/secrets/**",
+        ]
+        .map(|pattern| fixture(pattern).matches(&operation));
+
+        let expected = [true, true, true, true, false, false];
         assert_eq!(actual, expected);
     }
 

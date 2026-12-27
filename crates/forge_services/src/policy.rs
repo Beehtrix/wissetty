@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
 use anyhow::Context;
@@ -13,6 +13,8 @@ use forge_app::{
 };
 use glob::Pattern;
 use strum_macros::{Display, EnumIter};
+
+use crate::utils::follow_links;
 
 /// User response for permission confirmation requests
 #[derive(Debug, Clone, PartialEq, Eq, Display, EnumIter, strum_macros::EnumString)]
@@ -32,22 +34,83 @@ pub enum PolicyPermission {
 /// above it.
 const MAX_COMMAND_LENGTH: usize = 60;
 
-/// Fits a command into the single line of a question: control characters are
-/// escaped and a long command is cut with an ellipsis.
-fn shorten_command(command: &str) -> String {
+/// Escapes control characters, so that a text stays on one line of a question.
+fn escape_control(text: &str) -> String {
     let mut line = String::new();
-    for character in command.trim().chars() {
+    for character in text.chars() {
         if character.is_control() {
             line.extend(character.escape_default());
         } else {
             line.push(character);
         }
     }
+    line
+}
+
+/// Fits a command into the single line of a question: control characters are
+/// escaped and a long command is cut with an ellipsis.
+fn shorten_command(command: &str) -> String {
+    let mut line = escape_control(command.trim());
     if line.chars().count() > MAX_COMMAND_LENGTH {
         line = line.chars().take(MAX_COMMAND_LENGTH).collect();
         line.push('…');
     }
     line
+}
+
+/// Returns `operation` with the symbolic links in its path followed, or for a
+/// command in the directory it runs in. Returns None if there is no link, or if
+/// the operation has no path.
+fn follow_operation_links(
+    operation: &PermissionOperation,
+    base: &Path,
+) -> Option<PermissionOperation> {
+    let mut followed = operation.clone();
+    match &mut followed {
+        PermissionOperation::Read { path, .. } | PermissionOperation::Write { path, .. } => {
+            *path = follow_links(path, base);
+        }
+        PermissionOperation::Execute { cwd, .. } => *cwd = follow_links(cwd, base),
+        PermissionOperation::Fetch { .. } | PermissionOperation::Mcp { .. } => {}
+    }
+    (followed != *operation).then_some(followed)
+}
+
+/// Returns the stricter decision of an operation as it was requested and of the
+/// same operation with its links followed.
+fn decide(
+    policies: &PolicyConfig,
+    operation: &PermissionOperation,
+    followed: Option<&PermissionOperation>,
+) -> Permission {
+    let engine = PolicyEngine::new(policies);
+    let requested = engine.can_perform(operation);
+    match followed.map(|followed| engine.can_perform(followed)) {
+        Some(real) if real.restrictiveness() > requested.restrictiveness() => real,
+        _ => requested,
+    }
+}
+
+/// Describes where an operation really takes place, if the question would not
+/// show it otherwise: the target of a link, or the directory of a command that
+/// does not run in the current directory.
+fn describe_location(
+    operation: &PermissionOperation,
+    followed: Option<&PermissionOperation>,
+    base: &Path,
+) -> String {
+    let show = |path: &Path| escape_control(&path.display().to_string());
+    match followed.unwrap_or(operation) {
+        PermissionOperation::Read { path, .. } | PermissionOperation::Write { path, .. }
+            if followed.is_some() =>
+        {
+            format!(" (link to `{}`)", show(path))
+        }
+        PermissionOperation::Execute { cwd, .. } if cwd != base => {
+            format!(" in `{}`", show(cwd))
+        }
+        _ => String::new(),
+    }
 }
 
 #[derive(Clone)]
@@ -187,29 +250,30 @@ where
     ) -> anyhow::Result<PolicyDecision> {
         let (policies, path) = self.get_or_create_policies().await?;
 
-        let engine = PolicyEngine::new(&policies);
-        let permission = engine.can_perform(operation);
+        let base = self.infra.get_environment().cwd;
+        let followed = follow_operation_links(operation, &base);
 
-        match permission {
+        match decide(&policies, operation, followed.as_ref()) {
             Permission::Deny => Ok(PolicyDecision { allowed: false, path }),
             Permission::Allow => Ok(PolicyDecision { allowed: true, path }),
             Permission::Confirm => {
                 // Request user confirmation using UserInfra
+                let location = describe_location(operation, followed.as_ref(), &base);
                 let confirmation_msg = match operation {
                     PermissionOperation::Read { message, .. } => {
-                        format!("{message}. How would you like to proceed?")
+                        format!("{message}{location}. How would you like to proceed?")
                     }
                     PermissionOperation::Write { message, .. } => {
-                        format!("{message}. How would you like to proceed?")
+                        format!("{message}{location}. How would you like to proceed?")
                     }
                     PermissionOperation::Execute { command, .. } => {
                         format!(
-                            "Run command: `{}`. How would you like to proceed?",
+                            "Run command: `{}`{location}. How would you like to proceed?",
                             shorten_command(command)
                         )
                     }
                     PermissionOperation::Fetch { message, .. } => {
-                        format!("{message}. How would you like to proceed?")
+                        format!("{message}{location}. How would you like to proceed?")
                     }
                     PermissionOperation::Mcp { tool, .. } => {
                         format!("Call MCP tool: {tool}. How would you like to proceed?")
@@ -341,6 +405,70 @@ mod tests {
         .map(|tool| engine.can_perform(&mcp_fixture(tool)));
 
         let expected = [Permission::Allow, Permission::Confirm, Permission::Confirm];
+        assert_eq!(actual, expected);
+    }
+
+    /// Rules that allow reading in `src/` and deny `.env` files.
+    fn file_policies_fixture() -> PolicyConfig {
+        let rule = |permission, read: &str| Policy::Simple {
+            permission,
+            rule: Rule::Read(ReadRule { read: read.to_string(), dir: None }),
+        };
+        PolicyConfig::new()
+            .add_policy(rule(Permission::Allow, "src/**"))
+            .add_policy(rule(Permission::Deny, "**/.env*"))
+    }
+
+    fn read_fixture(path: PathBuf, cwd: &Path) -> PermissionOperation {
+        PermissionOperation::Read { path, cwd: cwd.to_path_buf(), message: "Read".to_string() }
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn test_links_get_the_stricter_decision() {
+        use std::os::unix::fs::symlink;
+
+        let fixture = crate::utils::TempDir::new().unwrap();
+        let base = fixture.path().join("project");
+        std::fs::create_dir_all(base.join("src")).unwrap();
+        std::fs::write(base.join(".env"), "").unwrap();
+        std::fs::write(base.join("src/a.rs"), "").unwrap();
+        std::fs::write(fixture.path().join("other"), "").unwrap();
+        symlink("a.rs", base.join("src/inside")).unwrap();
+        symlink("../../other", base.join("src/outside")).unwrap();
+        symlink("../.env", base.join("src/notes")).unwrap();
+
+        let actual = ["src/a.rs", "src/inside", "src/outside", "src/notes"].map(|path| {
+            let operation = read_fixture(base.join(path), &base);
+            let followed = follow_operation_links(&operation, &base);
+            decide(&file_policies_fixture(), &operation, followed.as_ref())
+        });
+
+        let expected = [
+            Permission::Allow,
+            Permission::Allow,
+            Permission::Confirm,
+            Permission::Deny,
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_describe_location() {
+        let base = Path::new("/w");
+        let file = read_fixture(PathBuf::from("/w/a"), base);
+        let target = read_fixture(PathBuf::from("/etc/b"), base);
+        let command =
+            |cwd: &str| PermissionOperation::Execute { command: "ls".into(), cwd: cwd.into() };
+
+        let actual = [
+            describe_location(&file, None, base),
+            describe_location(&file, Some(&target), base),
+            describe_location(&command("/w"), None, base),
+            describe_location(&command("/srv\n"), None, base),
+        ];
+
+        let expected = ["", " (link to `/etc/b`)", "", " in `/srv\\n`"].map(str::to_string);
         assert_eq!(actual, expected);
     }
 

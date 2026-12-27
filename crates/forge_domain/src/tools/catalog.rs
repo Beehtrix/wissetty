@@ -712,26 +712,34 @@ impl ToolCatalog {
     /// Convert a tool input to its corresponding domain operation for policy
     /// checking. Returns None for tools that don't require permission
     /// checks.
+    ///
+    /// Paths are absolute and contain no `.` or `..`, so the decision does not
+    /// depend on how the model wrote them. Symbolic links are not followed.
+    ///
+    /// # Arguments
+    /// * `cwd` - The current directory
     pub fn to_policy_operation(
         &self,
         cwd: PathBuf,
     ) -> Option<crate::policies::PermissionOperation> {
         let cwd_path = cwd.clone();
+        let absolute =
+            |path: &str| crate::policies::absolute_path(Path::new(path), cwd_path.as_path());
         let display_path_for = |path: &str| {
             format!(
                 "`{}`",
-                format_display_path(Path::new(path), cwd_path.as_path())
+                format_display_path(&absolute(path), cwd_path.as_path())
             )
         };
 
         match self {
             ToolCatalog::Read(input) => Some(crate::policies::PermissionOperation::Read {
-                path: std::path::PathBuf::from(&input.file_path),
+                path: absolute(&input.file_path),
                 cwd,
                 message: format!("Read file: {}", display_path_for(&input.file_path)),
             }),
             ToolCatalog::Write(input) => Some(crate::policies::PermissionOperation::Write {
-                path: std::path::PathBuf::from(&input.file_path),
+                path: absolute(&input.file_path),
                 cwd,
                 message: format!(
                     "Create/overwrite file: {}",
@@ -760,23 +768,23 @@ impl ToolCatalog {
                     }
                 };
                 Some(crate::policies::PermissionOperation::Read {
-                    path: std::path::PathBuf::from(path_str),
+                    path: absolute(path_str),
                     cwd,
                     message,
                 })
             }
             ToolCatalog::Remove(input) => Some(crate::policies::PermissionOperation::Write {
-                path: std::path::PathBuf::from(&input.path),
+                path: absolute(&input.path),
                 cwd,
                 message: format!("Remove file: {}", display_path_for(&input.path)),
             }),
             ToolCatalog::Patch(input) => Some(crate::policies::PermissionOperation::Write {
-                path: std::path::PathBuf::from(&input.file_path),
+                path: absolute(&input.file_path),
                 cwd,
                 message: format!("Modify file: {}", display_path_for(&input.file_path)),
             }),
             ToolCatalog::MultiPatch(input) => Some(crate::policies::PermissionOperation::Write {
-                path: std::path::PathBuf::from(&input.file_path),
+                path: absolute(&input.file_path),
                 cwd,
                 message: format!(
                     "Modify file with {} edits: {}",
@@ -786,7 +794,11 @@ impl ToolCatalog {
             }),
             ToolCatalog::Shell(input) => Some(crate::policies::PermissionOperation::Execute {
                 command: input.command.clone(),
-                cwd,
+                // The directory the command runs in
+                cwd: match &input.cwd {
+                    Some(dir) => crate::policies::absolute_path(dir, &cwd),
+                    None => cwd,
+                },
             }),
             ToolCatalog::Fetch(input) => Some(crate::policies::PermissionOperation::Fetch {
                 url: input.url.clone(),
@@ -1230,6 +1242,51 @@ mod tests {
             ToolCatalog::contains(&ToolName::new("Write")),
             "Should contain capitalized 'Write'"
         );
+    }
+
+    #[test]
+    fn test_policy_operation_resolves_the_path() {
+        use crate::FSRead;
+        use crate::policies::PermissionOperation;
+
+        let fixture = ToolCatalog::Read(FSRead {
+            file_path: "src/../../secrets/key".to_string(),
+            ..Default::default()
+        });
+
+        let actual = fixture.to_policy_operation(PathBuf::from("/w/project"));
+
+        let expected = Some(PermissionOperation::Read {
+            path: PathBuf::from("/w/secrets/key"),
+            cwd: PathBuf::from("/w/project"),
+            message: "Read file: `/w/secrets/key`".to_string(),
+        });
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_policy_operation_uses_the_directory_of_the_command() {
+        use crate::Shell;
+        use crate::policies::PermissionOperation;
+
+        let fixture = |cwd: Option<&str>| {
+            ToolCatalog::Shell(Shell {
+                command: "ls".to_string(),
+                cwd: cwd.map(PathBuf::from),
+                ..Default::default()
+            })
+        };
+
+        let actual = [None, Some("sub"), Some("/srv/../opt")]
+            .map(|cwd| fixture(cwd).to_policy_operation(PathBuf::from("/w")));
+
+        let expected = ["/w", "/w/sub", "/opt"].map(|cwd| {
+            Some(PermissionOperation::Execute {
+                command: "ls".to_string(),
+                cwd: PathBuf::from(cwd),
+            })
+        });
+        assert_eq!(actual, expected);
     }
 
     #[test]
