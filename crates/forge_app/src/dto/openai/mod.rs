@@ -15,3 +15,4 @@ pub use request::*;
 pub use response::*;
 pub use tool_choice::*;
 pub use transformers::ProviderPipeline;
+pub(crate) use transformers::needs_reasoning_off;

@@ -20,3 +20,4 @@ mod when_model;
 mod zai_reasoning;
 
 pub use pipeline::ProviderPipeline;
+pub(crate) use pipeline::needs_reasoning_off;

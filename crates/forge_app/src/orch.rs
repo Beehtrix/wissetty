@@ -11,6 +11,7 @@ use tokio::sync::Notify;
 use tracing::warn;
 
 use crate::agent::AgentService;
+use crate::dto::openai::needs_reasoning_off;
 use crate::transformers::{DropReasoningOnlyMessages, ModelSpecificReasoning};
 use crate::{EnvironmentInfra, TemplateEngine};
 
@@ -205,13 +206,13 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
         reasoning_supported: bool,
     ) -> anyhow::Result<ChatCompletionMessageFull> {
         let tool_supported = self.is_tool_supported()?;
-        // vLLM needs to be told that reasoning is off, otherwise the default of
-        // the model applies. Other providers get no reasoning config in this
-        // case.
+        // Local servers need to be told that reasoning is off, otherwise the
+        // default of the model applies. Other providers get no reasoning config
+        // in this case.
         let reasoning_off = context
             .reasoning
             .clone()
-            .filter(|_| !reasoning_supported && self.agent.provider.as_ref() == "vllm");
+            .filter(|_| !reasoning_supported && needs_reasoning_off(&self.agent.provider));
         let mut transformers = DefaultTransformation::default()
             .pipe(SortTools::new(self.agent.tool_order()))
             .pipe(NormalizeToolCallArguments::new())
