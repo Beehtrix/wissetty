@@ -697,6 +697,36 @@ mod tests {
         );
     }
 
+    #[test]
+    fn test_manual_compaction_reports_reduction_and_keeps_usage() {
+        use forge_domain::{CompactionResult, TokenCount, ToolResult, Usage};
+
+        let answer = |total_tokens: usize, cost: f64| {
+            let usage = Usage {
+                total_tokens: TokenCount::Actual(total_tokens),
+                cost: Some(cost),
+                ..Default::default()
+            };
+            MessageEntry::from(ContextMessage::assistant("Answer", None, None, None)).usage(usage)
+        };
+        // The summary does not contain the output of tools
+        let output = ToolResult::new("read").success("x".repeat(20000));
+        let fixture = Context::default()
+            .add_message(ContextMessage::user("Question", None))
+            .add_entry(answer(5000, 0.5))
+            .add_message(ContextMessage::tool_result(output))
+            .add_entry(answer(7000, 1.0));
+        let compactor = Compactor::new(Compact::new(), test_environment());
+
+        let actual = compactor.compact(fixture.clone(), true).unwrap();
+
+        // The summary is the last message and has the usage of all answers
+        assert_eq!(actual.messages.len(), 2);
+        assert_eq!(actual.accumulate_usage(), fixture.accumulate_usage());
+        let result = CompactionResult::from_contexts(&fixture, &actual);
+        assert!(result.token_reduction_percentage() > 90.0);
+    }
+
     /// Creates a Context from a condensed string pattern where:
     /// - 'u' = User message
     /// - 'a' = Assistant message
