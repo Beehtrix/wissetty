@@ -22,6 +22,8 @@ wissetty mcp import --scope user '{"mcpServers":{"docs":{"url":"https://mcp.exam
 
 A project's `.mcp.json` can start programs on your machine, so Wissetty asks before it uses the file. The question appears when the interactive mode starts, or when Wissetty first needs the servers.
 
+Below the question you see the settings of every server in the file, such as its command, arguments, environment variables, URL and headers, and whether the file is new or has changed since you accepted it. Scroll a long text with Shift+Up and Shift+Down or the mouse wheel. Control and invisible characters appear as codes such as `\u001b` or `\u{202e}`.
+
 - **Accept:** the servers in the file are used. A project server replaces your own server of the same name.
 - **Reject:** nothing in the file is used. Your own servers stay as they are, also when the file uses one of their names.
 

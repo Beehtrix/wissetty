@@ -527,6 +527,13 @@ impl McpTrustStore {
             .is_some_and(|&stored| stored == content_hash)
     }
 
+    /// Returns true if any version of the file at the given path is recorded as
+    /// accepted.
+    pub fn has_accepted_version(&self, path: &std::path::Path) -> bool {
+        self.trusted
+            .contains_key(&path.to_string_lossy().into_owned())
+    }
+
     /// Returns true if the given path+hash pair has been previously rejected.
     pub fn is_rejected(&self, path: &std::path::Path, content_hash: u64) -> bool {
         self.rejected
