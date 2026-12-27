@@ -246,7 +246,7 @@ function _forge_action_conversation_rename() {
 # Action handler: Delete a conversation (interactive picker or by ID)
 # Usage: :conversation-delete [<id>]
 function _forge_action_conversation_delete() {
-    # IDs are stored in lower case; the comparisons below need the same form
+    # An ID may be typed in upper case, so compare in lower case
     local conversation_id="${(L)1}"
     local answer tty_state
 
@@ -263,7 +263,8 @@ function _forge_action_conversation_delete() {
     # The line editor turned off echo and line editing of the terminal
     tty_state=$(stty -g </dev/tty)
     stty echo icanon icrnl </dev/tty
-    read -r answer </dev/tty
+    # Ctrl+D is no answer, even after a typed letter
+    read -r answer </dev/tty || answer=""
     stty "$tty_state" </dev/tty
     if [[ "$answer" != [yY] && "$answer" != [yY][eE][sS] ]]; then
         _forge_log info "Conversation kept"
@@ -274,10 +275,10 @@ function _forge_action_conversation_delete() {
     _forge_exec conversation delete "$conversation_id" || return $?
 
     # Forget the ID, so that no prompt or `:c -` uses it again
-    if [[ "$_WISSETTY_CONVERSATION_ID" == "$conversation_id" ]]; then
+    if [[ "${(L)_WISSETTY_CONVERSATION_ID}" == "$conversation_id" ]]; then
         _WISSETTY_CONVERSATION_ID=""
     fi
-    if [[ "$_WISSETTY_PREVIOUS_CONVERSATION_ID" == "$conversation_id" ]]; then
+    if [[ "${(L)_WISSETTY_PREVIOUS_CONVERSATION_ID}" == "$conversation_id" ]]; then
         _WISSETTY_PREVIOUS_CONVERSATION_ID=""
     fi
 }

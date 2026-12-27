@@ -153,7 +153,7 @@ _wissetty_action_conversation_rename() {
 
 # Action handler: Delete a conversation (interactive picker or by ID)
 _wissetty_action_conversation_delete() {
-    # IDs are stored in lower case; the comparisons below need the same form
+    # An ID may be typed in upper case, so compare in lower case
     local conversation_id="${1,,}" answer
 
     if [[ -z "$conversation_id" ]]; then
@@ -164,7 +164,8 @@ _wissetty_action_conversation_delete() {
     fi
 
     printf 'Delete conversation %s permanently? [y/N] ' "$conversation_id"
-    read -r answer </dev/tty
+    # Ctrl+D is no answer, even after a typed letter
+    read -r answer </dev/tty || answer=""
     if [[ "$answer" != [yY] && "$answer" != [yY][eE][sS] ]]; then
         _wissetty_log info "Conversation kept"
         return 0
@@ -174,10 +175,10 @@ _wissetty_action_conversation_delete() {
     _wissetty_exec conversation delete "$conversation_id" || return $?
 
     # Forget the ID, so that no prompt or `:c -` uses it again
-    if [[ "$_WISSETTY_CONVERSATION_ID" == "$conversation_id" ]]; then
+    if [[ "${_WISSETTY_CONVERSATION_ID,,}" == "$conversation_id" ]]; then
         _WISSETTY_CONVERSATION_ID=""
     fi
-    if [[ "$_WISSETTY_PREVIOUS_CONVERSATION_ID" == "$conversation_id" ]]; then
+    if [[ "${_WISSETTY_PREVIOUS_CONVERSATION_ID,,}" == "$conversation_id" ]]; then
         _WISSETTY_PREVIOUS_CONVERSATION_ID=""
     fi
 }

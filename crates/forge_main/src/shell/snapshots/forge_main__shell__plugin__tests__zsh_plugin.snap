@@ -311,17 +311,17 @@ function _forge_action_conversation_delete() {
     echo -n "Delete conversation $conversation_id permanently? [y/N] "
     tty_state=$(stty -g </dev/tty)
     stty echo icanon icrnl </dev/tty
-    read -r answer </dev/tty
+    read -r answer </dev/tty || answer=""
     stty "$tty_state" </dev/tty
     if [[ "$answer" != [yY] && "$answer" != [yY][eE][sS] ]]; then
         _forge_log info "Conversation kept"
         return 0
     fi
     _forge_exec conversation delete "$conversation_id" || return $?
-    if [[ "$_WISSETTY_CONVERSATION_ID" == "$conversation_id" ]]; then
+    if [[ "${(L)_WISSETTY_CONVERSATION_ID}" == "$conversation_id" ]]; then
         _WISSETTY_CONVERSATION_ID=""
     fi
-    if [[ "$_WISSETTY_PREVIOUS_CONVERSATION_ID" == "$conversation_id" ]]; then
+    if [[ "${(L)_WISSETTY_PREVIOUS_CONVERSATION_ID}" == "$conversation_id" ]]; then
         _WISSETTY_PREVIOUS_CONVERSATION_ID=""
     fi
 }

@@ -362,7 +362,8 @@ fn delete_active(fixture: Session, command: &str, answer: &str) -> (Vec<String>,
     fixture.run(": first");
     fixture.send(&format!("{command}\r"));
     fixture.wait_for("[y/N] ");
-    fixture.run(answer);
+    fixture.send(answer);
+    fixture.wait_for_prompt();
     let deleted = conversation_calls(&fixture, "delete");
     (deleted, fixture.value("$_WISSETTY_CONVERSATION_ID"))
 }
@@ -374,16 +375,19 @@ fn test_delete_forgets_only_a_deleted_conversation() {
     }
     let picker = || session().file("out-select-conversation", "c1");
     let actual = [
-        delete_active(picker(), ":conversation-delete", "y"),
-        delete_active(session(), ":delete C1", "yes"),
-        delete_active(session(), ":delete other", "y"),
-        delete_active(session(), ":delete c1", ""),
-        delete_active(session().file("fail-delete", ""), ":delete c1", "y"),
+        delete_active(picker(), ":conversation-delete", "y\r"),
+        delete_active(session(), ":delete C1", "yes\r"),
+        delete_active(session(), ":delete other", "y\r"),
+        delete_active(session(), ":delete c1", "\r"),
+        // Ctrl+D ends the input after a typed letter
+        delete_active(session(), ":delete c1", "y\x04\x04"),
+        delete_active(session().file("fail-delete", ""), ":delete c1", "y\r"),
     ];
     let expected = [
         (vec!["c1"], ""),
         (vec!["c1"], ""),
         (vec!["other"], "c1"),
+        (vec![], "c1"),
         (vec![], "c1"),
         (vec!["c1"], "c1"),
     ]
