@@ -95,7 +95,7 @@ _wissetty_dispatch() {
         ;;
     esac
 
-    # Keep this list in step with shell-plugin/lib/dispatcher.zsh. A test
+    # Keep this list in step with shell-plugin/zsh/lib/dispatcher.zsh. A test
     # compares the names and actions of both files.
     case "$user_action" in
         new|n)

@@ -502,4 +502,31 @@ models = "http://example.com/v1/models"
         let expected = ConfigReader::default().read_defaults().build().unwrap();
         assert_eq!(actual, expected);
     }
+
+    #[test]
+    fn test_removed_compact_options_keep_the_other_values() {
+        let toml = r#"
+[compact]
+max_tokens = 2000
+model = "some-model"
+retention_window = 9
+token_threshold = 50000
+"#;
+
+        let actual = ConfigReader::default()
+            .read_defaults()
+            .read_toml(toml)
+            .build()
+            .unwrap();
+
+        let defaults = ConfigReader::default().read_defaults().build().unwrap();
+        let compact = defaults
+            .compact
+            .clone()
+            .unwrap()
+            .retention_window(9_usize)
+            .token_threshold(50000_usize);
+        let expected = defaults.compact(compact);
+        assert_eq!(actual, expected);
+    }
 }

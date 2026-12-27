@@ -24,7 +24,7 @@ The Bash plugin works in plain Bash 4.4 or newer. `ble.sh` is supported but not 
 - **A shell function for every command:** Bash would interpret the text of the prompt.
 - **Requiring `ble.sh` or `bash-preexec`:** they are not available on many servers.
 - **A separate list of the commands:** a third place to maintain. The test reads the scripts instead.
-- **Moving the ZSH scripts to `shell-plugin/zsh/`:** it could break checkouts that are loaded directly.
+- **Moving the ZSH scripts to `shell-plugin/zsh/`:** it could break checkouts that are loaded directly. [0009](0009-2026-12-27-shell-plugin-directories.md) changed this point.
 - **A right-aligned status in plain Bash:** long lines overwrite it.
 
 ## Consequences

@@ -136,14 +136,12 @@ impl AgentExt for Agent {
             let mut merged_compact = Compact {
                 retention_window: Some(workflow_compact.retention_window),
                 eviction_window: Some(workflow_compact.eviction_window.value()),
-                max_tokens: workflow_compact.max_tokens,
                 token_threshold: workflow_compact.token_threshold,
                 token_threshold_percentage: workflow_compact
                     .token_threshold_percentage
                     .map(|percentage| percentage.value()),
                 turn_threshold: workflow_compact.turn_threshold,
                 message_threshold: workflow_compact.message_threshold,
-                model: workflow_compact.model.as_deref().map(ModelId::new),
                 on_turn_end: workflow_compact.on_turn_end,
             };
             merged_compact.merge(agent.compact.clone());
@@ -279,7 +277,6 @@ mod tests {
             forge_config::Compact::default()
                 .retention_window(10_usize)
                 .eviction_window(forge_config::Percentage::new(0.3).unwrap())
-                .max_tokens(5000_usize)
                 .token_threshold(80000_usize)
                 .token_threshold_percentage(0.65_f64)
                 .turn_threshold(20_usize),
@@ -291,7 +288,6 @@ mod tests {
         Compact::new()
             .retention_window(10_usize)
             .eviction_window(0.3)
-            .max_tokens(5000_usize)
             .token_threshold(80000_usize)
             .token_threshold_percentage(0.65)
             .turn_threshold(20_usize)

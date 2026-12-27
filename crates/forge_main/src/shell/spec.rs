@@ -3,7 +3,8 @@ use include_dir::{Dir, include_dir};
 use super::style::PromptStyle;
 
 /// Embeds the plugin files of the ZSH integration
-static ZSH_PLUGIN_LIB: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../shell-plugin/lib");
+static ZSH_PLUGIN_LIB: Dir<'static> =
+    include_dir!("$CARGO_MANIFEST_DIR/../../shell-plugin/zsh/lib");
 
 /// Embeds the plugin files of the Bash integration
 static BASH_PLUGIN_LIB: Dir<'static> =
@@ -59,10 +60,10 @@ static ZSH: ShellSpec = ShellSpec {
     plugin_lib: &ZSH_PLUGIN_LIB,
     plugin_prologue: "",
     plugin_epilogue: "",
-    theme: include_str!("../../../../shell-plugin/forge.theme.zsh"),
-    setup_block: include_str!("../../../../shell-plugin/forge.setup.zsh"),
-    doctor: include_str!("../../../../shell-plugin/doctor.zsh"),
-    keyboard: include_str!("../../../../shell-plugin/keyboard.zsh"),
+    theme: include_str!("../../../../shell-plugin/zsh/theme.zsh"),
+    setup_block: include_str!("../../../../shell-plugin/zsh/setup.zsh"),
+    doctor: include_str!("../../../../shell-plugin/zsh/doctor.zsh"),
+    keyboard: include_str!("../../../../shell-plugin/zsh/keyboard.zsh"),
     startup_file: ".zshrc",
     startup_dir_variable: Some("ZDOTDIR"),
     no_startup_option: "-f",
@@ -77,8 +78,8 @@ static BASH: ShellSpec = ShellSpec {
     plugin_lib: &BASH_PLUGIN_LIB,
     plugin_prologue: include_str!("../../../../shell-plugin/bash/prologue.bash"),
     plugin_epilogue: include_str!("../../../../shell-plugin/bash/epilogue.bash"),
-    theme: include_str!("../../../../shell-plugin/bash/forge.theme.bash"),
-    setup_block: include_str!("../../../../shell-plugin/bash/forge.setup.bash"),
+    theme: include_str!("../../../../shell-plugin/bash/theme.bash"),
+    setup_block: include_str!("../../../../shell-plugin/bash/setup.bash"),
     doctor: include_str!("../../../../shell-plugin/bash/doctor.bash"),
     keyboard: include_str!("../../../../shell-plugin/bash/keyboard.bash"),
     startup_file: ".bashrc",

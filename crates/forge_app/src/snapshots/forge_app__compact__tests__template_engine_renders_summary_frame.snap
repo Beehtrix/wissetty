@@ -14,7 +14,7 @@ Please read the config file
 
 ### 2. Assistant
 
-**Read:** `config.toml`
+**Read:** `config.toml` (failed)
 
 ### 3. User
 
@@ -34,11 +34,11 @@ Search for TODO comments
 
 ### 6. Assistant
 
-**Search:** `TODO`
+**Search:** `TODO` (failed)
 
 ### 7. Assistant
 
-**Execute:** 
+**Execute:** (failed) 
 ```
 cargo test
 ```
