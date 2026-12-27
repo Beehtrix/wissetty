@@ -1,7 +1,8 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 
 use clap::error::ErrorKind;
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
+use derive_setters::Setters;
 use forge_api::{AgentInfo, Model, Template};
 use forge_domain::{AgentId, UserCommand};
 use strum::{EnumProperty, IntoEnumIterator};
@@ -26,6 +27,9 @@ struct ClapCmd {
     #[command(subcommand)]
     sub: AppCommand,
 }
+
+/// The parser as data. Its visible aliases are the ones that the lists show.
+static PARSER: LazyLock<clap::Command> = LazyLock::new(ClapCmd::command);
 
 /// Result of agent command registration
 #[derive(Debug, Clone)]
@@ -60,14 +64,28 @@ impl From<&[Model]> for Info {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// A command as the lists and the pickers show it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Setters)]
+#[setters(strip_option, into)]
 pub struct ForgeCommand {
     pub name: String,
+    /// Other names of the command that are worth showing
+    pub aliases: Vec<String>,
     pub description: String,
     pub value: Option<String>,
 }
 
 impl ForgeCommand {
+    /// Returns the description followed by the aliases, for lists in which the
+    /// user searches.
+    pub fn searchable_description(&self) -> String {
+        if self.aliases.is_empty() {
+            return self.description.clone();
+        }
+
+        format!("{} [alias: {}]", self.description, self.aliases.join(", "))
+    }
+
     /// Tells whether the command comes from a command file or is a built-in
     /// prompt, unlike the fixed commands and the agent shortcuts.
     fn is_custom(&self) -> bool {
@@ -97,12 +115,29 @@ pub struct ForgeCommandManager {
 
 impl Default for ForgeCommandManager {
     fn default() -> Self {
-        let commands = Self::default_commands();
-        ForgeCommandManager { commands: Arc::new(Mutex::new(commands)) }
+        Self::from_commands(AppCommand::iter().filter(|command| !command.is_internal()))
     }
 }
 
 impl ForgeCommandManager {
+    /// Creates a manager with the built-in commands of the shell plugins
+    /// instead of those of the interactive mode.
+    pub fn for_shell() -> Self {
+        let manager = Self::from_commands(AppCommand::iter().filter(AppCommand::is_shell_command));
+        // Only the dispatchers of the plugins know this alias
+        for command in manager.commands.lock().unwrap().iter_mut() {
+            if command.name == AgentId::SAGE.as_str() {
+                command.aliases.push("ask".to_string());
+            }
+        }
+        manager
+    }
+
+    fn from_commands(commands: impl Iterator<Item = AppCommand>) -> Self {
+        let commands = commands.map(|command| command.to_command()).collect();
+        ForgeCommandManager { commands: Arc::new(Mutex::new(commands)) }
+    }
+
     /// Sanitizes agent ID to create a valid command name
     /// Replaces spaces and special characters with hyphens
     fn sanitize_agent_id(agent_id: &str) -> String {
@@ -177,17 +212,6 @@ impl ForgeCommandManager {
         )
     }
 
-    fn default_commands() -> Vec<ForgeCommand> {
-        AppCommand::iter()
-            .filter(|command| !command.is_internal())
-            .map(|command| ForgeCommand {
-                name: command.name().to_string(),
-                description: command.usage().to_string(),
-                value: None,
-            })
-            .collect::<Vec<_>>()
-    }
-
     /// Registers workflow commands from the API.
     pub fn register_all(&self, commands: Vec<forge_domain::Command>) {
         let mut guard = self.commands.lock().unwrap();
@@ -202,7 +226,7 @@ impl ForgeCommandManager {
             let description = format!("{CUSTOM_COMMAND_MARKER}{}", cmd.description);
             let value = cmd.prompt.clone();
 
-            ForgeCommand { name, description, value }
+            ForgeCommand { name, description, value, ..Default::default() }
         });
 
         guard.extend(new_commands);
@@ -244,6 +268,7 @@ impl ForgeCommandManager {
                 name: command_name,
                 description,
                 value: Some(agent_id_str.to_string()),
+                ..Default::default()
             });
 
             result.registered_count += 1;
@@ -464,53 +489,53 @@ pub enum AppCommand {
     /// Display the effective resolved configuration.
     /// This can be triggered with the '/config' command (aliases: env, e).
     #[strum(props(usage = "Display effective resolved configuration"))]
-    #[command(aliases = ["env", "e"])]
+    #[command(visible_aliases = ["env", "e"])]
     Config,
 
     /// Set the global model via interactive selection.
     /// This can be triggered with the '/config-model' command (alias: cm).
-    #[strum(props(usage = "Set the global model [alias: cm]"))]
-    #[command(name = "config-model", alias = "cm")]
+    #[strum(props(usage = "Set the global model"))]
+    #[command(name = "config-model", visible_alias = "cm")]
     ConfigModel,
 
     /// Reset session overrides to global config.
     /// This can be triggered with the '/config-reload' command (aliases: cr,
     /// model-reset, mr).
-    #[strum(props(usage = "Reset session overrides to global config [alias: cr]"))]
-    #[command(name = "config-reload", aliases = ["cr", "model-reset", "mr"])]
+    #[strum(props(usage = "Reset session overrides to global config"))]
+    #[command(name = "config-reload", visible_alias = "cr", aliases = ["model-reset", "mr"])]
     ConfigReload,
 
     /// Set the reasoning effort level.
     /// This can be triggered with the '/reasoning-effort' command (alias: re).
-    #[strum(props(usage = "Set reasoning effort for current session [alias: re]"))]
-    #[command(name = "reasoning-effort", alias = "re")]
+    #[strum(props(usage = "Set reasoning effort for current session"))]
+    #[command(name = "reasoning-effort", visible_alias = "re")]
     ReasoningEffort,
 
     /// Set the reasoning effort level in global config.
     /// This can be triggered with the '/config-reasoning-effort' command
     /// (alias: cre).
-    #[strum(props(usage = "Set reasoning effort in global config [alias: cre]"))]
-    #[command(name = "config-reasoning-effort", alias = "cre")]
+    #[strum(props(usage = "Set reasoning effort in global config"))]
+    #[command(name = "config-reasoning-effort", visible_alias = "cre")]
     ConfigReasoningEffort,
 
     /// Set the model used for commit message generation.
     /// This can be triggered with the '/config-commit-model' command (alias:
     /// ccm).
-    #[strum(props(usage = "Set the model used for commit message generation [alias: ccm]"))]
-    #[command(name = "config-commit-model", alias = "ccm")]
+    #[strum(props(usage = "Set the model used for commit message generation"))]
+    #[command(name = "config-commit-model", visible_alias = "ccm")]
     ConfigCommitModel,
 
     /// Set the model used for command suggestion generation.
     /// This can be triggered with the '/config-suggest-model' command (alias:
     /// csm).
-    #[strum(props(usage = "Set the model used for suggest generation [alias: csm]"))]
-    #[command(name = "config-suggest-model", alias = "csm")]
+    #[strum(props(usage = "Set the model used for suggest generation"))]
+    #[command(name = "config-suggest-model", visible_alias = "csm")]
     ConfigSuggestModel,
 
     /// Open the global config file in an editor.
     /// This can be triggered with the '/config-edit' command (alias: ce).
-    #[strum(props(usage = "Open global config file in an editor [alias: ce]"))]
-    #[command(name = "config-edit", alias = "ce")]
+    #[strum(props(usage = "Open global config file in an editor"))]
+    #[command(name = "config-edit", visible_alias = "ce")]
     ConfigEdit,
 
     /// List all available skills.
@@ -520,8 +545,8 @@ pub enum AppCommand {
 
     /// Open an external editor to write a prompt.
     /// This can be triggered with the '/edit' command (alias: ed).
-    #[strum(props(usage = "Open external editor to write a prompt [alias: ed]"))]
-    #[command(alias = "ed")]
+    #[strum(props(usage = "Open external editor to write a prompt"))]
+    #[command(visible_alias = "ed")]
     Edit {
         /// Initial content for the editor (optional)
         #[arg(trailing_var_arg = true, num_args = 0..)]
@@ -536,8 +561,8 @@ pub enum AppCommand {
 
     /// Generate a shell command from a natural language description.
     /// This can be triggered with the '/suggest' command (alias: s).
-    #[strum(props(usage = "Generate shell command from natural language [alias: s]"))]
-    #[command(alias = "s")]
+    #[strum(props(usage = "Generate shell command from natural language"))]
+    #[command(visible_alias = "s")]
     Suggest {
         /// Natural language description of the shell command
         #[arg(trailing_var_arg = true, num_args = 0.., allow_hyphen_values = true)]
@@ -575,8 +600,9 @@ pub enum AppCommand {
     Compact,
 
     /// Start a new conversation while preserving history.
-    /// This can be triggered with the '/new' command.
+    /// This can be triggered with the '/new' command (alias: n).
     #[strum(props(usage = "Start a new conversation"))]
+    #[command(visible_alias = "n")]
     New,
 
     /// A regular text message from the user to be processed by the chat system.
@@ -586,8 +612,9 @@ pub enum AppCommand {
     Message(String),
 
     /// Display system environment information.
-    /// This can be triggered with the '/info' command.
+    /// This can be triggered with the '/info' command (alias: i).
     #[strum(props(usage = "Display system information"))]
+    #[command(visible_alias = "i")]
     Info,
 
     /// Display usage information (tokens & requests).
@@ -603,16 +630,16 @@ pub enum AppCommand {
     Update,
 
     /// Switch to "wissetty" agent.
-    /// This can be triggered with the '/act' command (aliases: wissetty, and
+    /// This can be triggered with the '/wissetty' command (aliases: act, and
     /// forge, its name before the rename).
     #[strum(props(usage = "Enable implementation mode with code changes"))]
-    #[command(name = "act", aliases = ["wissetty", "forge"])]
+    #[command(name = "wissetty", aliases = ["act", "forge"])]
     Wissetty,
 
     /// Switch to "muse" agent.
-    /// This can be triggered with the '/plan' command (alias: muse).
+    /// This can be triggered with the '/muse' command (alias: plan).
     #[strum(props(usage = "Enable planning mode without code changes"))]
-    #[command(name = "plan", alias = "muse")]
+    #[command(name = "muse", visible_alias = "plan")]
     Muse,
 
     /// Switch to "sage" agent.
@@ -630,6 +657,7 @@ pub enum AppCommand {
 
     /// Dumps the current conversation into a json file or html file
     #[strum(props(usage = "Save conversation as JSON or HTML (use /dump --html for HTML format)"))]
+    #[command(visible_alias = "d")]
     Dump {
         /// Output as HTML instead of JSON
         #[arg(long)]
@@ -639,13 +667,13 @@ pub enum AppCommand {
     /// Switch or select the active model
     /// This can be triggered with the '/model' command.
     #[strum(props(usage = "Switch to a different model"))]
-    #[command(alias = "m")]
+    #[command(visible_alias = "m")]
     Model,
 
     /// List all available tools with their descriptions and schema
     /// This can be triggered with the '/tools' command.
     #[strum(props(usage = "List all available tools with their descriptions and schema"))]
-    #[command(alias = "t")]
+    #[command(visible_alias = "t")]
     Tools,
 
     /// Handles custom command defined in workflow file.
@@ -660,12 +688,12 @@ pub enum AppCommand {
 
     /// Allows user to switch the operating agent.
     #[strum(props(usage = "Switch to an agent interactively"))]
-    #[command(alias = "a")]
+    #[command(visible_alias = "a")]
     Agent,
 
     /// Allows you to configure provider
     #[strum(props(usage = "Allows you to configure provider"))]
-    #[command(name = "provider", aliases = ["login", "provider-login"])]
+    #[command(name = "login", aliases = ["provider", "provider-login"])]
     Login,
 
     /// Logs out from the configured provider
@@ -674,12 +702,12 @@ pub enum AppCommand {
 
     /// Retry without modifying model context
     #[strum(props(usage = "Retry the last command"))]
-    #[command(alias = "r")]
+    #[command(visible_alias = "r")]
     Retry,
 
     /// List all conversations for the active workspace
     #[strum(props(usage = "List all conversations for the active workspace"))]
-    #[command(name = "conversation", aliases = ["conversations", "c"])]
+    #[command(name = "conversation", visible_alias = "c", alias = "conversations")]
     Conversations {
         /// Conversation ID to switch to directly (optional — shows interactive
         /// picker if absent)
@@ -687,10 +715,8 @@ pub enum AppCommand {
     },
 
     /// Show nested conversations spawned by the current conversation
-    #[strum(props(
-        usage = "Show nested conversations spawned by the current conversation [alias: ct]"
-    ))]
-    #[command(name = "conversation-tree", alias = "ct")]
+    #[strum(props(usage = "Show nested conversations spawned by the current conversation"))]
+    #[command(name = "conversation-tree", visible_alias = "ct")]
     ConversationTree,
 
     /// Delete a conversation permanently
@@ -700,7 +726,7 @@ pub enum AppCommand {
 
     /// Rename the current conversation
     #[strum(props(usage = "Rename the current conversation. Usage: :rename <name>"))]
-    #[command(alias = "rn")]
+    #[command(visible_alias = "rn")]
     Rename {
         /// New name for the conversation
         #[arg(trailing_var_arg = true, required = true)]
@@ -782,8 +808,34 @@ impl AppCommand {
         self.get_str("usage").unwrap()
     }
 
+    /// Returns the command as the lists show it, with its visible aliases.
+    pub fn to_command(&self) -> ForgeCommand {
+        let aliases = PARSER
+            .find_subcommand(self.name())
+            .map(|command| command.get_visible_aliases().map(String::from).collect())
+            .unwrap_or_default();
+
+        ForgeCommand {
+            name: self.name().to_string(),
+            aliases,
+            description: self.usage().to_string(),
+            value: None,
+        }
+    }
+
+    /// Returns true for commands that the dispatchers of the shell plugins
+    /// know.
+    pub fn is_shell_command(&self) -> bool {
+        !self.is_internal()
+            && !matches!(
+                self,
+                AppCommand::Usage | AppCommand::Exit | AppCommand::Update
+            )
+    }
+
     /// Returns true for internal/meta variants that should not appear in the
     /// public `wissetty list commands` output or the REPL help listing.
+    /// `Delete` is one of them because the parser does not accept it.
     pub fn is_internal(&self) -> bool {
         matches!(
             self,
@@ -791,7 +843,7 @@ impl AppCommand {
                 | AppCommand::Custom(_)
                 | AppCommand::Shell(_)
                 | AppCommand::AgentSwitch(_)
-                | AppCommand::Rename { .. }
+                | AppCommand::Delete
         )
     }
 
@@ -889,6 +941,105 @@ mod tests {
     }
 
     #[test]
+    fn test_parse_all_names_of_a_command() {
+        let fixture = ForgeCommandManager::default();
+
+        let actual = [
+            "/n",
+            "/i",
+            "/d",
+            "/muse",
+            "/plan",
+            "/login",
+            "/provider",
+            "/provider-login",
+            "/cr",
+            "/model-reset",
+            "/mr",
+            "/c",
+            "/conversations",
+        ]
+        .map(|name| fixture.parse(name).unwrap());
+
+        let expected = [
+            AppCommand::New,
+            AppCommand::Info,
+            AppCommand::Dump { html: false },
+            AppCommand::Muse,
+            AppCommand::Muse,
+            AppCommand::Login,
+            AppCommand::Login,
+            AppCommand::Login,
+            AppCommand::ConfigReload,
+            AppCommand::ConfigReload,
+            AppCommand::ConfigReload,
+            AppCommand::Conversations { id: None },
+            AppCommand::Conversations { id: None },
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_command_shows_visible_aliases() {
+        let actual = [
+            AppCommand::Config,
+            AppCommand::ConfigReload,
+            AppCommand::Copy,
+        ]
+        .map(|command| command.to_command());
+
+        let expected = [
+            ForgeCommand::default()
+                .name("config")
+                .aliases(["env", "e"].map(String::from))
+                .description("Display effective resolved configuration"),
+            ForgeCommand::default()
+                .name("config-reload")
+                .aliases(["cr"].map(String::from))
+                .description("Reset session overrides to global config"),
+            ForgeCommand::default()
+                .name("copy")
+                .description("Copy last AI response to clipboard"),
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_searchable_description() {
+        let fixture = [AppCommand::Config, AppCommand::Copy];
+
+        let actual = fixture.map(|command| command.to_command().searchable_description());
+
+        let expected = [
+            "Display effective resolved configuration [alias: env, e]",
+            "Copy last AI response to clipboard",
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_commands_only_of_the_interactive_mode() {
+        let names = |commands: Vec<ForgeCommand>| {
+            commands
+                .into_iter()
+                .map(|command| command.name)
+                .collect::<Vec<_>>()
+        };
+        let fixture = names(ForgeCommandManager::default().list());
+        let shell = names(ForgeCommandManager::for_shell().list());
+
+        let actual = fixture
+            .iter()
+            .filter(|name| !shell.contains(name))
+            .collect::<Vec<_>>();
+
+        let expected = vec!["usage", "exit", "update"];
+        assert_eq!(actual, expected);
+        assert!(shell.iter().any(|name| name == "rename"));
+        assert!(!fixture.iter().any(|name| name == "delete"));
+    }
+
+    #[test]
     fn test_extract_command_value_with_provided_value() {
         // Setup
         let cmd_manager = ForgeCommandManager::default();
@@ -896,6 +1047,7 @@ mod tests {
             name: String::from("/test"),
             description: String::from("Test command"),
             value: None,
+            ..Default::default()
         };
         let parts = vec!["arg1", "arg2"];
 
@@ -914,12 +1066,14 @@ mod tests {
                 name: String::from("/test"),
                 description: String::from("Test command"),
                 value: Some(String::from("default_value")),
+                ..Default::default()
             }])),
         };
         let command = ForgeCommand {
             name: String::from("/test"),
             description: String::from("Test command"),
             value: None,
+            ..Default::default()
         };
         let parts: Vec<&str> = vec![];
 
@@ -938,12 +1092,14 @@ mod tests {
                 name: String::from("/test"),
                 description: String::from("Test command"),
                 value: Some(String::from("default_value")),
+                ..Default::default()
             }])),
         };
         let command = ForgeCommand {
             name: String::from("/test"),
             description: String::from("Test command"),
             value: None,
+            ..Default::default()
         };
         let parts = vec![""];
 
@@ -962,12 +1118,14 @@ mod tests {
                 name: String::from("/test"),
                 description: String::from("Test command"),
                 value: Some(String::from("default_value")),
+                ..Default::default()
             }])),
         };
         let command = ForgeCommand {
             name: String::from("/test"),
             description: String::from("Test command"),
             value: None,
+            ..Default::default()
         };
         let parts = vec!["  "];
 
@@ -986,12 +1144,14 @@ mod tests {
                 name: String::from("/test"),
                 description: String::from("Test command"),
                 value: None,
+                ..Default::default()
             }])),
         };
         let command = ForgeCommand {
             name: String::from("/test"),
             description: String::from("Test command"),
             value: None,
+            ..Default::default()
         };
         let parts: Vec<&str> = vec![];
 
@@ -1010,12 +1170,14 @@ mod tests {
                 name: String::from("/test"),
                 description: String::from("Test command"),
                 value: Some(String::from("default_value")),
+                ..Default::default()
             }])),
         };
         let command = ForgeCommand {
             name: String::from("/test"),
             description: String::from("Test command"),
             value: None,
+            ..Default::default()
         };
         let parts = vec!["provided_value"];
 
