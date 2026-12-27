@@ -35,7 +35,10 @@ curl -fsSL --retry 3 -o "$work/$archive" \
     "https://github.com/PowerShell/PowerShell/releases/download/v$version/$archive"
 (cd "$work" && echo "$hash  $archive" | sha256sum -c -)
 case "$archive" in
-    *.zip) unzip -q "$work/$archive" -d "$target" ;;
+    *.zip)
+        # Git Bash has no unzip, and only the tar of Windows reads ZIP files
+        (cd "$target" && /c/Windows/System32/tar.exe -xf "$(cygpath -w "$work/$archive")")
+        ;;
     *)
         tar -xzf "$work/$archive" -C "$target"
         chmod +x "$target/pwsh"

@@ -29,14 +29,15 @@ fn home() -> Option<TempDir> {
     Some(home)
 }
 
-/// Runs a subcommand and returns whether it succeeded, and its output.
+/// Runs a subcommand and returns whether it succeeded, and its output. Only
+/// `path` is searched for programs, because the system can have a PowerShell.
 fn run(home: &TempDir, path: &Path, subcommand: &str) -> (bool, String) {
     let output = Command::new(BINARY)
         .args(["powershell", subcommand])
         .env("HOME", home.path())
         .env_remove("XDG_CONFIG_HOME")
         .env("POWERSHELL_TELEMETRY_OPTOUT", "1")
-        .env("PATH", format!("{}:/usr/bin:/bin", path.display()))
+        .env("PATH", path)
         .output()
         .unwrap();
     let text = [output.stdout, output.stderr].concat();
