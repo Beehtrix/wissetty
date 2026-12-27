@@ -41,20 +41,31 @@ impl Reasoning {
         }
     }
 
+    /// Merges streamed parts into complete reasoning details, in the order in
+    /// which they first appear.
+    ///
+    /// Parts of the same type belong together. Parts without a type also need
+    /// the same index, because Anthropic numbers its content blocks and each
+    /// signed block must stay unchanged.
+    ///
+    /// # Arguments
+    ///
+    /// * `parts` - The parts of all messages of a stream
     pub fn from_parts(parts: Vec<Vec<ReasoningPart>>) -> Vec<ReasoningFull> {
-        // Flatten all parts and group by type
-        let mut grouped: std::collections::HashMap<Option<String>, Vec<ReasoningPart>> =
-            std::collections::HashMap::new();
+        let mut grouped = Vec::<(_, Vec<ReasoningPart>)>::new();
 
-        for part_vec in parts {
-            for part in part_vec {
-                grouped.entry(part.type_of.clone()).or_default().push(part);
+        for part in parts.into_iter().flatten() {
+            let block = part.index.filter(|_| part.type_of.is_none());
+            let key = (part.type_of.clone(), block);
+            match grouped.iter_mut().find(|(existing, _)| *existing == key) {
+                Some((_, group)) => group.push(part),
+                None => grouped.push((key, vec![part])),
             }
         }
 
         grouped
             .into_iter()
-            .filter_map(|(type_key, parts)| {
+            .filter_map(|((type_key, _), parts)| {
                 // Merge text from all parts
                 let text = parts
                     .iter()
@@ -341,6 +352,59 @@ mod tests {
             },
         ];
         expected.sort_by(|a, b| a.type_of.cmp(&b.type_of)); // Sort expected as well for consistent comparison
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_reasoning_detail_from_parts_keeps_untyped_blocks_separate() {
+        let fixture = vec![
+            vec![ReasoningPart::default().index(0).text("plan ".to_string())],
+            vec![ReasoningPart::default().index(0).text("one".to_string())],
+            vec![
+                ReasoningPart::default()
+                    .index(0)
+                    .signature("SIG1".to_string()),
+            ],
+            vec![
+                ReasoningPart::default()
+                    .index(1)
+                    .data("ENCRYPTED".to_string()),
+            ],
+            vec![
+                ReasoningPart::default()
+                    .index(2)
+                    .signature("SIG2".to_string()),
+            ],
+        ];
+
+        let actual = Reasoning::from_parts(fixture);
+
+        let expected = vec![
+            ReasoningFull::default()
+                .index(0)
+                .text("plan one".to_string())
+                .signature("SIG1".to_string()),
+            ReasoningFull::default()
+                .index(1)
+                .data("ENCRYPTED".to_string()),
+            ReasoningFull::default()
+                .index(2)
+                .signature("SIG2".to_string()),
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_reasoning_detail_from_parts_merges_typed_parts_with_different_indexes() {
+        let part = || ReasoningPart::default().type_of("reasoning.text".to_string());
+        let fixture = vec![
+            vec![part().index(0).text("a".to_string())],
+            vec![part().index(1).text("b".to_string())],
+        ];
+
+        let actual = Reasoning::from_parts(fixture);
+
+        let expected = vec![part().index(0).text("ab".to_string())];
         assert_eq!(actual, expected);
     }
 }

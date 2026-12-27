@@ -300,6 +300,32 @@ impl From<RoleRecord> for forge_domain::Role {
     }
 }
 
+/// Repository-specific representation of MessagePhase
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum MessagePhaseRecord {
+    Commentary,
+    FinalAnswer,
+}
+
+impl From<forge_domain::MessagePhase> for MessagePhaseRecord {
+    fn from(phase: forge_domain::MessagePhase) -> Self {
+        match phase {
+            forge_domain::MessagePhase::Commentary => Self::Commentary,
+            forge_domain::MessagePhase::FinalAnswer => Self::FinalAnswer,
+        }
+    }
+}
+
+impl From<MessagePhaseRecord> for forge_domain::MessagePhase {
+    fn from(record: MessagePhaseRecord) -> Self {
+        match record {
+            MessagePhaseRecord::Commentary => Self::Commentary,
+            MessagePhaseRecord::FinalAnswer => Self::FinalAnswer,
+        }
+    }
+}
+
 /// Repository-specific representation of TextMessage
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct TextMessageRecord {
@@ -321,6 +347,8 @@ pub(super) struct TextMessageRecord {
     /// version wrote cannot prevent the conversation from loading.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     summary: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    phase: Option<MessagePhaseRecord>,
 }
 
 /// Helper function for serde to skip serializing false boolean values
@@ -349,6 +377,7 @@ impl From<&forge_domain::TextMessage> for TextMessageRecord {
                 .summary
                 .as_ref()
                 .and_then(|summary| serde_json::to_value(summary).ok()),
+            phase: msg.phase.map(MessagePhaseRecord::from),
         }
     }
 }
@@ -370,10 +399,10 @@ impl TryFrom<TextMessageRecord> for forge_domain::TextMessage {
                 .reasoning_details
                 .map(|details| details.into_iter().map(Into::into).collect()),
             droppable: record.droppable,
-            phase: None,
             summary: record
                 .summary
                 .and_then(|summary| serde_json::from_value(summary).ok()),
+            phase: record.phase.map(Into::into),
         })
     }
 }
@@ -1037,5 +1066,51 @@ impl TryFrom<ConversationRecord> for forge_domain::Conversation {
                 forge_domain::MetaData::new(record.created_at.and_utc())
                     .updated_at(record.updated_at.map(|updated_at| updated_at.and_utc())),
             ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use forge_domain::{MessagePhase, Role, TextMessage};
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    fn save_and_load(message: &TextMessage) -> anyhow::Result<TextMessage> {
+        let json = serde_json::to_string(&TextMessageRecord::from(message))?;
+        serde_json::from_str::<TextMessageRecord>(&json)?.try_into()
+    }
+
+    #[test]
+    fn test_text_message_keeps_commentary_phase() {
+        let fixture = TextMessage::new(Role::Assistant, "hi").phase(MessagePhase::Commentary);
+
+        let actual = save_and_load(&fixture).unwrap();
+
+        let expected = fixture;
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_text_message_keeps_final_answer_phase() {
+        let fixture = TextMessage::new(Role::Assistant, "hi").phase(MessagePhase::FinalAnswer);
+
+        let actual = save_and_load(&fixture).unwrap();
+
+        let expected = fixture;
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_text_message_saved_without_phase_still_loads() {
+        let fixture = r#"{"role":"Assistant","content":"hi"}"#;
+
+        let actual: TextMessage = serde_json::from_str::<TextMessageRecord>(fixture)
+            .unwrap()
+            .try_into()
+            .unwrap();
+
+        let expected = TextMessage::new(Role::Assistant, "hi");
+        assert_eq!(actual, expected);
     }
 }
