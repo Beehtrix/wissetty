@@ -5,7 +5,7 @@ Decisions that explain why the project is the way it is, in the order in which t
 | No. | Date | Decision | Status | Source |
 | --- | --- | --- | --- | --- |
 | 0001 | 2026-12-25 | [Old ForgeCode names keep working](0001-2026-12-25-forgecode-names.md) | in force | [#18](https://github.com/aigent-ist/wissetty/pull/18) |
-| 0002 | 2026-12-26 | [The agent does not ask by default](0002-2026-12-26-permissions-off-by-default.md) | in force | [#78](https://github.com/aigent-ist/wissetty/pull/78) |
+| 0002 | 2026-12-26 | [The agent does not ask by default](0002-2026-12-26-permissions-off-by-default.md) | replaced by [0012](0012-2026-12-27-restricted-mode-asks.md) | [#78](https://github.com/aigent-ist/wissetty/pull/78) |
 | 0003 | 2026-12-26 | [Plans live on branches](0003-2026-12-26-plans-on-branches.md) | in force | [#77](https://github.com/aigent-ist/wissetty/pull/77), [#78](https://github.com/aigent-ist/wissetty/pull/78) |
 | 0004 | 2026-12-26 | [The database stores workspace paths](0004-2026-12-26-workspace-paths.md) | in force | [#96](https://github.com/aigent-ist/wissetty/pull/96), [#97](https://github.com/aigent-ist/wissetty/pull/97) |
 | 0005 | 2026-12-26 | [The new MCP protocol is set explicitly](0005-2026-12-26-mcp-protocol-version.md) | in force | [#102](https://github.com/aigent-ist/wissetty/pull/102), [#103](https://github.com/aigent-ist/wissetty/pull/103) |
@@ -15,6 +15,7 @@ Decisions that explain why the project is the way it is, in the order in which t
 | 0009 | 2026-12-27 | [Every shell has its own directory in shell-plugin](0009-2026-12-27-shell-plugin-directories.md) | in force | [#131](https://github.com/aigent-ist/wissetty/issues/131) |
 | 0010 | 2026-12-27 | [A conversation has one summary of limited size](0010-2026-12-27-one-compaction-summary.md) | in force | [#138](https://github.com/aigent-ist/wissetty/issues/138) |
 | 0011 | 2026-12-27 | [PowerShell integration only in the Windows program](0011-2026-12-27-powershell-on-windows.md) | in force | [#87](https://github.com/aigent-ist/wissetty/issues/87) |
+| 0012 | 2026-12-27 | [The agent asks only in restricted mode](0012-2026-12-27-restricted-mode-asks.md) | in force | [#189](https://github.com/aigent-ist/wissetty/issues/189) |
 
 ## Add a record
 

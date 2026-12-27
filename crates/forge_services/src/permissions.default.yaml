@@ -2,15 +2,3 @@ policies:
   - permission: allow
     rule:
       read: "**/*"
-  - permission: allow
-    rule:
-      write: "**/*"
-  - permission: allow
-    rule:
-      command: "*"
-  - permission: allow
-    rule:
-      url: "*"
-  - permission: allow
-    rule:
-      mcp: "*"

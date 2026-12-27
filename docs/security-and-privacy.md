@@ -9,7 +9,7 @@ Ways to limit the risk:
 - Keep your work in Git and review the changes before you commit.
 - Use `sage` for questions. It has no tools that change files or run commands.
 - Use `--sandbox <name>` to keep changes in a separate Git worktree. This separates files and branches; it does not limit access.
-- Turn on [restricted mode](#restricted-mode-and-permission-rules) and write your own rules.
+- Turn on [restricted mode](#restricted-mode-and-permission-rules), so that Wissetty asks before it changes files or runs commands.
 - For real isolation, run Wissetty in a container, a virtual machine or a separate user account.
 
 Text from files, web pages and MCP servers can contain instructions meant to mislead the model. Be careful with projects you do not trust: their `AGENTS.md`, agents, skills and commands are used without a question, and a `.env` file can change settings, except [those that could run code](configuration.md#environment-variables-and-env). Only a project's [MCP servers](mcp.md#trust-a-project-server) need your approval.
@@ -22,7 +22,9 @@ Restricted mode is off by default. Turn it on in the [configuration file](config
 restricted = true
 ```
 
-Wissetty then checks tools against `permissions.yaml` in the data directory. If the file does not exist, Wissetty creates it with rules that **allow everything. Restricted mode has no effect until you edit this file.**
+Wissetty then checks tools against `permissions.yaml` in the data directory. If the file does not exist, Wissetty creates it with one rule that allows reading, and asks about everything else: changing files, commands, web pages and MCP tools. Reading includes files with secrets, such as `.env`, unless you add a `deny` rule.
+
+**An existing `permissions.yaml` is not changed.** Files created by ForgeCode or an earlier build of Wissetty can allow everything, and then restricted mode has no effect. To get the new rules, delete the file or remove the `allow` rules you do not want. Deleting it also removes your own rules.
 
 This example allows reading and a few commands, protects `.env` files, and asks about the rest:
 
