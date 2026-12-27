@@ -30,6 +30,9 @@ pub enum Error {
     /// Source stream is not a valid EventStream
     #[error(transparent)]
     Parser(NomError<String>),
+    /// A single event is larger than the limit in bytes
+    #[error("Event is larger than the limit of {0} bytes")]
+    EventTooLarge(usize),
     /// The HTTP Request could not be completed
     #[error(transparent)]
     Transport(ReqwestError),
@@ -53,6 +56,7 @@ impl From<EventStreamError<ReqwestError>> for Error {
         match err {
             EventStreamError::Utf8(err) => Self::Utf8(err),
             EventStreamError::Parser(err) => Self::Parser(err),
+            EventStreamError::EventTooLarge(limit) => Self::EventTooLarge(limit),
             EventStreamError::Transport(err) => Self::Transport(err),
         }
     }

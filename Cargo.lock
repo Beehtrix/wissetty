@@ -2240,6 +2240,7 @@ dependencies = [
  "mime",
  "nom 8.0.0",
  "pin-project-lite",
+ "pretty_assertions",
  "reqwest 0.13.5",
  "thiserror 2.0.24",
 ]

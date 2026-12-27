@@ -188,6 +188,11 @@ impl<'a> EventSourceProjection<'a> {
 
     fn handle_error(&mut self, error: &Error) {
         self.clear_fetch();
+        // The same request would most likely bring the same event again.
+        if matches!(error, Error::EventTooLarge(_)) {
+            *self.is_closed = true;
+            return;
+        }
         if let Some(retry_delay) = self.retry_policy.retry(error, *self.last_retry) {
             let retry_num = self.last_retry.map(|retry| retry.0).unwrap_or(1);
             *self.last_retry = Some((retry_num, retry_delay));
@@ -286,5 +291,34 @@ impl Stream for EventSource {
             }
             Poll::Pending => Poll::Pending,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    fn ready_state_after(error: Error) -> ReadyState {
+        let mut fixture = Box::pin(EventSource::get("http://localhost"));
+        fixture.as_mut().project().handle_error(&error);
+        fixture.ready_state()
+    }
+
+    #[test]
+    fn too_large_event_closes_the_source() {
+        let actual = ready_state_after(Error::EventTooLarge(16));
+
+        let expected = ReadyState::Closed;
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn ended_stream_reconnects() {
+        let actual = ready_state_after(Error::StreamEnded);
+
+        let expected = ReadyState::Connecting;
+        assert_eq!(actual, expected);
     }
 }
