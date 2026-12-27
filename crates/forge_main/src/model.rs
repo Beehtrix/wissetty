@@ -402,7 +402,7 @@ impl ForgeCommandManager {
                 // fixup
                 match &mut cmd.sub {
                     AppCommand::Commit { args, preview, max_diff_size } => {
-                        *preview = args.iter().any(|p| p == "preview");
+                        *preview = args.first().is_some_and(|p| p == "preview");
                         *max_diff_size = args.iter().find_map(|p| p.parse::<usize>().ok());
                     }
                     AppCommand::Rename { name } => {
@@ -1776,11 +1776,13 @@ mod tests {
     #[test]
     fn test_parse_commit_command() {
         let fixture = ForgeCommandManager::default();
+        // As in ZSH and Bash, only the first word asks for a preview
         let actual = [
             "/commit",
             "/commit preview",
             "/commit 5000",
             "/commit preview 10000",
+            "/commit 5000 preview",
         ]
         .map(|input| match fixture.parse(input).unwrap() {
             AppCommand::Commit { preview, max_diff_size, .. } => (preview, max_diff_size),
@@ -1791,6 +1793,7 @@ mod tests {
             (true, None),
             (false, Some(5000)),
             (true, Some(10000)),
+            (false, Some(5000)),
         ];
         assert_eq!(actual, expected);
     }

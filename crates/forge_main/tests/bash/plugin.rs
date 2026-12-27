@@ -536,15 +536,17 @@ fn test_commit_preview_quotes_the_message() {
     if !is_supported() {
         return;
     }
-    let mut fixture = session()
-        .file("out-commit", "fix: it's $(touch hacked)")
-        .start()
-        .unwrap();
-    fixture.run(":commit-preview");
-    fixture.wait_for(r"git commit -m 'fix: it'\''s $(touch hacked)'");
-    let actual = fixture.home().join("hacked").exists();
-    let expected = false;
-    assert_eq!(actual, expected);
+    for line in [":commit-preview", ":commit preview"] {
+        let mut fixture = session()
+            .file("out-commit", "fix: it's $(touch hacked)")
+            .start()
+            .unwrap();
+        fixture.run(line);
+        fixture.wait_for(r"git commit -m 'fix: it'\''s $(touch hacked)'");
+        let actual = fixture.home().join("hacked").exists();
+        let expected = false;
+        assert_eq!(actual, expected);
+    }
 }
 
 #[test]

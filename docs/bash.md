@@ -64,7 +64,7 @@ Bash does not interpret the text, so quotes, `$`, `*` and `|` need no escaping. 
 
 - `:` commands and attached files are not coloured while you type.
 - Agent, model and token usage are shown in front of the prompt. With [ble.sh](#use-blesh) they are on the right. They need the shell option `promptvars`, which is on by default.
-- `:suggest`, `:edit` and `:commit-preview` place their result in the next prompt line. If your terminal does not support this, the line stays empty; press Enter once to insert the text.
+- `:suggest`, `:edit` and `:commit-preview` (or `:commit preview`) place their result in the next prompt line. If your terminal does not support this, the line stays empty; press Enter once to insert the text.
 
 ## Terminal context
 
