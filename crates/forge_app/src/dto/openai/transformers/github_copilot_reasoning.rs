@@ -1,5 +1,6 @@
 use forge_domain::Transformer;
 
+use super::reasoning_content::joined_text;
 use crate::dto::openai::Request;
 
 /// Transformer that converts reasoning_details to GitHub Copilot's flat format.
@@ -21,10 +22,7 @@ impl Transformer for GitHubCopilotReasoning {
             for message in messages.iter_mut() {
                 if let Some(reasoning_details) = &message.reasoning_details {
                     // Extract reasoning_text (type: "reasoning.text")
-                    let reasoning_text = reasoning_details
-                        .iter()
-                        .find(|d| d.r#type == "reasoning.text")
-                        .and_then(|d| d.text.clone());
+                    let reasoning_text = joined_text(reasoning_details);
 
                     // Extract reasoning_opaque (type: "reasoning.encrypted")
                     let reasoning_opaque = reasoning_details
@@ -63,6 +61,7 @@ mod tests {
                 ReasoningDetail {
                     r#type: "reasoning.text".to_string(),
                     text: Some("thinking...".to_string()),
+                    summary: None,
                     signature: None,
                     data: None,
                     id: None,
@@ -72,6 +71,7 @@ mod tests {
                 ReasoningDetail {
                     r#type: "reasoning.encrypted".to_string(),
                     text: None,
+                    summary: None,
                     signature: None,
                     data: Some("encrypted_data".to_string()),
                     id: None,

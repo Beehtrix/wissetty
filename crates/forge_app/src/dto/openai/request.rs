@@ -458,8 +458,8 @@ impl From<ContextMessage> for Message {
                 reasoning_details: chat_message.reasoning_details.map(|details| {
                     details
                         .into_iter()
-                        .map(|detail| ReasoningDetail {
-                            r#type: detail.type_of.unwrap_or_else(|| {
+                        .map(|detail| {
+                            let r#type = detail.type_of.unwrap_or_else(|| {
                                 // Only encrypted thinking has data.
                                 let kind = if detail.data.is_some() {
                                     "encrypted"
@@ -467,13 +467,22 @@ impl From<ContextMessage> for Message {
                                     "text"
                                 };
                                 format!("reasoning.{kind}")
-                            }),
-                            text: detail.text,
-                            signature: detail.signature,
-                            data: detail.data,
-                            id: detail.id,
-                            format: detail.format,
-                            index: detail.index,
+                            });
+                            let (text, summary) = if r#type == "reasoning.summary" {
+                                (None, detail.text)
+                            } else {
+                                (detail.text, None)
+                            };
+                            ReasoningDetail {
+                                r#type,
+                                text,
+                                summary,
+                                signature: detail.signature,
+                                data: detail.data,
+                                id: detail.id,
+                                format: detail.format,
+                                index: detail.index,
+                            }
                         })
                         .collect::<Vec<ReasoningDetail>>()
                 }),
