@@ -54,8 +54,6 @@ function _forge_action_commit_preview() {
         fi
         # Move cursor to end of buffer for immediate execution
         CURSOR=${#BUFFER}
-        # Refresh display to show the new command
-        zle reset-prompt
     else
         _forge_reset
     fi

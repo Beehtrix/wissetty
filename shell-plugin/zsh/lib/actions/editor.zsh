@@ -61,28 +61,24 @@ function _forge_action_editor() {
         _forge_log info "Editor closed with no content"
         BUFFER=""
         CURSOR=0
-        zle reset-prompt
         return 0
     fi
     
     # Insert into buffer after the prefix
     BUFFER="$prefix $content"
     CURSOR=${#BUFFER}
-    
-    zle reset-prompt
 }
 
 # Action handler: Generate shell command from natural language
 # Usage: :? <description>
 function _forge_action_suggest() {
     local description="$1"
+    echo
     
     if [[ -z "$description" ]]; then
         _forge_log error "Please provide a command description"
         return 0
     fi
-    
-    echo
 
     # Generate the command
     local generated_command
@@ -92,7 +88,6 @@ function _forge_action_suggest() {
         # Replace the buffer with the generated command
         BUFFER="$generated_command"
         CURSOR=${#BUFFER}
-        zle reset-prompt
     else
         _forge_log error "Failed to generate command"
     fi

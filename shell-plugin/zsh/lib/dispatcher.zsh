@@ -115,7 +115,7 @@ function forge-accept-line() {
     print -s -- "$original_buffer"
     
     CURSOR=${#BUFFER}
-    zle redisplay
+    zle -R
     
     # Handle aliases - convert to their actual agent names
     case "$user_action" in
@@ -142,6 +142,7 @@ function forge-accept-line() {
     # prompt from command output during window resize/reflow.
     _forge_osc133_emit "B"
     _forge_osc133_emit "C"
+    _forge_begin_output
     
     # Dispatch to appropriate action handler using pattern matching
     case "$user_action" in
@@ -210,7 +211,7 @@ function forge-accept-line() {
             local action_status=$?
             _forge_osc133_emit "D;$action_status"
             _forge_osc133_emit "A"
-            # Note: editor action intentionally modifies BUFFER and handles its own prompt reset
+            # Note: editor action intentionally modifies BUFFER, so it is not cleared here
             return $action_status
         ;;
         commit)
@@ -221,7 +222,7 @@ function forge-accept-line() {
             local action_status=$?
             _forge_osc133_emit "D;$action_status"
             _forge_osc133_emit "A"
-            # Note: commit action intentionally modifies BUFFER and handles its own prompt reset
+            # Note: commit action intentionally modifies BUFFER, so it is not cleared here
             return $action_status
         ;;
         suggest|s)
@@ -229,7 +230,7 @@ function forge-accept-line() {
             local action_status=$?
             _forge_osc133_emit "D;$action_status"
             _forge_osc133_emit "A"
-            # Note: suggest action intentionally modifies BUFFER and handles its own prompt reset
+            # Note: suggest action intentionally modifies BUFFER, so it is not cleared here
             return $action_status
         ;;
         conversation-clone|clone)
@@ -259,8 +260,8 @@ function forge-accept-line() {
     _forge_osc133_emit "D;$action_status"
     _forge_osc133_emit "A"
     
-    # Centralized reset after all actions complete
-    # This ensures consistent prompt state without requiring each action to call _forge_reset
+    # Clear the command line after all actions complete, so that each action
+    # does not have to call _forge_reset
     # Exceptions: editor, commit-preview, and suggest actions return early as they intentionally modify BUFFER
     _forge_reset
     return $action_status
