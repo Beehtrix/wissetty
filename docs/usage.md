@@ -69,7 +69,7 @@ Text you type is sent to the agent. Commands start with `/` or `:`, and `!` runs
 | `/tools`, `/t` | List the tools of the current agent |
 | `/skill` | List skills |
 | `/commit [max-diff]` | Commit with a generated message |
-| `/commit-preview` | Generate the message and put the `git commit` command in the prompt |
+| `/commit-preview`, `/commit preview [max-diff]` | Generate the message and put the `git commit` command in the prompt |
 | `/suggest`, `/s` | Turn a description into a shell command |
 | `/info`, `/i` | Show the session and environment |
 | `/usage` | Show token usage |

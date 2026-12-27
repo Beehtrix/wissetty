@@ -2328,6 +2328,9 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
             AppCommand::Shell(ref command) => {
                 self.api.execute_shell_command_raw(command).await?;
             }
+            AppCommand::Commit { preview: true, max_diff_size, .. } => {
+                self.on_commit_preview(max_diff_size).await?;
+            }
             AppCommand::Commit { max_diff_size, .. } => {
                 let args = CommitCommandGroup {
                     preview: false,
@@ -2410,16 +2413,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                 self.on_edit_buffer(initial).await?;
             }
             AppCommand::CommitPreview => {
-                let args = CommitCommandGroup {
-                    preview: true,
-                    max_diff_size: Some(100_000),
-                    diff: None,
-                    text: Vec::new(),
-                };
-                let result = self.handle_commit_command(args).await?;
-                let flags = if result.has_staged_files { "" } else { " -a" };
-                let commit_command = format!("!git commit{flags} -m '{}'", result.message);
-                self.console.set_buffer(commit_command);
+                self.on_commit_preview(None).await?;
             }
             AppCommand::Suggest { description } => {
                 let desc = if description.is_empty() {
@@ -2739,6 +2733,26 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                 Err(err)
             }
         }
+    }
+
+    /// Generates a commit message and places the `git commit` command in the
+    /// prompt, without committing.
+    ///
+    /// # Arguments
+    /// * `max_diff_size` - Largest diff in bytes sent to the model. If `None`,
+    ///   100,000 bytes are used.
+    async fn on_commit_preview(&mut self, max_diff_size: Option<usize>) -> anyhow::Result<()> {
+        let args = CommitCommandGroup {
+            preview: true,
+            max_diff_size: max_diff_size.or(Some(100_000)),
+            diff: None,
+            text: Vec::new(),
+        };
+        let result = self.handle_commit_command(args).await?;
+        let flags = if result.has_staged_files { "" } else { " -a" };
+        let commit_command = format!("!git commit{flags} -m '{}'", result.message);
+        self.console.set_buffer(commit_command);
+        Ok(())
     }
 
     /// Clones a conversation (current or selected) and switches to the clone.

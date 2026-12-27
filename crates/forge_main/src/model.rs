@@ -403,7 +403,8 @@ impl ForgeCommandManager {
                 // Post-process variants that need Vec<String> → concrete type
                 // fixup
                 match &mut cmd.sub {
-                    AppCommand::Commit { args, max_diff_size } => {
+                    AppCommand::Commit { args, preview, max_diff_size } => {
+                        *preview = args.first().is_some_and(|p| p == "preview");
                         *max_diff_size = args.iter().find_map(|p| p.parse::<usize>().ok());
                     }
                     AppCommand::Dump { html, format } => {
@@ -744,13 +745,18 @@ pub enum AppCommand {
     /// Examples:
     /// - `:commit` - Generate message and commit
     /// - `:commit 5000` - Commit with max diff of 5000 bytes
+    /// - `:commit preview` - Same as `:commit-preview`
     #[strum(props(
         usage = "Generate AI commit message and commit changes. Format: :commit <max-diff|preview>"
     ))]
     Commit {
-        /// Optional arguments (numeric value sets max diff size in bytes)
+        /// Optional arguments (numeric value sets max diff size in bytes,
+        /// `preview` shows the message without committing)
         #[arg(trailing_var_arg = true, num_args = 0..)]
         args: Vec<String>,
+        /// Whether to only preview the message (set by parse() from args)
+        #[clap(skip)]
+        preview: bool,
         /// Parsed max diff size (set by parse() from args)
         #[clap(skip)]
         max_diff_size: Option<usize>,
@@ -1814,49 +1820,26 @@ mod tests {
     #[test]
     fn test_parse_commit_command() {
         let fixture = ForgeCommandManager::default();
-        let actual = fixture.parse("/commit").unwrap();
-        match actual {
-            AppCommand::Commit { max_diff_size, .. } => {
-                assert_eq!(max_diff_size, None);
-            }
-            _ => panic!("Expected Commit command, got {actual:?}"),
-        }
-    }
-
-    #[test]
-    fn test_parse_commit_command_with_preview() {
-        let fixture = ForgeCommandManager::default();
-        let actual = fixture.parse("/commit preview").unwrap();
-        match actual {
-            AppCommand::Commit { max_diff_size, .. } => {
-                assert_eq!(max_diff_size, None);
-            }
-            _ => panic!("Expected Commit command with preview, got {actual:?}"),
-        }
-    }
-
-    #[test]
-    fn test_parse_commit_command_with_max_diff() {
-        let fixture = ForgeCommandManager::default();
-        let actual = fixture.parse("/commit 5000").unwrap();
-        match actual {
-            AppCommand::Commit { max_diff_size, .. } => {
-                assert_eq!(max_diff_size, Some(5000));
-            }
-            _ => panic!("Expected Commit command with max_diff_size, got {actual:?}"),
-        }
-    }
-
-    #[test]
-    fn test_parse_commit_command_with_all_flags() {
-        let fixture = ForgeCommandManager::default();
-        let actual = fixture.parse("/commit preview 10000").unwrap();
-        match actual {
-            AppCommand::Commit { max_diff_size, .. } => {
-                assert_eq!(max_diff_size, Some(10000));
-            }
-            _ => panic!("Expected Commit command with all flags, got {actual:?}"),
-        }
+        // As in ZSH and Bash, only the first word asks for a preview
+        let actual = [
+            "/commit",
+            "/commit preview",
+            "/commit 5000",
+            "/commit preview 10000",
+            "/commit 5000 preview",
+        ]
+        .map(|input| match fixture.parse(input).unwrap() {
+            AppCommand::Commit { preview, max_diff_size, .. } => (preview, max_diff_size),
+            command => panic!("Expected Commit command, got {command:?}"),
+        });
+        let expected = [
+            (false, None),
+            (true, None),
+            (false, Some(5000)),
+            (true, Some(10000)),
+            (false, Some(5000)),
+        ];
+        assert_eq!(actual, expected);
     }
 
     #[test]

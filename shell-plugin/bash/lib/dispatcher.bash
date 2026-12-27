@@ -95,6 +95,12 @@ _wissetty_dispatch() {
         ;;
     esac
 
+    # `:commit preview [hint]` is the same as `:commit-preview [hint]`
+    if [[ "$user_action" == "commit" && "$input_text" =~ ^[[:space:]]*preview([[:space:]]+(.*))?$ ]]; then
+        user_action="commit-preview"
+        input_text="${BASH_REMATCH[2]}"
+    fi
+
     # Keep this list in step with shell-plugin/zsh/lib/dispatcher.zsh. A test
     # compares the names and actions of both files.
     case "$user_action" in

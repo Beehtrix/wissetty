@@ -600,14 +600,47 @@ fn test_commit_preview_quotes_the_message() {
     if !is_supported() {
         return;
     }
-    let mut fixture = session()
-        .file("out-commit", "fix: it's $(touch hacked)")
-        .start()
-        .unwrap();
-    fixture.run(":commit-preview");
-    fixture.wait_for(r"git commit -m 'fix: it'\''s $(touch hacked)'");
-    let actual = fixture.home().join("hacked").exists();
-    let expected = false;
+    for line in [":commit-preview", ":commit preview"] {
+        let mut fixture = session()
+            .file("out-commit", "fix: it's $(touch hacked)")
+            .start()
+            .unwrap();
+        fixture.run(line);
+        fixture.wait_for(r"git commit -m 'fix: it'\''s $(touch hacked)'");
+        let actual = fixture.home().join("hacked").exists();
+        let expected = false;
+        assert_eq!(actual, expected);
+    }
+}
+
+#[test]
+fn test_commit_preview_as_an_argument_does_not_commit() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session().start().unwrap();
+    for line in [
+        ":commit preview",
+        ":commit  preview  the API",
+        ":commit previews of files",
+        ":commit",
+    ] {
+        fixture.run(line);
+    }
+    let actual: Vec<_> = fixture
+        .calls()
+        .into_iter()
+        .filter(|call| call.args.iter().any(|arg| arg == "commit"))
+        .map(|call| call.args.join(" "))
+        .collect();
+    let expected = [
+        "commit --preview --max-diff 100000",
+        "commit --preview --max-diff 100000 the API",
+        "commit --max-diff 100000 previews of files",
+        "commit --max-diff 100000",
+    ]
+    .map(String::from)
+    .to_vec();
     assert_eq!(actual, expected);
 }
 
