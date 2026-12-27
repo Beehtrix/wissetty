@@ -3,6 +3,8 @@ use std::sync::Arc;
 use anyhow::{Context as _, Result};
 use aws_sdk_bedrockruntime::Client;
 use aws_sdk_bedrockruntime::config::Token;
+use base64::Engine as _;
+use base64::prelude::BASE64_STANDARD;
 use forge_app::dto::anthropic::ReasoningTransform;
 use forge_config::RetryConfig;
 use forge_domain::{
@@ -336,6 +338,8 @@ impl IntoDomain for aws_sdk_bedrockruntime::types::ConverseStreamOutput {
 
         match self {
             ConverseStreamOutput::ContentBlockDelta(delta) => {
+                // Keeps the reasoning blocks of a response separate
+                let index = Some(delta.content_block_index);
                 if let Some(delta_content) = delta.delta {
                     match delta_content {
                         aws_sdk_bedrockruntime::types::ContentBlockDelta::Text(text) => {
@@ -366,7 +370,7 @@ impl IntoDomain for aws_sdk_bedrockruntime::types::ConverseStreamOutput {
                                         .add_reasoning_detail(forge_domain::Reasoning::Part(vec![
                                             forge_domain::ReasoningPart {
                                                 text: Some(text),
-                                                signature: None,
+                                                index,
                                                 ..Default::default()
                                             },
                                         ]))
@@ -378,16 +382,25 @@ impl IntoDomain for aws_sdk_bedrockruntime::types::ConverseStreamOutput {
                                     ChatCompletionMessage::default().add_reasoning_detail(
                                         forge_domain::Reasoning::Part(vec![
                                             forge_domain::ReasoningPart {
-                                                text: None,
                                                 signature: Some(sig),
+                                                index,
                                                 ..Default::default()
                                             },
                                         ]),
                                     )
                                 }
-                                aws_sdk_bedrockruntime::types::ReasoningContentBlockDelta::RedactedContent(_) => {
-                                    // Redacted content - skip it
-                                    ChatCompletionMessage::default()
+                                aws_sdk_bedrockruntime::types::ReasoningContentBlockDelta::RedactedContent(data) => {
+                                    // Encrypted reasoning - not displayed, only kept to be sent
+                                    // back. Base64 is the form that the Anthropic API uses.
+                                    ChatCompletionMessage::default().add_reasoning_detail(
+                                        forge_domain::Reasoning::Part(vec![
+                                            forge_domain::ReasoningPart {
+                                                data: Some(BASE64_STANDARD.encode(data)),
+                                                index,
+                                                ..Default::default()
+                                            },
+                                        ]),
+                                    )
                                 }
                                 _ => ChatCompletionMessage::default(),
                             }
@@ -777,14 +790,19 @@ impl FromDomain<forge_domain::ContextMessage> for aws_sdk_bedrockruntime::types:
                             ReasoningContentBlock, ReasoningTextBlock,
                         };
 
-                        let signature = reasoning
-                            .signature
-                            .clone()
-                            .or_else(|| text_msg.thought_signature.clone());
+                        // The signature of the message belongs to readable
+                        // reasoning, not to encrypted data
+                        let signature = reasoning.signature.clone().or_else(|| {
+                            reasoning
+                                .text
+                                .as_ref()
+                                .and_then(|_| text_msg.thought_signature.clone())
+                        });
 
-                        if let (Some(text), Some(signature)) = (&reasoning.text, signature) {
+                        if let Some(signature) = signature {
+                            // The model can return a signature without text
                             let reasoning_text_block = ReasoningTextBlock::builder()
-                                .text(text.clone())
+                                .text(reasoning.text.clone().unwrap_or_default())
                                 .signature(signature)
                                 .build()
                                 .map_err(|e| {
@@ -794,11 +812,13 @@ impl FromDomain<forge_domain::ContextMessage> for aws_sdk_bedrockruntime::types:
                             content_blocks.push(ContentBlock::ReasoningContent(
                                 ReasoningContentBlock::ReasoningText(reasoning_text_block),
                             ));
-                        } else if let Some(data) = &reasoning.data {
+                        } else if reasoning.type_of.is_none()
+                            && let Some(data) = &reasoning.data
+                            && let Ok(data) = BASE64_STANDARD.decode(data)
+                        {
+                            // Data with a type comes from another API
                             content_blocks.push(ContentBlock::ReasoningContent(
-                                ReasoningContentBlock::RedactedContent(Blob::new(
-                                    data.clone().into_bytes(),
-                                )),
+                                ReasoningContentBlock::RedactedContent(Blob::new(data)),
                             ));
                         }
                     }
@@ -1744,6 +1764,184 @@ mod tests {
             }
             _ => panic!("Expected reasoning content block"),
         }
+    }
+
+    fn reasoning_delta(
+        index: i32,
+        delta: aws_sdk_bedrockruntime::types::ReasoningContentBlockDelta,
+    ) -> aws_sdk_bedrockruntime::types::ConverseStreamOutput {
+        use aws_sdk_bedrockruntime::types::{
+            ContentBlockDelta, ContentBlockDeltaEvent, ConverseStreamOutput,
+        };
+
+        ConverseStreamOutput::ContentBlockDelta(
+            ContentBlockDeltaEvent::builder()
+                .content_block_index(index)
+                .delta(ContentBlockDelta::ReasoningContent(delta))
+                .build()
+                .unwrap(),
+        )
+    }
+
+    fn thinking_block(text: &str, signature: &str) -> aws_sdk_bedrockruntime::types::ContentBlock {
+        use aws_sdk_bedrockruntime::types::{
+            ContentBlock, ReasoningContentBlock, ReasoningTextBlock,
+        };
+
+        ContentBlock::ReasoningContent(ReasoningContentBlock::ReasoningText(
+            ReasoningTextBlock::builder()
+                .text(text)
+                .signature(signature)
+                .build()
+                .unwrap(),
+        ))
+    }
+
+    fn redacted_block(data: &[u8]) -> aws_sdk_bedrockruntime::types::ContentBlock {
+        use aws_sdk_bedrockruntime::primitives::Blob;
+        use aws_sdk_bedrockruntime::types::{ContentBlock, ReasoningContentBlock};
+
+        ContentBlock::ReasoningContent(ReasoningContentBlock::RedactedContent(Blob::new(data)))
+    }
+
+    /// Converts the reasoning events of a response that ends with the text
+    /// `answer` to a message and back to the content of the next request.
+    async fn replay(
+        events: Vec<aws_sdk_bedrockruntime::types::ConverseStreamOutput>,
+    ) -> Vec<aws_sdk_bedrockruntime::types::ContentBlock> {
+        use forge_domain::{
+            BoxStream, ChatCompletionMessage, Content, ContextMessage, ResultStreamExt,
+        };
+
+        let answer = ChatCompletionMessage::assistant(Content::part("answer"));
+        let events = events
+            .into_iter()
+            .map(|event| Ok(event.into_domain()))
+            .chain([Ok(answer)]);
+        let stream: BoxStream<ChatCompletionMessage, anyhow::Error> =
+            Box::pin(tokio_stream::iter(events.collect::<Vec<_>>()));
+        let full = stream.into_full(false).await.unwrap();
+        let message = ContextMessage::assistant(full.content, None, full.reasoning_details, None);
+
+        aws_sdk_bedrockruntime::types::Message::from_domain(message)
+            .unwrap()
+            .content
+    }
+
+    #[tokio::test]
+    async fn test_replay_keeps_signature_without_text() {
+        use aws_sdk_bedrockruntime::types::{ContentBlock, ReasoningContentBlockDelta};
+
+        let fixture = vec![reasoning_delta(
+            0,
+            ReasoningContentBlockDelta::Signature("sig".to_string()),
+        )];
+
+        let actual = replay(fixture).await;
+
+        let expected = vec![
+            thinking_block("", "sig"),
+            ContentBlock::Text("answer".to_string()),
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_replay_keeps_all_reasoning_blocks_in_order() {
+        use aws_sdk_bedrockruntime::primitives::Blob;
+        use aws_sdk_bedrockruntime::types::{ContentBlock, ReasoningContentBlockDelta};
+
+        // The data is not valid UTF-8
+        let fixture = vec![
+            reasoning_delta(0, ReasoningContentBlockDelta::Text("one".to_string())),
+            reasoning_delta(
+                0,
+                ReasoningContentBlockDelta::Signature("sig_1".to_string()),
+            ),
+            reasoning_delta(
+                1,
+                ReasoningContentBlockDelta::RedactedContent(Blob::new([0xff, 0x00])),
+            ),
+            reasoning_delta(2, ReasoningContentBlockDelta::Text("two".to_string())),
+            reasoning_delta(
+                2,
+                ReasoningContentBlockDelta::Signature("sig_2".to_string()),
+            ),
+        ];
+
+        let actual = replay(fixture).await;
+
+        let expected = vec![
+            thinking_block("one", "sig_1"),
+            redacted_block(&[0xff, 0x00]),
+            thinking_block("two", "sig_2"),
+            ContentBlock::Text("answer".to_string()),
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_redacted_reasoning_is_not_displayed() {
+        use aws_sdk_bedrockruntime::primitives::Blob;
+        use aws_sdk_bedrockruntime::types::ReasoningContentBlockDelta;
+        use forge_domain::{ChatCompletionMessage, Reasoning, ReasoningPart};
+
+        let fixture = reasoning_delta(
+            0,
+            ReasoningContentBlockDelta::RedactedContent(Blob::new("secret")),
+        );
+
+        let actual = fixture.into_domain();
+
+        let expected =
+            ChatCompletionMessage::default().add_reasoning_detail(Reasoning::Part(vec![
+                ReasoningPart::default()
+                    .data("c2VjcmV0".to_string())
+                    .index(0),
+            ]));
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_from_domain_context_message_redacted_ignores_message_signature() {
+        use forge_domain::{ContextMessage, ReasoningFull, Role, TextMessage};
+
+        let fixture = ContextMessage::Text(
+            TextMessage::new(Role::Assistant, "")
+                .thought_signature("sig")
+                .reasoning_details(vec![ReasoningFull::default().data("c2VjcmV0".to_string())]),
+        );
+
+        let actual = aws_sdk_bedrockruntime::types::Message::from_domain(fixture)
+            .unwrap()
+            .content;
+
+        let expected = vec![redacted_block(b"secret")];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_from_domain_context_message_skips_encrypted_data_of_another_api() {
+        use aws_sdk_bedrockruntime::types::ContentBlock;
+        use forge_domain::{ContextMessage, ReasoningFull};
+
+        let fixture = ContextMessage::assistant(
+            "answer",
+            None,
+            Some(vec![
+                ReasoningFull::default()
+                    .type_of("reasoning.encrypted".to_string())
+                    .data("c2VjcmV0".to_string()),
+            ]),
+            None,
+        );
+
+        let actual = aws_sdk_bedrockruntime::types::Message::from_domain(fixture)
+            .unwrap()
+            .content;
+
+        let expected = vec![ContentBlock::Text("answer".to_string())];
+        assert_eq!(actual, expected);
     }
 
     #[test]
