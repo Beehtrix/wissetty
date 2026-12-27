@@ -329,9 +329,19 @@ impl TryFrom<Event> for ChatCompletionMessage {
     type Error = anyhow::Error;
     fn try_from(value: Event) -> Result<Self, Self::Error> {
         let result = match value {
-            Event::ContentBlockStart { content_block, .. }
-            | Event::ContentBlockDelta { delta: content_block, .. } => {
-                ChatCompletionMessage::try_from(content_block)?
+            Event::ContentBlockStart { index, content_block }
+            | Event::ContentBlockDelta { index, delta: content_block } => {
+                let mut message = ChatCompletionMessage::try_from(content_block)?;
+                // Keep the block number, so that the parts of different
+                // thinking blocks are not merged.
+                for reasoning in message.reasoning_details.iter_mut().flatten() {
+                    if let Reasoning::Part(parts) = reasoning {
+                        for part in parts {
+                            part.index = i32::try_from(index).ok();
+                        }
+                    }
+                }
+                message
             }
             Event::MessageStart { message } => {
                 // Extract usage from MessageStart - this contains input token
@@ -384,12 +394,11 @@ impl TryFrom<ContentBlock> for ChatCompletionMessage {
                 }
             }
             ContentBlock::RedactedThinking { data } => {
+                // The data is encrypted: it is sent back, but never displayed.
                 if let Some(data) = data {
-                    ChatCompletionMessage::assistant(Content::part(""))
-                        .reasoning(Content::part(data.clone()))
-                        .add_reasoning_detail(Reasoning::Part(vec![
-                            ReasoningPart::default().text(Some(data)),
-                        ]))
+                    ChatCompletionMessage::assistant(Content::part("")).add_reasoning_detail(
+                        Reasoning::Part(vec![ReasoningPart::default().data(Some(data))]),
+                    )
                 } else {
                     ChatCompletionMessage::assistant(Content::part(""))
                 }
@@ -443,6 +452,9 @@ impl TryFrom<ContentBlock> for ChatCompletionMessage {
 
 #[cfg(test)]
 mod tests {
+    use forge_domain::{BoxStream, ContextMessage, ResultStreamExt};
+    use serde_json::json;
+
     use super::*;
 
     #[test]
@@ -928,5 +940,69 @@ mod tests {
 
         let expected = forge_domain::FinishReason::ContentFilter;
         assert_eq!(actual, expected);
+    }
+
+    /// Streams the events and returns the displayed reasoning and the assistant
+    /// message of the next request.
+    async fn stream_and_replay(
+        events: Vec<serde_json::Value>,
+    ) -> anyhow::Result<(Option<String>, serde_json::Value)> {
+        let messages = events
+            .into_iter()
+            .map(|event| ChatCompletionMessage::try_from(serde_json::from_value::<Event>(event)?))
+            .collect::<Vec<_>>();
+        let stream: BoxStream<ChatCompletionMessage, anyhow::Error> =
+            Box::pin(tokio_stream::iter(messages));
+        let full = stream.into_full(false).await?;
+        let message = ContextMessage::assistant(full.content, None, full.reasoning_details, None);
+        let request = crate::dto::anthropic::Message::try_from(message)?;
+        Ok((full.reasoning, serde_json::to_value(request)?))
+    }
+
+    #[tokio::test]
+    async fn test_redacted_thinking_is_sent_back_and_not_displayed() {
+        let fixture = vec![
+            json!({"type": "content_block_start", "index": 0, "content_block": {"type": "redacted_thinking", "data": "ENCRYPTED"}}),
+            json!({"type": "content_block_start", "index": 1, "content_block": {"type": "text", "text": "answer"}}),
+        ];
+
+        let (displayed, actual) = stream_and_replay(fixture).await.unwrap();
+
+        let expected = json!({
+            "role": "assistant",
+            "content": [
+                {"type": "redacted_thinking", "data": "ENCRYPTED"},
+                {"type": "text", "text": "answer"}
+            ]
+        });
+        assert_eq!(actual, expected);
+        assert_eq!(displayed.unwrap_or_default(), "");
+    }
+
+    #[tokio::test]
+    async fn test_all_thinking_blocks_are_sent_back_unchanged_and_in_order() {
+        let fixture = vec![
+            json!({"type": "content_block_start", "index": 0, "content_block": {"type": "thinking", "thinking": "", "signature": ""}}),
+            json!({"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "plan"}}),
+            json!({"type": "content_block_delta", "index": 0, "delta": {"type": "signature_delta", "signature": "SIG1"}}),
+            json!({"type": "content_block_start", "index": 1, "content_block": {"type": "redacted_thinking", "data": "ENCRYPTED"}}),
+            json!({"type": "content_block_start", "index": 2, "content_block": {"type": "thinking", "thinking": "", "signature": ""}}),
+            json!({"type": "content_block_delta", "index": 2, "delta": {"type": "signature_delta", "signature": "SIG2"}}),
+            json!({"type": "content_block_start", "index": 3, "content_block": {"type": "text", "text": "answer"}}),
+        ];
+
+        let (displayed, actual) = stream_and_replay(fixture).await.unwrap();
+
+        let expected = json!({
+            "role": "assistant",
+            "content": [
+                {"type": "thinking", "thinking": "plan", "signature": "SIG1"},
+                {"type": "redacted_thinking", "data": "ENCRYPTED"},
+                {"type": "thinking", "thinking": "", "signature": "SIG2"},
+                {"type": "text", "text": "answer"}
+            ]
+        });
+        assert_eq!(actual, expected);
+        assert_eq!(displayed, Some("plan".to_string()));
     }
 }
