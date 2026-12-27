@@ -9,6 +9,7 @@ mod minimax;
 mod normalize_tool_schema;
 mod pipeline;
 mod reasoning_content;
+mod reasoning_field;
 mod requesty_reasoning;
 mod set_cache;
 mod set_reasoning_effort;

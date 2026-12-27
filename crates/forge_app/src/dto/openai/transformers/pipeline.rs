@@ -13,6 +13,7 @@ use super::normalize_tool_schema::{
     EnforceStrictResponseFormatSchema, EnforceStrictToolSchema, NormalizeToolSchema,
 };
 use super::reasoning_content::ReasoningContent;
+use super::reasoning_field::ReasoningField;
 use super::requesty_reasoning::RequestyReasoning;
 use super::set_cache::SetCache;
 use super::set_reasoning_effort::SetReasoningEffort;
@@ -89,8 +90,11 @@ impl Transformer for ProviderPipeline<'_> {
                 || is_zai_provider(provider)
                 || provider.id == ProviderId::BIG_MODEL
                 || provider.id == ProviderId::CEREBRAS
-                || provider.id.as_ref() == "vllm"
+                || matches!(&**provider.id, "vllm" | "llama_cpp" | "jan_ai" | "ollama")
         });
+
+        let reasoning_field = ReasoningField
+            .when(move |_| provider.id == ProviderId::CEREBRAS || provider.id.as_ref() == "ollama");
 
         let default_reasoning_content = DefaultReasoningContent.when(move |request: &Request| {
             is_deepseek_compatible(provider, request) || is_xiaomi_mimo_provider(provider)
@@ -129,6 +133,7 @@ impl Transformer for ProviderPipeline<'_> {
             .pipe(requesty_reasoning)
             .pipe(reasoning_content)
             .pipe(default_reasoning_content)
+            .pipe(reasoning_field)
             .pipe(cerebras_compat)
             .pipe(xai_compat)
             .pipe(ensure_system_first)
@@ -1484,22 +1489,28 @@ mod tests {
             ProviderId::ZAI_CODING,
             ProviderId::BIG_MODEL,
             ProviderId::from_str("vllm").unwrap(),
+            ProviderId::from_str("llama_cpp").unwrap(),
+            ProviderId::from_str("jan_ai").unwrap(),
             ProviderId::CEREBRAS,
+            ProviderId::from_str("ollama").unwrap(),
         ]
         .map(fixture);
 
         let content = serde_json::json!([
             { "role": "assistant", "content": "answer", "reasoning_content": "thinking" }
         ]);
-        let cerebras = serde_json::json!([
+        let reasoning = serde_json::json!([
             { "role": "assistant", "content": "answer", "reasoning": "thinking" }
         ]);
         let expected = [
             content.clone(),
             content.clone(),
             content.clone(),
+            content.clone(),
+            content.clone(),
             content,
-            cerebras,
+            reasoning.clone(),
+            reasoning,
         ];
         assert_eq!(actual, expected);
     }
