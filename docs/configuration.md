@@ -201,10 +201,14 @@ Wissetty also reads `.env` files, in the current directory and in all directorie
 A `.env` file can come with a project you did not write, so some variables in it are ignored. Wissetty names them when it starts. Set them in your shell if you need them:
 
 - variables that make other programs run code, such as `PATH`, `BASH_ENV`, `ZDOTDIR`, `LD_*`, `DYLD_*`, `NODE_OPTIONS`, `EDITOR`, `GIT_SSH_COMMAND` and `GIT_CONFIG*`, and the `XDG_*` directories
+- proxy addresses: `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY`
+- certificates that other programs trust, such as `NODE_EXTRA_CA_CERTS`, `CURL_CA_BUNDLE`, `REQUESTS_CA_BUNDLE` and `GIT_SSL_*`
+- options of package managers, such as the registry: `npm_config_*`, `YARN_*`, `BUN_CONFIG_*`, `PIP_*`, `UV_*`, `CARGO_*`, `GOPROXY`, `GOSUMDB` and `GOFLAGS`
+- `WISSETTY_DEBUG_REQUESTS` and `WISSETTY_CUSTOM_HISTORY_PATH`, also with the `FORGE_` prefix, because they choose a file that is written to
 - `WISSETTY_CONFIG`, `WISSETTY_EDITOR`, `WISSETTY_HTTP__ACCEPT_INVALID_CERTS` and `WISSETTY_HTTP__ROOT_CERT_PATHS`, also with the `FORGE_` prefix, and `SSL_CERT_FILE` and `SSL_CERT_DIR`
 - `WISSETTY_RESTRICTED`, unless it turns restricted mode on
 
-The list cannot cover every program. A `.env` file can still change other settings, for example the model or a proxy address, so be careful in projects you do not trust.
+The list cannot cover every program. A `.env` file can still change other settings, for example the model or the address of a provider (`OPENAI_URL`) when its key is imported, so be careful in projects you do not trust.
 
 ## Project files and their scopes
 

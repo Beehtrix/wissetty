@@ -63,19 +63,54 @@ const BLOCKED_NAMES: &[&str] = &[
     // author of the file read API keys and answer in place of the model
     "SSL_CERT_FILE",
     "SSL_CERT_DIR",
+    "NODE_EXTRA_CA_CERTS",
+    "NODE_TLS_REJECT_UNAUTHORIZED",
+    "CURL_CA_BUNDLE",
+    "REQUESTS_CA_BUNDLE",
+    "AWS_CA_BUNDLE",
+    "PYTHONHTTPSVERIFY",
+    // Proxies: they see which servers are contacted, and the content of
+    // requests without TLS
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "NO_PROXY",
+    // Where Go downloads modules from and which tools it runs
+    "GOPROXY",
+    "GOSUMDB",
+    "GOFLAGS",
+    // Programs that ask for a password or show a manual
     "SSH_ASKPASS",
     "SUDO_ASKPASS",
     "MANPAGER",
 ];
 
 /// Beginnings of names a `.env` file must not set.
-const BLOCKED_PREFIXES: &[&str] = &["LD_", "DYLD_", "XDG_", "BASH_FUNC_", "GIT_CONFIG"];
+const BLOCKED_PREFIXES: &[&str] = &[
+    "LD_",
+    "DYLD_",
+    "XDG_",
+    "BASH_FUNC_",
+    "GIT_CONFIG",
+    "GIT_SSL_",
+    // Package managers: every option can be set by a variable, also the
+    // registry that packages are downloaded from and run
+    "NPM_CONFIG_",
+    "YARN_",
+    "BUN_CONFIG_",
+    "PIP_",
+    "UV_",
+    "CARGO_",
+];
 
 /// Settings of the application, without their `WISSETTY_` or `FORGE_` prefix,
-/// that a `.env` file must not set.
+/// that a `.env` file must not set. Levels are separated by two underscores.
 const BLOCKED_SETTINGS: &[&str] = &[
     "CONFIG",
     "EDITOR",
+    // Files that prompts are written to
+    "DEBUG_REQUESTS",
+    "CUSTOM_HISTORY_PATH",
     "HTTP__ACCEPT_INVALID_CERTS",
     "HTTP__ROOT_CERT_PATHS",
 ];
@@ -90,11 +125,13 @@ fn is_allowed(name: &str, value: &str) -> bool {
         .strip_prefix("WISSETTY_")
         .or_else(|| name.strip_prefix("FORGE_"))
     {
+        // The configuration reader also accepts a dot between levels
+        let setting = setting.replace('.', "__");
         // Restricted mode can be turned on by a file, but not off
         if setting == "RESTRICTED" {
             return value.eq_ignore_ascii_case("true") || value == "1";
         }
-        return !BLOCKED_SETTINGS.contains(&setting);
+        return !BLOCKED_SETTINGS.contains(&setting.as_str());
     }
 
     !BLOCKED_NAMES.contains(&name.as_str())
@@ -126,7 +163,8 @@ pub(crate) fn load(path: &Path) -> Vec<String> {
         }
         if is_allowed(&name, &value) {
             // SAFETY: the same call `dotenvy` makes when it loads a file
-            // itself. It runs once, while the configuration is first read.
+            // itself. It runs once, and `main` triggers it before it starts any
+            // other thread.
             unsafe { std::env::set_var(&name, value) };
         } else {
             warn!(name = %name, path = %path.display(), "Ignored a variable that a .env file may not set");
@@ -177,6 +215,39 @@ mod tests {
     }
 
     #[test]
+    fn test_blocked_settings_are_not_allowed_with_a_dot() {
+        let fixture = [
+            "WISSETTY_HTTP.ACCEPT_INVALID_CERTS",
+            "wissetty_http.accept_invalid_certs",
+            "FORGE_HTTP.ROOT_CERT_PATHS",
+        ];
+        let actual = allowed(&fixture);
+        let expected: Vec<&str> = vec![];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_variables_that_redirect_traffic_or_output_are_not_allowed() {
+        let fixture = [
+            "HTTPS_PROXY",
+            "https_proxy",
+            "NO_PROXY",
+            "NODE_EXTRA_CA_CERTS",
+            "CURL_CA_BUNDLE",
+            "GIT_SSL_NO_VERIFY",
+            "npm_config_registry",
+            "PIP_INDEX_URL",
+            "UV_INDEX_URL",
+            "CARGO_HTTP_CAINFO",
+            "WISSETTY_DEBUG_REQUESTS",
+            "FORGE_CUSTOM_HISTORY_PATH",
+        ];
+        let actual = allowed(&fixture);
+        let expected: Vec<&str> = vec![];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
     fn test_ordinary_variables_are_allowed() {
         let fixture = [
             "OPENAI_API_KEY",
@@ -184,7 +255,7 @@ mod tests {
             "GIT_TOKEN",
             "NODE_ENV",
             "ENVIRONMENT",
-            "HTTPS_PROXY",
+            "NPM_TOKEN",
             "WISSETTY_SESSION__MODEL_ID",
             "FORGE_LOG",
         ];
