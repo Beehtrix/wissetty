@@ -88,6 +88,7 @@ impl Transformer for ProviderPipeline<'_> {
                 || is_zai_provider(provider)
                 || provider.id == ProviderId::BIG_MODEL
                 || provider.id == ProviderId::CEREBRAS
+                || provider.id.as_ref() == "vllm"
         });
 
         let default_reasoning_content = DefaultReasoningContent.when(move |request: &Request| {
@@ -1435,6 +1436,7 @@ mod tests {
             ProviderId::ZAI,
             ProviderId::ZAI_CODING,
             ProviderId::BIG_MODEL,
+            ProviderId::from_str("vllm").unwrap(),
             ProviderId::CEREBRAS,
         ]
         .map(fixture);
@@ -1445,7 +1447,13 @@ mod tests {
         let cerebras = serde_json::json!([
             { "role": "assistant", "content": "answer", "reasoning": "thinking" }
         ]);
-        let expected = [content.clone(), content.clone(), content, cerebras];
+        let expected = [
+            content.clone(),
+            content.clone(),
+            content.clone(),
+            content,
+            cerebras,
+        ];
         assert_eq!(actual, expected);
     }
 }
