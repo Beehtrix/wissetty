@@ -23,7 +23,7 @@ impl Compactor {
     ///
     /// This pipeline uses the `Compaction` transformer which:
     /// 1. Drops system role messages
-    /// 2. Deduplicates consecutive user messages
+    /// 2. Removes user messages identical to the message directly before
     /// 3. Trims context by keeping only the last operation per file path
     /// 4. Deduplicates consecutive assistant content blocks
     /// 5. Strips working directory prefix from file paths
@@ -497,8 +497,13 @@ mod tests {
         let environment = test_environment().cwd(PathBuf::from("/Users/user/project"));
         let compactor = Compactor::new(Compact::new(), environment);
 
+        // Leave out droppable messages (e.g., attachments), as the compaction
+        // does
+        let mut summary_context = context.clone();
+        summary_context.messages.retain(|msg| !msg.is_droppable());
+
         // Create context summary with tool call information
-        let context_summary = ContextSummary::from(&context);
+        let context_summary = ContextSummary::from(&summary_context);
 
         // Apply transformers to reduce redundant operations and clean up
         let context_summary = compactor.transform(context_summary);
@@ -513,6 +518,35 @@ mod tests {
         let compacted_context = compactor.compact(context, true).unwrap();
 
         insta::assert_yaml_snapshot!(compacted_context);
+    }
+
+    #[test]
+    fn test_compaction_keeps_distinct_consecutive_user_messages() {
+        let compactor = Compactor::new(Compact::new(), test_environment());
+        let fixture = Context::default()
+            .add_message(ContextMessage::user("Task", None))
+            .add_message(ContextMessage::assistant("Answer 1", None, None, None))
+            .add_message(ContextMessage::user("Change file X", None))
+            .add_message(ContextMessage::user("Change file X", None))
+            .add_message(ContextMessage::user("Do not change file X after all", None))
+            .add_message(ContextMessage::assistant("Answer 2", None, None, None));
+
+        let actual = compactor.compact(fixture, true).unwrap();
+
+        let summary = render_template(&serde_json::json!({
+            "messages": [
+                {"role": "Assistant", "contents": [{"text": "Answer 1"}]},
+                {"role": "User", "contents": [
+                    {"text": "Change file X"},
+                    {"text": "Do not change file X after all"},
+                ]},
+                {"role": "Assistant", "contents": [{"text": "Answer 2"}]},
+            ]
+        }));
+        let expected = Context::default()
+            .add_message(ContextMessage::user("Task", None))
+            .add_message(ContextMessage::user(summary, None));
+        assert_eq!(actual, expected);
     }
 
     #[test]
