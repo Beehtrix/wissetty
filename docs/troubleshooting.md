@@ -23,6 +23,7 @@ wissetty info             # version, paths, provider and model
 [Diagnose authentication and model errors](providers.md#diagnose-authentication-and-model-errors) lists the common messages. In addition:
 
 - **Certificate errors behind a company proxy:** add the proxy's certificate to [`http.root_cert_paths`](configuration.md#http-network-connections). This covers model providers, OAuth sign-in and the `fetch` tool, but not yet Amazon Bedrock, the AWS and Google sign-in, and MCP servers. A file that cannot be used is skipped, with a warning in the log.
+- **The saved credentials are damaged or cannot be read:** Wissetty does not change `.credentials.json` until the problem is solved. Correct the file at the reported position or its permissions. If you cannot repair it, move it away and sign in again.
 - **Timeouts with slow local models:** raise `http.read_timeout_secs`.
 - **Errors about several system messages:** set `merge_system_messages = true`.
 - **Errors about tools:** the model does not support tool calls. Choose another one, or set `tool_supported = false` to chat without tools.

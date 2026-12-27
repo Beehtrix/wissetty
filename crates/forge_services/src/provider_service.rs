@@ -161,6 +161,10 @@ impl<R: ChatRepository + ProviderRepository> ProviderService for ForgeProviderSe
         self.repository.remove_credential(id).await
     }
 
+    async fn check_credentials(&self) -> Result<()> {
+        self.repository.check_credentials().await
+    }
+
     async fn migrate_env_credentials(&self) -> Result<Option<MigrationResult>> {
         self.repository.migrate_env_credentials().await
     }
@@ -228,6 +232,10 @@ mod tests {
         }
 
         async fn remove_credential(&self, _id: &ProviderId) -> Result<()> {
+            Ok(())
+        }
+
+        async fn check_credentials(&self) -> Result<()> {
             Ok(())
         }
 

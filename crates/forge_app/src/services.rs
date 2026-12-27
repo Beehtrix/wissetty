@@ -163,6 +163,13 @@ pub trait ProviderService: Send + Sync {
         credential: forge_domain::AuthCredential,
     ) -> anyhow::Result<()>;
     async fn remove_credential(&self, id: &forge_domain::ProviderId) -> anyhow::Result<()>;
+    /// Checks that the saved credentials can be used. A missing file is fine.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the file exists but cannot be read or parsed.
+    async fn check_credentials(&self) -> anyhow::Result<()>;
+
     /// Migrates environment variable-based credentials to file-based
     /// credentials. Returns Some(MigrationResult) if credentials were migrated,
     /// None if file already exists or no credentials to migrate.
@@ -668,6 +675,10 @@ impl<I: Services> ProviderService for I {
 
     async fn remove_credential(&self, id: &forge_domain::ProviderId) -> anyhow::Result<()> {
         self.provider_service().remove_credential(id).await
+    }
+
+    async fn check_credentials(&self) -> anyhow::Result<()> {
+        self.provider_service().check_credentials().await
     }
 
     async fn migrate_env_credentials(

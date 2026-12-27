@@ -1,8 +1,10 @@
+use std::io::Write;
+use std::path::Path;
 use std::sync::{Arc, LazyLock};
 
-use bytes::Bytes;
+use anyhow::Context as _;
 use forge_app::domain::{ProviderId, ProviderResponse};
-use forge_app::{EnvironmentInfra, FileReaderInfra, FileWriterInfra, HttpInfra};
+use forge_app::{EnvironmentInfra, FileReaderInfra, HttpInfra};
 use forge_domain::{
     AnyProvider, ApiKey, AuthCredential, AuthDetails, Error, MigrationResult, Provider,
     ProviderRepository, ProviderType, URLParam, URLParamSpec, URLParamValue,
@@ -268,12 +270,8 @@ impl<F: EnvironmentInfra<Config = forge_config::ForgeConfig> + HttpInfra>
     }
 }
 
-impl<
-    F: EnvironmentInfra<Config = forge_config::ForgeConfig>
-        + FileReaderInfra
-        + FileWriterInfra
-        + HttpInfra,
-> ForgeProviderRepository<F>
+impl<F: EnvironmentInfra<Config = forge_config::ForgeConfig> + FileReaderInfra + HttpInfra>
+    ForgeProviderRepository<F>
 {
     async fn get_custom_provider_configs(&self) -> anyhow::Result<Vec<ProviderConfig>> {
         let environment = self.infra.get_environment();
@@ -329,8 +327,9 @@ impl<
     pub async fn migrate_env_to_file(&self) -> anyhow::Result<Option<MigrationResult>> {
         let path = self.infra.get_environment().credentials_path();
 
-        // Check if credentials file already exists
-        if self.infra.read_utf8(&path).await.is_ok() {
+        // Only a missing file may be created here. One that cannot be read
+        // ends with an error.
+        if self.read_credentials().await?.is_some() {
             return Ok(None);
         }
 
@@ -536,6 +535,10 @@ impl<
         &self,
         id: ProviderId,
     ) -> anyhow::Result<forge_domain::ProviderTemplate> {
+        // Otherwise unusable credentials would look like a provider that is not
+        // configured
+        self.read_credentials().await?;
+
         // Look up provider from cached providers - return configured template
         // providers
         self.get_providers()
@@ -564,49 +567,87 @@ impl<
         configs.0
     }
 
-    async fn read_credentials(&self) -> Vec<AuthCredential> {
+    /// Reads the saved credentials. Returns `None` only when the file does not
+    /// exist.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the file exists but cannot be read or parsed. Callers must
+    /// not write the file then, because that would delete what it contains.
+    async fn read_credentials(&self) -> anyhow::Result<Option<Vec<AuthCredential>>> {
         let path = self.infra.get_environment().credentials_path();
 
-        match self.infra.read_utf8(&path).await {
-            Ok(content) => serde_json::from_str(&content).unwrap_or_default(),
-            Err(_) => Vec::new(),
+        let content = match self.infra.read_utf8(&path).await {
+            Ok(content) => content,
+            Err(error) if is_not_found(&error) => return Ok(None),
+            Err(error) => {
+                return Err(error.context(format!(
+                    "The saved credentials in {} cannot be read. The file was not changed",
+                    path.display()
+                )));
+            }
+        };
+
+        // An empty file has nothing to lose
+        if content.trim().is_empty() {
+            return Ok(Some(Vec::new()));
         }
+
+        // The message of serde_json can quote a value, which may be a key, so
+        // only the position is reported
+        serde_json::from_str(&content).map(Some).map_err(|error| {
+            anyhow::anyhow!(
+                "The saved credentials in {} are damaged or from a newer version (line {}, column {}). The file was not changed. Repair it, or move it away and sign in again",
+                path.display(),
+                error.line(),
+                error.column()
+            )
+        })
     }
 
-    /// Writes credentials to the JSON file
-    ///
-    /// Sets file permissions to 0o600 (user read/write only) on Unix systems
-    /// to prevent other users from reading sensitive credentials.
-    async fn write_credentials(&self, credentials: &Vec<AuthCredential>) -> anyhow::Result<()> {
+    /// Replaces the credentials file in one step, so that an interrupted write
+    /// or a parallel read never leaves or sees a part of it.
+    async fn write_credentials(&self, credentials: &[AuthCredential]) -> anyhow::Result<()> {
         let path = self.infra.get_environment().credentials_path();
-        let content = serde_json::to_string_pretty(credentials)?;
-        self.infra.write(&path, Bytes::from(content)).await?;
-
-        #[cfg(unix)]
-        set_owner_only_permissions(&path).await?;
-
-        Ok(())
+        let content = serde_json::to_vec_pretty(credentials)?;
+        tokio::task::spawn_blocking(move || replace_private_file(&path, &content)).await?
     }
 }
 
-/// Restricts a file's permissions to owner read/write only (`0o600`).
-#[cfg(unix)]
-async fn set_owner_only_permissions(path: &std::path::Path) -> anyhow::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    let mut perms = tokio::fs::metadata(path).await?.permissions();
-    perms.set_mode(0o600);
-    tokio::fs::set_permissions(path, perms).await?;
+/// Tells whether an error was caused by a missing file
+fn is_not_found(error: &anyhow::Error) -> bool {
+    error
+        .downcast_ref::<std::io::Error>()
+        .is_some_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+}
+
+/// Writes a temporary file next to `path` and renames it to `path`. On Unix
+/// only the owner can read the file (`0o600`), from its creation on.
+///
+/// # Errors
+///
+/// Fails when the file cannot be written or renamed. An existing file is
+/// unchanged then.
+fn replace_private_file(path: &Path, content: &[u8]) -> anyhow::Result<()> {
+    // Keep a link and replace the file it points to
+    let target = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let dir = target.parent().unwrap_or(Path::new("."));
+    let failed = || format!("Failed to write {}", target.display());
+
+    std::fs::create_dir_all(dir).with_context(failed)?;
+    let mut file = tempfile::Builder::new()
+        .prefix(".credentials.json.")
+        .tempfile_in(dir)
+        .with_context(failed)?;
+    file.write_all(content).with_context(failed)?;
+    file.as_file().sync_all().with_context(failed)?;
+    file.persist(&target).with_context(failed)?;
     Ok(())
 }
 
 #[async_trait::async_trait]
-impl<
-    F: EnvironmentInfra<Config = forge_config::ForgeConfig>
-        + FileReaderInfra
-        + FileWriterInfra
-        + HttpInfra
-        + Sync,
-> ProviderRepository for ForgeProviderRepository<F>
+impl<F: EnvironmentInfra<Config = forge_config::ForgeConfig> + FileReaderInfra + HttpInfra + Sync>
+    ProviderRepository for ForgeProviderRepository<F>
 {
     async fn get_all_providers(&self) -> anyhow::Result<Vec<AnyProvider>> {
         Ok(self.get_providers().await)
@@ -617,7 +658,7 @@ impl<
     }
 
     async fn upsert_credential(&self, credential: AuthCredential) -> anyhow::Result<()> {
-        let mut credentials = self.read_credentials().await;
+        let mut credentials = self.read_credentials().await?.unwrap_or_default();
         let id = credential.id.clone();
 
         // Update existing credential or add new one
@@ -632,15 +673,20 @@ impl<
     }
 
     async fn get_credential(&self, id: &ProviderId) -> anyhow::Result<Option<AuthCredential>> {
-        let credentials = self.read_credentials().await;
+        let credentials = self.read_credentials().await?.unwrap_or_default();
         Ok(credentials.into_iter().find(|c| &c.id == id))
     }
 
     async fn remove_credential(&self, id: &ProviderId) -> anyhow::Result<()> {
-        let mut credentials = self.read_credentials().await;
+        let mut credentials = self.read_credentials().await?.unwrap_or_default();
         credentials.retain(|c| &c.id != id);
         self.write_credentials(&credentials).await?;
 
+        Ok(())
+    }
+
+    async fn check_credentials(&self) -> anyhow::Result<()> {
+        self.read_credentials().await?;
         Ok(())
     }
 
@@ -1231,7 +1277,6 @@ mod env_tests {
     struct MockInfra {
         env_vars: HashMap<String, String>,
         base_path: PathBuf,
-        credentials: tokio::sync::Mutex<Option<Vec<AuthCredential>>>,
         _tmp: tempfile::TempDir,
     }
 
@@ -1239,12 +1284,21 @@ mod env_tests {
         fn new(env_vars: HashMap<String, String>) -> Self {
             let tmp = tempfile::TempDir::new().unwrap();
             let base_path = tmp.path().to_path_buf();
-            Self {
-                env_vars,
-                base_path,
-                credentials: tokio::sync::Mutex::new(None),
-                _tmp: tmp,
-            }
+            Self { env_vars, base_path, _tmp: tmp }
+        }
+
+        fn saved_credentials(&self) -> Option<Vec<AuthCredential>> {
+            let content = std::fs::read_to_string(self.base_path.join(".credentials.json")).ok()?;
+            Some(serde_json::from_str(&content).unwrap())
+        }
+
+        fn save_raw(self, content: &str) -> Self {
+            std::fs::write(self.base_path.join(".credentials.json"), content).unwrap();
+            self
+        }
+
+        fn raw(&self) -> String {
+            std::fs::read_to_string(self.base_path.join(".credentials.json")).unwrap()
         }
     }
 
@@ -1284,14 +1338,7 @@ mod env_tests {
     #[async_trait::async_trait]
     impl FileReaderInfra for MockInfra {
         async fn read_utf8(&self, path: &std::path::Path) -> anyhow::Result<String> {
-            // Check if it's the credentials file
-            if path == self.get_environment().credentials_path() {
-                let guard = self.credentials.lock().await;
-                if let Some(ref creds) = *guard {
-                    return Ok(serde_json::to_string(creds)?);
-                }
-            }
-            Err(anyhow::anyhow!("File not found"))
+            Ok(tokio::fs::read_to_string(path).await?)
         }
 
         fn read_batch_utf8(
@@ -1313,38 +1360,6 @@ mod env_tests {
             _end_line: u64,
         ) -> anyhow::Result<(String, forge_domain::FileInfo)> {
             Err(anyhow::anyhow!("File not found"))
-        }
-    }
-
-    #[async_trait::async_trait]
-    impl FileWriterInfra for MockInfra {
-        async fn write(&self, path: &std::path::Path, content: Bytes) -> anyhow::Result<()> {
-            // Capture writes to credentials file and persist to the real temp
-            // dir so that OS-level permission checks work in tests.
-            if path == self.get_environment().credentials_path() {
-                let content_str = String::from_utf8(content.to_vec())?;
-                let creds: Vec<AuthCredential> = serde_json::from_str(&content_str)?;
-                let mut guard = self.credentials.lock().await;
-                *guard = Some(creds);
-                if let Some(parent) = path.parent() {
-                    tokio::fs::create_dir_all(parent).await?;
-                }
-                tokio::fs::write(path, content_str).await?;
-            }
-            Ok(())
-        }
-
-        async fn append(&self, _path: &std::path::Path, _content: Bytes) -> anyhow::Result<()> {
-            Ok(())
-        }
-
-        async fn write_temp(
-            &self,
-            _prefix: &str,
-            _ext: &str,
-            _content: &str,
-        ) -> anyhow::Result<PathBuf> {
-            Ok(PathBuf::from("/tmp/test"))
         }
     }
 
@@ -1425,6 +1440,10 @@ mod env_tests {
             Ok(())
         }
 
+        async fn check_credentials(&self) -> anyhow::Result<()> {
+            Ok(())
+        }
+
         async fn migrate_env_credentials(
             &self,
         ) -> anyhow::Result<Option<forge_domain::MigrationResult>> {
@@ -1452,7 +1471,7 @@ mod env_tests {
         registry.migrate_env_to_file().await.unwrap();
 
         // Verify credentials were written
-        let credentials_guard = infra.credentials.lock().await;
+        let credentials_guard = infra.saved_credentials();
         let credentials = credentials_guard.as_ref().unwrap();
 
         // Should have migrated OpenAICompatible (not OpenAI) and Anthropic (not
@@ -1507,6 +1526,128 @@ mod env_tests {
             AuthDetails::ApiKey(key) => assert_eq!(key.as_str(), "test-anthropic-key"),
             _ => panic!("Expected API key"),
         }
+    }
+
+    const DAMAGED: [&str; 2] = [
+        r#"[{"id":"openai","auth_details":{"api_key":"sk-old"}}"#,
+        r#"[{"id":"openai","auth_details":{"api_key":"sk-old"}},{"id":"xai","auth_details":"sk-secret"}]"#,
+    ];
+
+    fn credential_fixture(id: ProviderId) -> AuthCredential {
+        AuthCredential::new_api_key(id, ApiKey::from("sk-test".to_string()))
+    }
+
+    #[tokio::test]
+    async fn test_damaged_credentials_are_never_overwritten() {
+        for content in DAMAGED {
+            let env_vars = HashMap::from([("XAI_API_KEY".to_string(), "sk-env".to_string())]);
+            let infra = Arc::new(MockInfra::new(env_vars).save_raw(content));
+            let fixture = ForgeProviderRepository::new(infra.clone());
+
+            let actual = [
+                fixture
+                    .upsert_credential(credential_fixture(ProviderId::ANTHROPIC))
+                    .await
+                    .is_err(),
+                fixture
+                    .remove_credential(&ProviderId::OPENAI)
+                    .await
+                    .is_err(),
+                fixture.migrate_env_to_file().await.is_err(),
+                fixture.check_credentials().await.is_err(),
+            ];
+
+            assert_eq!(actual, [true; 4]);
+            assert_eq!(infra.raw(), content);
+        }
+    }
+
+    #[tokio::test]
+    async fn test_damaged_credentials_error_names_file_but_no_secret() {
+        let infra = Arc::new(MockInfra::new(HashMap::new()).save_raw(DAMAGED[1]));
+        let fixture = ForgeProviderRepository::new(infra.clone());
+
+        let actual = fixture.get_provider(ProviderId::OPENAI).await.unwrap_err();
+        let actual = format!("{actual:?}");
+
+        assert!(actual.contains(".credentials.json"));
+        assert!(!actual.contains("sk-"));
+    }
+
+    #[tokio::test]
+    async fn test_providers_are_listed_with_damaged_credentials() {
+        let infra = Arc::new(MockInfra::new(HashMap::new()).save_raw(DAMAGED[0]));
+        let fixture = ForgeProviderRepository::new(infra);
+
+        let actual = fixture.get_all_providers().await.unwrap();
+
+        assert!(!actual.is_empty());
+        assert!(actual.iter().all(|provider| !provider.is_configured()));
+    }
+
+    /// A directory in place of the file gives a read error other than "not
+    /// found", also when the tests run as root.
+    #[tokio::test]
+    async fn test_unreadable_credentials_are_not_replaced() {
+        let env_vars = HashMap::from([("XAI_API_KEY".to_string(), "sk-env".to_string())]);
+        let infra = Arc::new(MockInfra::new(env_vars));
+        let path = infra.get_environment().credentials_path();
+        std::fs::create_dir(&path).unwrap();
+        let fixture = ForgeProviderRepository::new(infra);
+
+        let actual = [
+            fixture.migrate_env_to_file().await.is_err(),
+            fixture
+                .upsert_credential(credential_fixture(ProviderId::OPENAI))
+                .await
+                .is_err(),
+        ];
+
+        assert_eq!(actual, [true; 2]);
+        assert!(path.is_dir());
+    }
+
+    #[tokio::test]
+    async fn test_missing_and_empty_credentials_accept_a_login() {
+        let missing = MockInfra::new(HashMap::new());
+        let empty = MockInfra::new(HashMap::new()).save_raw("");
+
+        for infra in [missing, empty] {
+            let infra = Arc::new(infra);
+            let fixture = ForgeProviderRepository::new(infra.clone());
+            fixture
+                .upsert_credential(credential_fixture(ProviderId::OPENAI))
+                .await
+                .unwrap();
+
+            let actual = infra.saved_credentials();
+            let expected = Some(vec![credential_fixture(ProviderId::OPENAI)]);
+            assert_eq!(actual, expected);
+
+            // No temporary file is left
+            assert_eq!(std::fs::read_dir(&infra.base_path).unwrap().count(), 1);
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_linked_credentials_file_stays_a_link() {
+        let infra = Arc::new(MockInfra::new(HashMap::new()));
+        let path = infra.get_environment().credentials_path();
+        let target = infra.base_path.join("target.json");
+        std::fs::write(&target, "[]").unwrap();
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+        let fixture = ForgeProviderRepository::new(infra.clone());
+
+        fixture
+            .upsert_credential(credential_fixture(ProviderId::OPENAI))
+            .await
+            .unwrap();
+
+        assert!(path.is_symlink());
+        let actual = infra.saved_credentials();
+        let expected = Some(vec![credential_fixture(ProviderId::OPENAI)]);
+        assert_eq!(actual, expected);
     }
 
     /// Verifies that `.credentials.json` is written with mode 0o600 so that
@@ -1612,7 +1753,7 @@ mod env_tests {
         registry.migrate_env_to_file().await.unwrap();
 
         // Verify credentials were written
-        let credentials_guard = infra.credentials.lock().await;
+        let credentials_guard = infra.saved_credentials();
         let credentials = credentials_guard.as_ref().unwrap();
 
         // Should have migrated only compatible versions
@@ -1774,7 +1915,7 @@ mod env_tests {
 
         registry.migrate_env_to_file().await.unwrap();
 
-        let credentials = infra.credentials.lock().await;
+        let credentials = infra.saved_credentials();
         let creds = credentials.as_ref().unwrap();
 
         let ollama_id = ProviderId::from("ollama".to_string());
@@ -1815,7 +1956,7 @@ mod env_tests {
 
         registry.migrate_env_to_file().await.unwrap();
 
-        let credentials = infra.credentials.lock().await;
+        let credentials = infra.saved_credentials();
         let creds = credentials.as_ref().unwrap();
 
         let ollama_id = ProviderId::from("ollama".to_string());
@@ -1844,7 +1985,7 @@ mod env_tests {
 
         registry.migrate_env_to_file().await.unwrap();
 
-        let credentials = infra.credentials.lock().await;
+        let credentials = infra.saved_credentials();
         let creds = credentials.as_ref().unwrap();
 
         let ollama_id = ProviderId::from("ollama".to_string());
@@ -1870,7 +2011,7 @@ mod env_tests {
 
         registry.migrate_env_to_file().await.unwrap();
 
-        let credentials = infra.credentials.lock().await;
+        let credentials = infra.saved_credentials();
         let creds = credentials.as_ref().unwrap();
 
         let vllm_id = ProviderId::from("vllm".to_string());
@@ -1896,7 +2037,7 @@ mod env_tests {
 
         registry.migrate_env_to_file().await.unwrap();
 
-        let credentials = infra.credentials.lock().await;
+        let credentials = infra.saved_credentials();
         let creds = credentials.as_ref().unwrap();
 
         let cred_id = ProviderId::from("lm_studio".to_string());
@@ -2047,26 +2188,6 @@ mod env_tests {
         }
 
         #[async_trait::async_trait]
-        impl FileWriterInfra for CustomMockInfra {
-            async fn write(&self, _path: &std::path::Path, _content: Bytes) -> anyhow::Result<()> {
-                Ok(())
-            }
-
-            async fn append(&self, _path: &std::path::Path, _content: Bytes) -> anyhow::Result<()> {
-                Ok(())
-            }
-
-            async fn write_temp(
-                &self,
-                _prefix: &str,
-                _ext: &str,
-                _content: &str,
-            ) -> anyhow::Result<PathBuf> {
-                Ok(PathBuf::from("/tmp/test"))
-            }
-        }
-
-        #[async_trait::async_trait]
         impl HttpInfra for CustomMockInfra {
             async fn http_get(
                 &self,
@@ -2143,6 +2264,10 @@ mod env_tests {
                 Ok(())
             }
 
+            async fn check_credentials(&self) -> anyhow::Result<()> {
+                Ok(())
+            }
+
             async fn migrate_env_credentials(
                 &self,
             ) -> anyhow::Result<Option<forge_domain::MigrationResult>> {
@@ -2206,7 +2331,7 @@ mod env_tests {
 
         registry.migrate_env_to_file().await.unwrap();
 
-        let credentials = infra.credentials.lock().await;
+        let credentials = infra.saved_credentials();
         let creds = credentials.as_ref().unwrap();
 
         let vllm_id = ProviderId::from("vllm".to_string());
