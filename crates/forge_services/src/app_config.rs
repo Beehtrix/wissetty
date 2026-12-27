@@ -295,6 +295,10 @@ mod tests {
             Ok(())
         }
 
+        async fn check_credentials(&self) -> anyhow::Result<()> {
+            Ok(())
+        }
+
         async fn migrate_env_credentials(&self) -> anyhow::Result<Option<MigrationResult>> {
             Ok(None)
         }
