@@ -165,24 +165,19 @@ pub struct ResponseMessage {
 }
 
 impl ResponseMessage {
-    /// Returns the reasoning text. When both `reasoning` and
-    /// `reasoning_content` are present, the longer non-empty value is
-    /// returned; otherwise whichever is non-empty is used.
+    /// Returns the reasoning text exactly as received, because a delta can be
+    /// only whitespace and providers need the text back unchanged. When both
+    /// `reasoning` and `reasoning_content` are present, the longer one is
+    /// returned.
     pub fn reasoning(&self) -> Option<&str> {
-        match (self.reasoning.as_deref(), self.reasoning_content.as_deref()) {
-            (Some(a), Some(b)) => {
-                let a = a.trim();
-                let b = b.trim();
-                match (a.is_empty(), b.is_empty()) {
-                    (true, _) => Some(b).filter(|s| !s.is_empty()),
-                    (_, true) => Some(a).filter(|s| !s.is_empty()),
-                    _ => Some(if b.len() > a.len() { b } else { a }),
-                }
-            }
-            (Some(a), None) => Some(a).filter(|s| !s.trim().is_empty()),
-            (None, Some(b)) => Some(b).filter(|s| !s.trim().is_empty()),
-            (None, None) => None,
-        }
+        // Whitespace counts only when there is no other difference.
+        let length = |text: &str| (text.trim().len(), text.len());
+        let reasoning = match (self.reasoning.as_deref(), self.reasoning_content.as_deref()) {
+            (Some(a), Some(b)) if length(b) > length(a) => Some(b),
+            (Some(a), _) => Some(a),
+            (None, b) => b,
+        };
+        reasoning.filter(|text| !text.is_empty())
     }
 }
 
@@ -618,6 +613,20 @@ mod tests {
     fn test_reasoning_both_empty_returns_none() {
         let fixture = response_message(Some(""), Some(""));
         assert_eq!(fixture.reasoning(), None);
+    }
+
+    #[test]
+    fn test_reasoning_keeps_whitespace() {
+        let fixture = [
+            response_message(None, Some("\n\n")),
+            response_message(Some(" word"), Some(" word")),
+            response_message(Some("  "), Some("a")),
+        ];
+
+        let actual = fixture.each_ref().map(ResponseMessage::reasoning);
+
+        let expected = [Some("\n\n"), Some(" word"), Some("a")];
+        assert_eq!(actual, expected);
     }
 
     #[test]
