@@ -1,6 +1,7 @@
 //! Runs the real binary behind a proxy that records and refuses every request,
 //! to check that it contacts only the provider the user has chosen, that a
-//! failed command is visible to scripts and that only prompts wait for stdin.
+//! failed command is visible to scripts, that only prompts wait for stdin and
+//! that notices stay out of stdout.
 #![cfg(unix)]
 
 use std::collections::BTreeSet;
@@ -234,5 +235,29 @@ fn test_piped_text_is_sent_as_prompt() {
     let actual = proxy.take_targets();
 
     let expected = vec!["api.openai.com:443".to_string()];
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_notice_about_migrated_keys_is_not_part_of_stdout() {
+    let fixture = tempfile::tempdir().unwrap();
+    fixture_config(fixture.path()).unwrap();
+    std::fs::remove_file(fixture.path().join(".credentials.json")).unwrap();
+    let proxy = RecordingProxy::start().unwrap();
+
+    // The shell plugin takes the commit message from stdout
+    let output = command(&["commit", "--preview"], fixture.path(), &proxy)
+        .env("OPENAI_API_KEY", "test")
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    let actual = (
+        String::from_utf8(output.stdout).unwrap(),
+        stderr.contains("no longer reads API keys"),
+        stderr.contains("Migrated 1 provider"),
+    );
+
+    let expected = (String::new(), true, true);
     assert_eq!(actual, expected);
 }

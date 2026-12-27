@@ -4725,7 +4725,9 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         Ok(())
     }
 
-    /// Handle credential migration
+    /// Imports API keys from environment variables once and tells the user.
+    /// Written to stderr because the shell plugin reads the commit message and
+    /// lists from stdout.
     async fn handle_migrate_credentials(&mut self) -> Result<()> {
         // Perform the migration
         self.spinner.start(Some("Migrating credentials"))?;
@@ -4734,14 +4736,13 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
 
         // Display results based on whether migration occurred
         if let Some(result) = result {
-            self.writeln_title(
-                TitleFormat::warning(
-                    "Wissetty no longer reads API keys from environment variables.",
-                )
-                .sub_title(
-                    "Learn more: https://github.com/aigent-ist/wissetty/blob/main/docs/providers.md",
-                ),
-            )?;
+            let title = TitleFormat::warning(
+                "Wissetty no longer reads API keys from environment variables.",
+            )
+            .sub_title(
+                "Learn more: https://github.com/aigent-ist/wissetty/blob/main/docs/providers.md",
+            );
+            self.writeln_to_stderr(title.display().to_string())?;
 
             let count = result.migrated_providers.len();
             let message = if count == 1 {
@@ -4749,7 +4750,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
             } else {
                 format!("Migrated {count} providers from environment variables")
             };
-            self.writeln_title(TitleFormat::info(message))?;
+            self.writeln_to_stderr(TitleFormat::info(message).display().to_string())?;
         }
         Ok(())
     }
