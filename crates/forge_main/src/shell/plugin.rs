@@ -103,21 +103,37 @@ mod tests {
     fn test_generated_plugin_wraps_zle_commands_with_osc133_markers() {
         let fixture = Shell::Zsh.plugin().unwrap();
 
-        // Verify OSC 133 B and C markers are emitted before the action dispatch
-        let actual = fixture.contains("    _forge_osc133_emit \"B\"\n    _forge_osc133_emit \"C\"")
-            // The buffer is redisplayed with cursor at end so user input stays visible
-            && fixture.contains("CURSOR=${#BUFFER}\n    zle redisplay")
+        // The markers B and C, and the call that keeps the output visible, come
+        // before the action
+        let actual = fixture.contains(
+            "    _forge_osc133_emit \"B\"\n    _forge_osc133_emit \"C\"\n    _forge_begin_output\n",
+        )
+            // The buffer is drawn with cursor at end so user input stays visible
+            && fixture.contains("CURSOR=${#BUFFER}\n    zle -R")
             // The case dispatch follows the buffer redisplay
             && fixture.contains("    case \"$user_action\" in")
-            // _forge_reset pads with newlines before clearing to prevent ZLE from clearing
-            // conversation output lines (see helpers.zsh:139-157)
-            && fixture.contains("for ((_i=1; _i<pad; _i++)); do print; done\n")
-            && fixture.contains("BUFFER=\"\"\n  CURSOR=0")
             // D and A markers follow the action, with _forge_reset at the end
             && fixture.contains(
                 "    local action_status=$?\n    _forge_osc133_emit \"D;$action_status\"\n    _forge_osc133_emit \"A\"\n    _forge_reset",
             );
         let expected = true;
+        assert_eq!(actual, expected);
+    }
+
+    /// `zle reset-prompt` moves up by the height of the prompt and erases the
+    /// output of an action. Only widgets without output may call it.
+    #[cfg(not(windows))]
+    #[test]
+    fn test_zsh_actions_do_not_reset_the_prompt() {
+        let fixture = Shell::Zsh.plugin().unwrap();
+
+        let actual = fixture
+            .split("\nfunction ")
+            .filter(|function| function.contains("zle reset-prompt\n"))
+            .filter_map(|function| function.split("()").next())
+            .collect::<Vec<_>>();
+
+        let expected = vec!["forge-bracketed-paste", "forge-completion"];
         assert_eq!(actual, expected);
     }
 

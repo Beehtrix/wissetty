@@ -63,6 +63,7 @@ function forge-edit-line() {
 
     _forge_osc133_emit "B"
     _forge_osc133_emit "C"
+    _forge_begin_output
     _forge_action_editor "$input_text" "$prefix"
     local action_status=$?
     _forge_osc133_emit "D;$action_status"
@@ -71,7 +72,6 @@ function forge-edit-line() {
     if (( action_status != 0 )); then
         BUFFER="$original_buffer"
         CURSOR=$original_cursor
-        zle reset-prompt
     fi
     return $action_status
 }

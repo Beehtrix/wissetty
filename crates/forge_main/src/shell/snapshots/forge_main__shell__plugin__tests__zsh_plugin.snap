@@ -450,26 +450,23 @@ function _forge_action_editor() {
         _forge_log info "Editor closed with no content"
         BUFFER=""
         CURSOR=0
-        zle reset-prompt
         return 0
     fi
     BUFFER="$prefix $content"
     CURSOR=${#BUFFER}
-    zle reset-prompt
 }
 function _forge_action_suggest() {
     local description="$1"
+    echo
     if [[ -z "$description" ]]; then
         _forge_log error "Please provide a command description"
         return 0
     fi
-    echo
     local generated_command
     generated_command=$(FORCE_COLOR=true CLICOLOR_FORCE=1 _forge_exec suggest "$description")
     if [[ -n "$generated_command" ]]; then
         BUFFER="$generated_command"
         CURSOR=${#BUFFER}
-        zle reset-prompt
     else
         _forge_log error "Failed to generate command"
     fi
@@ -501,7 +498,6 @@ function _forge_action_commit_preview() {
             BUFFER="git commit -m ${(qq)commit_message}"
         fi
         CURSOR=${#BUFFER}
-        zle reset-prompt
     else
         _forge_reset
     fi
@@ -550,6 +546,7 @@ function forge-edit-line() {
     fi
     _forge_osc133_emit "B"
     _forge_osc133_emit "C"
+    _forge_begin_output
     _forge_action_editor "$input_text" "$prefix"
     local action_status=$?
     _forge_osc133_emit "D;$action_status"
@@ -557,7 +554,6 @@ function forge-edit-line() {
     if (( action_status != 0 )); then
         BUFFER="$original_buffer"
         CURSOR=$original_cursor
-        zle reset-prompt
     fi
     return $action_status
 }
@@ -751,7 +747,7 @@ function forge-accept-line() {
     fi
     print -s -- "$original_buffer"
     CURSOR=${#BUFFER}
-    zle redisplay
+    zle -R
     case "$user_action" in
         ask)
             user_action="sage"
@@ -765,6 +761,7 @@ function forge-accept-line() {
     esac
     _forge_osc133_emit "B"
     _forge_osc133_emit "C"
+    _forge_begin_output
     case "$user_action" in
         new|n)
             _forge_action_new "$input_text"
@@ -970,13 +967,13 @@ function _forge_select_model_pair_global() {
     reply=("${(@f)result}")
     [[ ${#reply[@]} -ge 2 ]]
 }
+function _forge_begin_output() {
+    zle -I
+    print -n '\e[A'
+}
 function _forge_reset() {
-  local pad="${BUFFERLINES:-1}" _i
-  for ((_i=1; _i<pad; _i++)); do print; done
-  BUFFER=""
-  CURSOR=0
-  zle -I
-  zle reset-prompt
+    BUFFER=""
+    CURSOR=0
 }
 function _forge_log() {
     local level="$1"
