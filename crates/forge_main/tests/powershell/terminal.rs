@@ -21,15 +21,14 @@ pub fn pwsh() -> Option<&'static Path> {
         if let Some(path) = std::env::var_os("WISSETTY_TEST_PWSH") {
             return Some(path.into());
         }
-        let found = Command::new("pwsh")
-            .arg("--version")
-            .stdout(Stdio::null())
-            .status()
-            .is_ok();
-        if !found {
+        // The full path, because a test puts another `pwsh` in front of it
+        let output = Command::new("pwsh")
+            .args(["-NoProfile", "-Command", "(Get-Process -Id $PID).Path"])
+            .output();
+        if output.is_err() {
             eprintln!("PowerShell is missing, so the test does nothing");
         }
-        found.then(|| "pwsh".into())
+        Some(output.ok()?.stdout.trim_end().to_path().unwrap().into())
     })
     .as_deref()
 }
