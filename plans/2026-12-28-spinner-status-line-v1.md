@@ -43,6 +43,7 @@ This helps everyone who runs long tasks, above all with `:` prompts over SSH.
   - Tests: all values, no window, no branch, exact tokens, a directory with a control character.
 - [ ] 6. Connect it in `crates/forge_main/src/ui.rs`. Depends on task 5.
   - `on_chat` reads agent, provider and model once, and sets the status before the request starts. It removes the status on every exit, also on an error, so that a later spinner does not show it. `TaskComplete` stops the spinner and removes the status before the final message and an automatic dump.
+  - `handle_dispatch` starts the spinner before `on_chat`. Without it, a run with `--event` shows neither spinner nor status during the first request.
   - `handle_chat_response` updates it on `ContextUsage` and reads the branch again, because the agent can switch it.
 - [ ] 7. Describe the line in `docs/usage.md` and add it to `docs/releases/v1.0.0.md`.
 - [ ] 8. Run all checks with the script of `run-quality-check`, and look at the line in a real terminal with 120 and 60 columns.
