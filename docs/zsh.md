@@ -69,7 +69,7 @@ Conversation:
 | `:new [prompt]`, `:n` | Start a new conversation and return to the `wissetty` agent |
 | `:conversation [id]`, `:c` | Choose a conversation, or open the given one |
 | `:c -` | Return to the previous conversation |
-| `:conversation-tree`, `:ct` | Choose a conversation started by a sub-agent |
+| `:conversation-tree`, `:ct` | Switch to a conversation started by a sub-agent of the current one |
 | `:clone [id]` | Copy a conversation and switch to the copy |
 | `:rename <name>`, `:rn` | Name the current conversation |
 | `:conversation-rename [<id> <name>]` | Rename another conversation |

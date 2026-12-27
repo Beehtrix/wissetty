@@ -937,7 +937,16 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                     SelectCommand::Conversation { query, parent } => {
                         let conversations = if let Some(parent_id) = parent {
                             let parent_conv = self.validate_conversation_exists(parent_id).await?;
-                            self.fetch_related_conversations(&parent_conv).await
+                            let children = self.fetch_related_conversations(&parent_conv).await;
+                            if children.is_empty() {
+                                // The shell plugins read stdout
+                                self.writeln_to_stderr(
+                                    TitleFormat::info("No child conversations found.")
+                                        .display()
+                                        .to_string(),
+                                )?;
+                            }
+                            children
                         } else {
                             let max_conversations = self.config.max_conversations;
                             let conversations =
