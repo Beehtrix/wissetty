@@ -121,12 +121,16 @@ impl Conversation {
         self.context.as_ref().and_then(|ctx| ctx.accumulate_usage())
     }
 
+    /// Returns the usage of the last request whose answer is still in the
+    /// context. The accumulated usage of a compaction summary is not a request
+    /// and is skipped.
     pub fn usage(&self) -> Option<crate::Usage> {
-        self.context
-            .iter()
-            .flat_map(|ctx| ctx.messages.iter())
-            .flat_map(|msg| msg.usage.into_iter())
-            .last()
+        self.context.as_ref().and_then(|ctx| {
+            ctx.messages
+                .iter()
+                .rev()
+                .find_map(|msg| msg.request_usage())
+        })
     }
 
     pub fn token_count(&self) -> Option<TokenCount> {
@@ -279,6 +283,25 @@ mod tests {
         let actual = conversation.related_conversation_ids();
 
         assert_eq!(actual, vec![agent_conv_id]);
+    }
+
+    #[test]
+    fn test_usage_skips_compaction_summary() {
+        use crate::{MessageEntry, Usage};
+
+        let answer_usage = Usage { total_tokens: TokenCount::Actual(700), ..Usage::default() };
+        let summary_usage = Usage { total_tokens: TokenCount::Actual(18000), ..Usage::default() };
+        let answer = MessageEntry::from(ContextMessage::assistant("Answer", None, None, None))
+            .usage(answer_usage);
+        let summary =
+            MessageEntry::from(ContextMessage::user("Summary", None)).usage(summary_usage);
+        let fixture = Conversation::generate()
+            .context(Context::default().add_entry(answer).add_entry(summary));
+
+        let actual = fixture.usage();
+        let expected = Some(answer_usage);
+
+        assert_eq!(actual, expected);
     }
 
     #[test]
