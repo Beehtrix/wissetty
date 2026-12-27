@@ -27,7 +27,7 @@ Optional: with [`bat`](https://github.com/sharkdp/bat) 0.20 or newer installed a
 Type a colon, a space and your question:
 
 ```zsh
-: explain the error in the last command
+: run the last command again and explain the error
 : add input validation to @[src/api/users.rs]
 ```
 
@@ -120,9 +120,11 @@ Commands that open a list use text after them as the search term: `:model sonnet
 
 ## Terminal context
 
-By default the plugin remembers the last five commands you ran in the terminal, with their exit codes, and sends them along with `:` prompts and `:suggest`. This is how "explain the last error" knows what you ran. The output of the commands is not recorded, but the command text is, including anything secret you typed in it.
+By default the plugin remembers the last five commands you ran in the terminal, with their exit codes, and sends them along with `:` prompts and `:suggest`. The output of the commands is not recorded, but the command text is, including anything secret you typed in it.
 
-To turn this off, set the variable before the line that loads the plugin in `.zshrc`:
+The agent therefore does not see the error message. It can run the command again to get it; if the command changes something, paste the message into the prompt instead.
+
+To stop recording commands, set the variable before the line that loads the plugin in `.zshrc`:
 
 ```bash
 export WISSETTY_TERM=false

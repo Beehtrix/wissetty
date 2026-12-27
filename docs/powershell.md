@@ -29,7 +29,7 @@ The block loads two parts: `wissetty powershell plugin` with the `:` commands, k
 Type a colon, a space and your question, or a command:
 
 ```powershell
-: explain the error in the last command
+: run the last command again and explain the error
 :sage how does caching work here?
 :commit
 ```
@@ -65,9 +65,11 @@ They work in the Windows, Emacs and Vi mode of PSReadLine. On other lines Enter 
 
 By default the plugin remembers the last five commands you ran in the terminal, with their exit codes, and sends them along with `:` prompts and `:suggest`. The output of the commands is not recorded, but the command text is, including anything secret you typed in it.
 
+The agent therefore does not see the error message. It can run the command again to get it; if the command changes something, paste the message into the prompt instead.
+
 Only commands that PSReadLine saves in its history file are recorded. PSReadLine leaves out commands that look like they contain a password or key, and those that your own `AddToHistoryHandler` rejects. With `HistorySaveStyle` set to `SaveNothing`, no commands are recorded.
 
-To turn this off, set the variable in your profile, before the block:
+To stop recording commands, set the variable in your profile, before the block:
 
 ```powershell
 $env:WISSETTY_TERM = 'false'

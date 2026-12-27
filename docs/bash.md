@@ -29,7 +29,7 @@ Load them after other tools that change the prompt or the keys, such as Starship
 Type a colon, a space and your question, or a command:
 
 ```bash
-: explain the error in the last command
+: run the last command again and explain the error
 :sage how does caching work here?
 :commit
 ```
@@ -70,9 +70,11 @@ Bash does not interpret the text, so quotes, `$`, `*` and `|` need no escaping. 
 
 By default the plugin remembers the last five commands you ran in the terminal, with their exit codes, and sends them along with `:` prompts and `:suggest`. The output of the commands is not recorded, but the command text is, including anything secret you typed in it.
 
+The agent therefore does not see the error message. It can run the command again to get it; if the command changes something, paste the message into the prompt instead.
+
 Unlike in ZSH, only commands that Bash saves in its history are recorded. Left out are commands that `HISTCONTROL` or `HISTIGNORE` excludes, for example with a leading space or repeated under `ignoredups`, and commands of several lines when `cmdhist` is off.
 
-To turn this off, set the variable before the line that loads the plugin in `.bashrc`:
+To stop recording commands, set the variable before the line that loads the plugin in `.bashrc`:
 
 ```bash
 export WISSETTY_TERM=false
