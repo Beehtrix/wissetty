@@ -237,12 +237,13 @@ impl TryFrom<ContextMessage> for Message {
                         + 1,
                 );
 
+                // The signature holds the full thinking, so a block without
+                // text is valid and must be sent back too.
                 if let Some(reasoning) = chat_message.reasoning_details
                     && let Some((sig, text)) = reasoning.into_iter().find_map(|reasoning| {
-                        match (reasoning.signature, reasoning.text) {
-                            (Some(sig), Some(text)) => Some((sig, text)),
-                            _ => None,
-                        }
+                        reasoning
+                            .signature
+                            .map(|sig| (sig, reasoning.text.unwrap_or_default()))
                     })
                 {
                     content.push(Content::Thinking { signature: Some(sig), thinking: Some(text) });
@@ -529,7 +530,7 @@ impl TryFrom<forge_domain::ToolDefinition> for ToolDefinition {
 
 #[cfg(test)]
 mod tests {
-    use forge_domain::{Context, ReasoningConfig};
+    use forge_domain::{Context, ReasoningConfig, ReasoningFull};
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -873,5 +874,44 @@ mod tests {
         let actual = Request::try_from(fixture).unwrap();
 
         assert_eq!(actual.stream, Some(false));
+    }
+
+    #[test]
+    fn test_thinking_without_text_is_sent_back() {
+        let fixture = ContextMessage::assistant(
+            "answer",
+            None,
+            Some(vec![ReasoningFull::default().signature("SIG".to_string())]),
+            None,
+        );
+
+        let actual = serde_json::to_value(Message::try_from(fixture).unwrap()).unwrap();
+
+        let expected = serde_json::json!({
+            "role": "assistant",
+            "content": [
+                {"type": "thinking", "thinking": "", "signature": "SIG"},
+                {"type": "text", "text": "answer"}
+            ]
+        });
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_thinking_without_signature_is_not_sent_back() {
+        let fixture = ContextMessage::assistant(
+            "answer",
+            None,
+            Some(vec![ReasoningFull::default().text("plan".to_string())]),
+            None,
+        );
+
+        let actual = serde_json::to_value(Message::try_from(fixture).unwrap()).unwrap();
+
+        let expected = serde_json::json!({
+            "role": "assistant",
+            "content": [{"type": "text", "text": "answer"}]
+        });
+        assert_eq!(actual, expected);
     }
 }
