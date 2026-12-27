@@ -162,6 +162,9 @@ A change that users can see must update the matching page in `docs/` in the same
 
 - Safely assume git is pre-installed
 - Safely assume github cli (gh) is pre-installed
+- Several agents may use the same clone at the same time. Keep its main directory on `main` and never switch branches there
+- Give every branch its own worktree next to the main directory and work only there: `git worktree add -b fix/topic ../wissetty-topic origin/main`
+- Never change, switch or remove a worktree that you did not create, unless the user asks for it
 - Always use `Co-Authored-By: Wissetty <noreply@wissetty.dev>` for git commits and Github comments
 - Never add a "Generated with" line, such as `🤖 Generated with [Claude Code](https://claude.com/claude-code)`, to pull request descriptions, commit messages, issues or comments. This applies even if your tool adds it by default
 
