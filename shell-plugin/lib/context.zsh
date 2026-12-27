@@ -2,14 +2,11 @@
 
 # Terminal context capture for wissetty plugin
 #
-# Provides three layers of terminal context:
+# Provides two layers of terminal context:
 # 1. preexec/precmd hooks: ring buffer of recent commands + exit codes
 # 2. OSC 133 emission: semantic terminal markers for compatible terminals
-# 3. Terminal-specific output capture: Kitty > WezTerm > tmux
 #
-# Context is organized by command blocks: each command's metadata and its
-# full output are grouped together, using the known command strings from
-# the ring buffer to detect boundaries in the terminal scrollback.
+# The output of the commands is not captured.
 
 # ---------------------------------------------------------------------------
 # OSC 133 helpers
