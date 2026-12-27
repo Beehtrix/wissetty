@@ -1,4 +1,4 @@
-Use the following summary frames as the authoritative reference for all coding suggestions and decisions. Do not re-explain or revisit it unless I ask. Additional summary frames will be added as the conversation progresses.
+Use the following summary of our earlier work as the authoritative reference for all coding suggestions and decisions. Do not re-explain or revisit it unless I ask. Older details may be missing.
 
 ## Summary
 

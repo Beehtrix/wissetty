@@ -18,8 +18,9 @@ use crate::temperature::Temperature;
 use crate::top_k::TopK;
 use crate::top_p::TopP;
 use crate::{
-    Attachment, AttachmentContent, ConversationId, EventValue, Image, MessagePhase, ModelId,
-    ReasoningFull, TOOL_CALL_TAG, ToolChoice, ToolDefinition, ToolOutput, ToolValue, Usage,
+    Attachment, AttachmentContent, ContextSummary, ConversationId, EventValue, Image, MessagePhase,
+    ModelId, ReasoningFull, TOOL_CALL_TAG, ToolChoice, ToolDefinition, ToolOutput, ToolValue,
+    Usage,
 };
 
 /// Response format for structured output
@@ -170,6 +171,7 @@ impl ContextMessage {
             model,
             droppable: false,
             phase: None,
+            summary: None,
         }
         .into()
     }
@@ -185,6 +187,7 @@ impl ContextMessage {
             reasoning_details: None,
             droppable: false,
             phase: None,
+            summary: None,
         }
         .into()
     }
@@ -206,6 +209,7 @@ impl ContextMessage {
             model: None,
             droppable: false,
             phase: None,
+            summary: None,
         }
         .into()
     }
@@ -318,6 +322,10 @@ pub struct TextMessage {
     /// requests.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phase: Option<MessagePhase>,
+    /// Data of a compaction summary, whose rendered text is the content. The
+    /// next compaction continues from it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<ContextSummary>,
 }
 
 impl TextMessage {
@@ -333,6 +341,7 @@ impl TextMessage {
             reasoning_details: None,
             droppable: false,
             phase: None,
+            summary: None,
         }
     }
 
@@ -355,6 +364,7 @@ impl TextMessage {
             model,
             droppable: false,
             phase: None,
+            summary: None,
         }
     }
 }

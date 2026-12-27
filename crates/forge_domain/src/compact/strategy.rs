@@ -38,8 +38,8 @@ impl CompactionStrategy {
     /// Converts the strategy to the number of most recent messages to keep.
     ///
     /// The budget of a percentage is counted from the first assistant message,
-    /// because nothing before it is ever summarized. Only messages that fit
-    /// completely into the budget are evicted.
+    /// because the messages before it are kept or already summarized. Only
+    /// messages that fit completely into the budget are evicted.
     fn to_fixed(&self, context: &Context) -> usize {
         match self {
             CompactionStrategy::Evict(percentage) => {
@@ -78,8 +78,9 @@ impl CompactionStrategy {
     }
 }
 
-/// Returns the index of the first assistant message. Earlier messages, such as
-/// the system prompt, the first prompt and summaries, are never summarized.
+/// Returns the index of the first assistant message. The system prompt and the
+/// first prompt before it are never summarized. A previous summary before it is
+/// not part of the range, but the new summary takes over its contents.
 fn first_assistant(context: &Context) -> Option<usize> {
     context
         .messages

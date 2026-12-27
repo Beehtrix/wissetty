@@ -100,6 +100,9 @@ impl Compact {
     /// configuration sets `eviction_window`
     pub const DEFAULT_EVICTION_WINDOW: f64 = 0.5;
 
+    /// Limit of a summary in tokens when no `token_threshold` is set
+    const DEFAULT_SUMMARY_LIMIT: usize = 25_000;
+
     /// Creates a new compaction configuration with all fields unset
     pub fn new() -> Self {
         Self {
@@ -111,6 +114,13 @@ impl Compact {
             retention_window: None,
             on_turn_end: None,
         }
+    }
+
+    /// Returns the largest size of a summary in tokens: a quarter of
+    /// `token_threshold`
+    pub fn summary_limit(&self) -> usize {
+        self.token_threshold
+            .map_or(Self::DEFAULT_SUMMARY_LIMIT, |threshold| threshold / 4)
     }
 
     /// Determines if compaction should be triggered based on the current
