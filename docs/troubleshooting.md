@@ -13,7 +13,7 @@ wissetty info             # version, paths, provider and model
 - **`command not found`:** add `~/.cargo/bin` (on Windows `%USERPROFILE%\.cargo\bin`) to your `PATH` and open a new terminal.
 - **The build stops with a missing linker or C compiler:** install the tools for [your system](getting-started.md#prepare-your-system).
 - **`Failed to read the Wissetty configuration`:** the configuration file or a `WISSETTY_*` variable has an invalid value. Compare it with [Configuration](configuration.md#toml-and-schema).
-- **A change in the file has no effect:** an environment variable or a `.env` file sets the same key and wins. `wissetty config list` shows the result. In ZSH and Bash, a session choice may also apply; `:config-reload` removes it.
+- **A change in the file has no effect:** an environment variable or a `.env` file sets the same key and wins. `wissetty config list` shows the result. In the shell, a session choice may also apply; `:config-reload` removes it.
 - **Settings or conversations of ForgeCode appear:** Wissetty still uses the ForgeCode directory. See [Moving from ForgeCode](moving-from-forgecode.md).
 - **Boxes or question marks instead of icons:** install a [Nerd Font](https://www.nerdfonts.com/) or set `NERD_FONT=0`.
 - **`No such device or address`:** the command needs a terminal, for example to show a picker. Name everything it could ask for as an argument.
@@ -36,18 +36,19 @@ To see exactly what is sent, set `debug_requests` to a file path, repeat the pro
 - **A conversation is missing from the list:** lists show only conversations of the current directory. Change to the directory where you started it, or open it by its ID with `wissetty conversation resume <id>`.
 - **A deleted conversation is still there:** run `conversation delete` in the directory it belongs to.
 - **Your agent, skill or command is missing:** start Wissetty in the root directory of the project, not below it, because only the directories listed in [Discovery and precedence](customization.md#discovery-and-precedence) are read. Then run `wissetty agent list` or `wissetty cmd list --custom`: a warning names every agent or command file that was left out because it is invalid, and the reason.
-- **`:doctor`, `:kb` or `:usage` does not work in the shell:** use `wissetty zsh doctor` and `wissetty zsh keyboard`, or the same with `bash`. `/usage` exists only in the interactive mode.
+- **`:doctor`, `:kb` or `:usage` does not work in the shell:** use `wissetty zsh doctor` and `wissetty zsh keyboard`, or the same with `bash` or `powershell`. `/usage` exists only in the interactive mode.
 
 ## Shell and MCP diagnostics
 
 ```bash
-wissetty zsh doctor     # or: wissetty bash doctor
+wissetty zsh doctor     # or: wissetty bash doctor, wissetty powershell doctor
 ```
 
 - **`command not found: :` or nothing happens:** the plugin is not loaded. Run `wissetty zsh setup`, then `exec zsh`.
 - **A `:` line does nothing in Bash:** `:` is also a command of Bash that ignores its text. The plugin is not loaded, or the shell is a login shell that does not read `.bashrc`. Run `wissetty bash doctor`.
+- **PowerShell reports that `:` is not recognized:** the plugin is not loaded. Run `wissetty powershell doctor`. It also finds an [execution policy](powershell.md#set-up-the-plugin-and-theme) that keeps PowerShell from loading the profile. Windows PowerShell 5.1 and `cmd.exe` do not have the `:` commands; start `pwsh`.
 - **`:` commands start `forge`:** the ForgeCode plugin is still loaded in `.zshrc`. See [Switch the ZSH integration](moving-from-forgecode.md#switch-the-zsh-integration).
-- **The setup reports incomplete markers:** `.zshrc` or `.bashrc` contains only one of the two marker lines. Restore the other one or delete the rest of the block, then run the setup again.
+- **The setup reports incomplete markers:** `.zshrc`, `.bashrc` or the PowerShell profile contains only one of the two marker lines. Restore the other one or delete the rest of the block, then run the setup again.
 
 For MCP:
 

@@ -80,4 +80,4 @@ Optional fields, only when the user needs them:
 
 Run `wissetty agent list` if you can run commands. The new agent must be in the list. If the file is invalid, a warning names it and the reason, and the agent is missing from the list. Correct the error at once: an invalid file also hides an agent with lower precedence, even a built-in one, whose ID equals the file name.
 
-Tell the user where the file is and how to use the agent after starting Wissetty again: `wissetty --agent <id>`, `/agent` in the interactive mode or `:<id>` in ZSH or Bash.
+Tell the user where the file is and how to use the agent after starting Wissetty again: `wissetty --agent <id>`, `/agent` in the interactive mode or `:<id>` in ZSH, Bash or PowerShell.

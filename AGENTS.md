@@ -126,7 +126,7 @@ A change that users can see must update the matching page in `docs/` in the same
 | Change | Page |
 | --- | --- |
 | CLI commands and flags | `docs/cli.md` |
-| `:` commands and `shell-plugin/` | `docs/zsh.md`, `docs/bash.md` |
+| `:` commands and `shell-plugin/` | `docs/zsh.md`, `docs/bash.md`, `docs/powershell.md` |
 | Config keys and `WISSETTY_*` variables | `docs/configuration.md` |
 | Providers and login | `docs/providers.md` |
 | Agents, skills and custom commands | `docs/customization.md` |

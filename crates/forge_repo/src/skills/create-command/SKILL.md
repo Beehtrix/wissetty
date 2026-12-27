@@ -42,4 +42,4 @@ Report what you fixed and what is still open. Do not commit anything.
 
 Run `wissetty cmd list --custom` if you can run commands. The new command must be in the list. If the file is invalid, a warning names it and the reason, and the command is missing from the list. Correct the error at once: an invalid file also hides a command with lower precedence, even a built-in one, whose name equals the file name.
 
-Tell the user where the file is and how to call the command after starting Wissetty again: `/<name>` in the interactive mode, `:<name>` in ZSH or Bash, or `wissetty cmd execute <name>` in a shell.
+Tell the user where the file is and how to call the command after starting Wissetty again: `/<name>` in the interactive mode, `:<name>` in ZSH, Bash or PowerShell, or `wissetty cmd execute <name>` in a shell.

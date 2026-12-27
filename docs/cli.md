@@ -46,9 +46,10 @@ Names in parentheses are aliases. `<…>` is required and `[…]` is optional.
 | `config migrate` | [Copy ForgeCode data](moving-from-forgecode.md#copy-settings-and-data) to `~/.wissetty` |
 | `zsh setup`, `bash setup` | Set up the [ZSH](zsh.md) or [Bash](bash.md) integration |
 | `zsh doctor`, `bash doctor` | Check the integration |
-| `setup [--shell <shell>]`, `doctor [--shell <shell>]` | The same for `zsh` or `bash`. Without the option, for the shell you are in |
+| `setup [--shell <shell>]`, `doctor [--shell <shell>]` | The same for `zsh` or `bash`. Without the option, for the shell you are in. On Windows always for PowerShell |
 | `zsh plugin`, `zsh theme`, `bash plugin`, `bash theme` | Print the plugin or theme for `eval` |
 | `zsh keyboard`, `bash keyboard` | Show keyboard shortcuts |
+| `powershell setup`, `powershell doctor`, `powershell plugin`, `powershell theme`, `powershell keyboard` | The same commands for [PowerShell](powershell.md). Windows has only these, the other systems only `zsh` and `bash` |
 | `update` | Show how to update. It does not change anything. |
 
 ### Conversations

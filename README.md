@@ -24,11 +24,11 @@ Use it to write software and scripts, set up systems and tools, debug problems, 
 | --- | --- | --- |
 | Interactive | `wissetty` | Longer tasks in one conversation |
 | One-shot | `wissetty -p "…"` | Single questions, pipes and scripts |
-| ZSH or Bash | `: your question` | Asking at your normal shell prompt |
+| ZSH, Bash or PowerShell | `: your question` | Asking at your normal shell prompt |
 
 ## What sets it apart
 
-- **AI at your normal shell prompt, in [ZSH](docs/zsh.md) and [Bash](docs/bash.md).** This changes how you work: you do not leave the shell or copy text between windows. Type `:` and a question between two ordinary commands, and the agent answers or does the work right there. It knows your last commands and whether they failed, so `: why did that not work?` is enough. The conversation continues with every `:` line. Choose files with `@` and Tab, or press Alt+: to send what you have already typed. You can also pipe output into Wissetty or call it from scripts.
+- **AI at your normal shell prompt, in [ZSH](docs/zsh.md), [Bash](docs/bash.md) and, on Windows, [PowerShell](docs/powershell.md).** This changes how you work: you do not leave the shell or copy text between windows. Type `:` and a question between two ordinary commands, and the agent answers or does the work right there. It knows your last commands and whether they failed, so `: why did that not work?` is enough. The conversation continues with every `:` line. Choose files with `@` and Tab, or, in ZSH and Bash, press Alt+: to send what you have already typed. You can also pipe output into Wissetty or call it from scripts.
 - **A native program written in Rust.** Wissetty is a single file that starts in a fraction of a second. It runs without Node.js or Python, on your laptop as well as on a server you reach over SSH.
 - **Your choice of model.** Anthropic, OpenAI, Google, GitHub Copilot, OpenRouter, Ollama and others: see the [list of more than 40 providers](docs/providers.md#supported-providers), or add your own compatible endpoint. You can change the model in the middle of a conversation.
 - **Agents for different work.** `wissetty` does the work, `sage` researches without changing anything, and `muse` writes a plan. You can [define your own](docs/customization.md) with their own instructions, model and tools.
@@ -88,10 +88,10 @@ Or ask one question and return to the shell:
 wissetty -p "Which parts of this project have no tests?"
 ```
 
-If you use ZSH with Oh My Zsh, or Bash 4.4 or newer, on Linux, macOS or WSL, set up the `:` prefix and open a new terminal:
+To use the `:` prefix in ZSH with Oh My Zsh or in Bash 4.4 or newer on Linux, macOS or WSL, or in PowerShell 7.4 or newer on Windows, set it up and open a new terminal:
 
 ```bash
-wissetty zsh setup    # or: wissetty bash setup
+wissetty setup
 ```
 
 ```zsh
@@ -106,7 +106,7 @@ By default the agent changes files and runs commands **without asking first**. R
 | --- | --- |
 | install, update or remove Wissetty | [Getting started](docs/getting-started.md) |
 | work with prompts, conversations, files and Git | [Usage](docs/usage.md) |
-| use `:` in my shell | [ZSH integration](docs/zsh.md), [Bash integration](docs/bash.md) |
+| use `:` in my shell | [ZSH integration](docs/zsh.md), [Bash integration](docs/bash.md), [PowerShell integration](docs/powershell.md) |
 | choose a provider or model | [Providers and models](docs/providers.md) |
 | change settings | [Configuration](docs/configuration.md) |
 | write agents, skills, commands or `AGENTS.md` | [Customization](docs/customization.md) |

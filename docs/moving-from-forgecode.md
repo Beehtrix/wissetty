@@ -10,6 +10,7 @@ Compared with the last state of ForgeCode, commit `a22b49288` of 31 October 2026
 
 - **Native Bash support.** ForgeCode has `:` only in ZSH. Wissetty brings it to [Bash](bash.md) 4.4 or newer, the default shell of most Linux distributions, with the same commands, pickers, Tab completion and prompt status. `wissetty bash setup` installs it, and no framework is needed.
 - [ble.sh](bash.md#use-blesh) is supported as an option.
+- **PowerShell support on Windows.** The `:` commands work in [PowerShell](powershell.md) 7.4 or newer. The Windows program supports only PowerShell; `wissetty zsh` does not exist there.
 - In [ZSH](zsh.md) and Bash, Alt+: puts `:` before the text you typed, and Alt+E opens the text in your editor.
 - `@` followed by Tab says when there are no files to choose from, instead of doing nothing.
 
@@ -51,7 +52,7 @@ Compared with the last state of ForgeCode, commit `a22b49288` of 31 October 2026
 - One stray Windows line ending no longer converts the whole file.
 - Agents that work in parallel ask one question at a time.
 - Text after the name of your own command, as in `/check only the docs`, is sent together with the saved prompt. ForgeCode sent the text instead of the prompt.
-- Your own commands in ZSH and Bash can ask questions and read the answer.
+- Your own commands in the shell can ask questions and read the answer.
 - The waiting animation is drawn only in a terminal, so log files and CI output stay clean.
 - A damaged character in a response ends with an error instead of a hang.
 

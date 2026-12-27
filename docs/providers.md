@@ -66,7 +66,7 @@ wissetty provider list              # all providers and which ones are configure
 wissetty provider logout
 ```
 
-Use `/login` in the interactive mode and `:login` in ZSH or Bash. Credentials are saved in `.credentials.json` in the data directory, readable only by you. They are not encrypted.
+Use `/login` in the interactive mode and `:login` in ZSH, Bash or PowerShell. Credentials are saved in `.credentials.json` in the data directory, readable only by you. They are not encrypted.
 
 Depending on the provider, the login asks for an API key, opens a page in your browser or shows a code to enter there.
 
@@ -90,7 +90,7 @@ wissetty config set model anthropic <model-id>
 wissetty config get model
 ```
 
-`/model` in the interactive mode sets the same default. In ZSH and Bash, `:model` changes only the current session and `:config-model` the default.
+`/model` in the interactive mode sets the same default. In ZSH, Bash and PowerShell, `:model` changes only the current session and `:config-model` the default.
 
 `wissetty list model` shows the models of every provider you are signed in to. The lists come from the providers each time. Only when a provider answers slowly is a remembered list used, and if one provider fails, the others are still listed.
 

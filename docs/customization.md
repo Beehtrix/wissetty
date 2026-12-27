@@ -18,7 +18,7 @@ wissetty agent list          # all agents, including your own
 wissetty list tool sage      # tools of one agent
 ```
 
-In the interactive mode use `/agent`, `/sage` or `/muse`; in ZSH or Bash use `:agent`, `:sage` or `:muse`.
+In the interactive mode use `/agent`, `/sage` or `/muse`; in ZSH, Bash or PowerShell use `:agent`, `:sage` or `:muse`.
 
 The `wissetty` agent can hand parts of a task to other agents. Set `subagents = false` in the [configuration](configuration.md#agent-behaviour) to prevent this.
 
@@ -194,7 +194,7 @@ wissetty cmd list --custom
 wissetty cmd execute check
 ```
 
-In the interactive mode type `/check`, and in ZSH or Bash `:check`.
+In the interactive mode type `/check`, and in ZSH, Bash or PowerShell `:check`.
 
 Text after the name is added to the end of the saved prompt: `/check only the docs`. To put it somewhere else, write `{{parameters}}` in the prompt:
 
