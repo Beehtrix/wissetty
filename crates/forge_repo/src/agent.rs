@@ -277,7 +277,7 @@ impl<F: FileInfoInfra + EnvironmentInfra<Config = ForgeConfig> + DirectoryReader
 
 #[cfg(test)]
 mod tests {
-    use forge_domain::AgentId;
+    use forge_domain::{AgentId, Compact};
     use insta::{assert_snapshot, assert_yaml_snapshot};
     use pretty_assertions::assert_eq;
 
@@ -484,6 +484,35 @@ Body keeps {{tool_names.read}} untouched.
             .filter_map(|file| file.name().map(str::to_string))
             .collect();
         (agents, invalid)
+    }
+
+    #[tokio::test]
+    async fn test_removed_compact_options_keep_the_other_values() {
+        let cwd = tempfile::tempdir().unwrap();
+        let path = cwd.path().join(".wissetty/agents");
+        std::fs::create_dir_all(&path).unwrap();
+        let content = "---\nid: b7-old\ncompact:\n  max_tokens: 2000\n  model: some-model\n  \
+                       retention_window: 9\n  token_threshold: 50000\n---\nPrompt";
+        std::fs::write(path.join("b7-old.md"), content).unwrap();
+        let fixture = Arc::new(forge_infra::ForgeInfra::new(
+            cwd.path().to_path_buf(),
+            config(),
+        ));
+
+        let actual = ForgeAgentRepository::new(fixture)
+            .load_agents()
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|agent| agent.id.as_str() == "b7-old")
+            .and_then(|agent| agent.compact);
+
+        let expected = Some(
+            Compact::new()
+                .retention_window(9_usize)
+                .token_threshold(50000_usize),
+        );
+        assert_eq!(actual, expected);
     }
 
     const BROKEN: &str = "---\nid: [\n---\nPrompt";

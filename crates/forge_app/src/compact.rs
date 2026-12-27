@@ -880,7 +880,7 @@ mod tests {
 
     #[test]
     fn test_should_compact_no_thresholds_set() {
-        let fixture = Compact::new().model("test-model");
+        let fixture = Compact::new();
         let context = ctx("ua");
         let actual = fixture.should_compact(&context, 1000);
         assert_eq!(actual, false);
@@ -888,9 +888,7 @@ mod tests {
 
     #[test]
     fn test_should_compact_token_threshold_triggers() {
-        let fixture = Compact::new()
-            .model("test-model")
-            .token_threshold(100_usize);
+        let fixture = Compact::new().token_threshold(100_usize);
         let context = ctx("u");
         let actual = fixture.should_compact(&context, 150);
         assert_eq!(actual, true);
@@ -898,7 +896,7 @@ mod tests {
 
     #[test]
     fn test_should_compact_turn_threshold_triggers() {
-        let fixture = Compact::new().model("test-model").turn_threshold(1_usize);
+        let fixture = Compact::new().turn_threshold(1_usize);
         let context = ctx("uau");
         let actual = fixture.should_compact(&context, 50);
         assert_eq!(actual, true);
@@ -906,9 +904,7 @@ mod tests {
 
     #[test]
     fn test_should_compact_message_threshold_triggers() {
-        let fixture = Compact::new()
-            .model("test-model")
-            .message_threshold(2_usize);
+        let fixture = Compact::new().message_threshold(2_usize);
         let context = ctx("uau");
         let actual = fixture.should_compact(&context, 50);
         assert_eq!(actual, true);
@@ -917,7 +913,6 @@ mod tests {
     #[test]
     fn test_should_compact_multiple_thresholds_any_triggers() {
         let fixture = Compact::new()
-            .model("test-model")
             .token_threshold(200_usize)
             .turn_threshold(5_usize)
             .message_threshold(10_usize);
@@ -929,7 +924,6 @@ mod tests {
     #[test]
     fn test_should_compact_multiple_thresholds_none_trigger() {
         let fixture = Compact::new()
-            .model("test-model")
             .token_threshold(200_usize)
             .turn_threshold(5_usize)
             .message_threshold(10_usize);
@@ -940,9 +934,7 @@ mod tests {
 
     #[test]
     fn test_should_compact_empty_context() {
-        let fixture = Compact::new()
-            .model("test-model")
-            .message_threshold(1_usize);
+        let fixture = Compact::new().message_threshold(1_usize);
         let context = ctx("");
         let actual = fixture.should_compact(&context, 0);
         assert_eq!(actual, false);
@@ -950,7 +942,7 @@ mod tests {
 
     #[test]
     fn test_should_compact_last_user_message_integration() {
-        let fixture = Compact::new().model("test-model").on_turn_end(true);
+        let fixture = Compact::new().on_turn_end(true);
         let context = ctx("au");
         let actual = fixture.should_compact(&context, 10);
         assert_eq!(actual, true);
@@ -958,7 +950,7 @@ mod tests {
 
     #[test]
     fn test_should_compact_last_user_message_integration_disabled() {
-        let fixture = Compact::new().model("test-model").on_turn_end(false);
+        let fixture = Compact::new().on_turn_end(false);
         let context = ctx("au");
         let actual = fixture.should_compact(&context, 10);
         assert_eq!(actual, false);
@@ -966,23 +958,10 @@ mod tests {
 
     #[test]
     fn test_should_compact_multiple_conditions_with_last_user_message() {
-        let fixture = Compact::new()
-            .model("test-model")
-            .token_threshold(200_usize)
-            .on_turn_end(true);
+        let fixture = Compact::new().token_threshold(200_usize).on_turn_end(true);
         let context = ctx("au");
         let actual = fixture.should_compact(&context, 50);
         assert_eq!(actual, true);
-    }
-
-    #[test]
-    fn test_compact_model_none_falls_back_to_agent_model() {
-        let compact = Compact::new()
-            .token_threshold(1000_usize)
-            .turn_threshold(5_usize);
-        assert_eq!(compact.model, None);
-        assert_eq!(compact.token_threshold, Some(1000_usize));
-        assert_eq!(compact.turn_threshold, Some(5_usize));
     }
 
     /// BUG 5: Context growth simulation showing how context_length_exceeded
@@ -1006,13 +985,9 @@ mod tests {
         use forge_domain::{ContextMessage, ToolCallId, ToolName, ToolResult};
 
         // Two configurations: unsafe (100K) vs safe (89.6K = 70% of 128K)
-        let unsafe_compact = Compact::new()
-            .token_threshold(100_000_usize) // Old unsafe threshold
-            .max_tokens(2000_usize);
+        let unsafe_compact = Compact::new().token_threshold(100_000_usize); // Old unsafe threshold
 
-        let safe_compact = Compact::new()
-            .token_threshold(89_600_usize) // Safe threshold (70% of 128K)
-            .max_tokens(2000_usize);
+        let safe_compact = Compact::new().token_threshold(89_600_usize); // Safe threshold (70% of 128K)
 
         let _environment = test_environment();
 

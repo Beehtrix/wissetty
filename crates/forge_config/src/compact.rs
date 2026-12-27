@@ -64,10 +64,6 @@ pub struct Compact {
     #[serde(default)]
     pub eviction_window: Percentage,
 
-    /// Maximum number of tokens to keep after compaction
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub max_tokens: Option<usize>,
-
     /// Maximum number of tokens before triggering compaction. This acts as an
     /// absolute cap and is combined with
     /// `token_threshold_percentage` by taking the lower value.
@@ -88,12 +84,6 @@ pub struct Compact {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message_threshold: Option<usize>,
 
-    /// Model ID to use for compaction, useful when compacting with a
-    /// cheaper/faster model. If not specified, the root level model will be
-    /// used.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub model: Option<String>,
-
     /// Whether to trigger compaction when the last message is from a user
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_turn_end: Option<bool>,
@@ -109,12 +99,10 @@ impl Compact {
     /// Creates a new compaction configuration with all optional fields unset
     pub fn new() -> Self {
         Self {
-            max_tokens: None,
             token_threshold: None,
             token_threshold_percentage: None,
             turn_threshold: None,
             message_threshold: None,
-            model: None,
             eviction_window: Percentage::new(0.5).unwrap(),
             retention_window: 0,
             on_turn_end: None,
@@ -128,12 +116,10 @@ impl Dummy<fake::Faker> for Compact {
         Self {
             retention_window: fake::Faker.fake_with_rng(rng),
             eviction_window: Percentage::from((0.0f64..=1.0f64).fake_with_rng::<f64, R>(rng)),
-            max_tokens: fake::Faker.fake_with_rng(rng),
             token_threshold: fake::Faker.fake_with_rng(rng),
             token_threshold_percentage: fake::Faker.fake_with_rng(rng),
             turn_threshold: fake::Faker.fake_with_rng(rng),
             message_threshold: fake::Faker.fake_with_rng(rng),
-            model: fake::Faker.fake_with_rng(rng),
             on_turn_end: fake::Faker.fake_with_rng(rng),
         }
     }

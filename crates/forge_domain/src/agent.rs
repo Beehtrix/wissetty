@@ -241,14 +241,6 @@ impl Agent {
             .description(self.description.clone().unwrap()))
     }
 
-    /// Sets the model in compaction config if not already set
-    pub fn set_compact_model_if_none(mut self) -> Self {
-        if self.compact.model.is_none() {
-            self.compact.model = Some(self.model.clone());
-        }
-        self
-    }
-
     /// Applies a safe `token_threshold` by taking the minimum of an absolute
     /// token cap and a percentage-based context-window cap.
     ///
