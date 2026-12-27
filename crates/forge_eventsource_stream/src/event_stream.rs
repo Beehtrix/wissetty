@@ -15,6 +15,10 @@ use crate::event::Event;
 use crate::parser::{RawEventLine, is_bom, is_lf, line};
 use crate::utf8_stream::{Utf8Stream, Utf8StreamError};
 
+/// Largest size in bytes of a single event. A provider can send a whole
+/// response in one event, so the limit is far above any usual event.
+const MAX_EVENT_SIZE: usize = 32 * 1024 * 1024;
+
 #[derive(Default, Debug)]
 struct EventBuilder {
     event: Event,
@@ -135,6 +139,10 @@ pub struct EventStream<S> {
     #[pin]
     stream: Utf8Stream<S>,
     buffer: String,
+    // Whether `buffer` may hold a complete line. Without it, every chunk of a
+    // long line would parse the line from its start again.
+    has_line: bool,
+    max_event_size: usize,
     builder: EventBuilder,
     state: EventStreamState,
     last_event_id: String,
@@ -147,6 +155,8 @@ impl<S> EventStream<S> {
         Self {
             stream: Utf8Stream::new(stream),
             buffer: String::new(),
+            has_line: false,
+            max_event_size: MAX_EVENT_SIZE,
             builder: EventBuilder::default(),
             state: EventStreamState::NotStarted,
             last_event_id: String::new(),
@@ -163,6 +173,12 @@ impl<S> EventStream<S> {
     pub fn last_event_id(&self) -> &str {
         &self.last_event_id
     }
+
+    #[cfg(test)]
+    fn max_event_size(mut self, size: usize) -> Self {
+        self.max_event_size = size;
+        self
+    }
 }
 
 /// Error thrown while parsing an event line
@@ -172,6 +188,9 @@ pub enum EventStreamError<E> {
     Utf8(FromUtf8Error),
     /// Source stream is not a valid EventStream
     Parser(NomError<String>),
+    /// A single event is larger than the limit in bytes. The stream ends after
+    /// this error.
+    EventTooLarge(usize),
     /// Underlying source stream error
     Transport(E),
 }
@@ -199,6 +218,9 @@ where
         match self {
             Self::Utf8(err) => f.write_fmt(format_args!("UTF8 error: {}", err)),
             Self::Parser(err) => f.write_fmt(format_args!("Parse error: {}", err)),
+            Self::EventTooLarge(limit) => f.write_fmt(format_args!(
+                "Event is larger than the limit of {limit} bytes"
+            )),
             Self::Transport(err) => f.write_fmt(format_args!("Transport error: {}", err)),
         }
     }
@@ -243,13 +265,15 @@ where
     fn poll_next(self: Pin<&mut Self>, cx: &mut Context) -> Poll<Option<Self::Item>> {
         let mut this = self.project();
 
-        match parse_event(this.buffer, this.builder) {
-            Ok(Some(event)) => {
-                *this.last_event_id = event.id.clone();
-                return Poll::Ready(Some(Ok(event)));
+        if *this.has_line {
+            match parse_event(this.buffer, this.builder) {
+                Ok(Some(event)) => {
+                    *this.last_event_id = event.id.clone();
+                    return Poll::Ready(Some(Ok(event)));
+                }
+                Err(err) => return Poll::Ready(Some(Err(err))),
+                Ok(None) => *this.has_line = false,
             }
-            Err(err) => return Poll::Ready(Some(Err(err))),
-            _ => {}
         }
 
         if this.state.is_terminated() {
@@ -269,15 +293,31 @@ where
                         *this.state = EventStreamState::Started;
                         string.strip_prefix(is_bom).unwrap_or(&string)
                     };
+                    // A CR at the end of the buffer waits for the next chunk,
+                    // which shows whether an LF belongs to it.
+                    *this.has_line = this.buffer.ends_with('\r') || slice.contains(['\r', '\n']);
                     this.buffer.push_str(slice);
 
-                    match parse_event(this.buffer, this.builder) {
-                        Ok(Some(event)) => {
-                            *this.last_event_id = event.id.clone();
-                            return Poll::Ready(Some(Ok(event)));
+                    if *this.has_line {
+                        match parse_event(this.buffer, this.builder) {
+                            Ok(Some(event)) => {
+                                *this.last_event_id = event.id.clone();
+                                return Poll::Ready(Some(Ok(event)));
+                            }
+                            Err(err) => return Poll::Ready(Some(Err(err))),
+                            Ok(None) => *this.has_line = false,
                         }
-                        Err(err) => return Poll::Ready(Some(Err(err))),
-                        _ => {}
+                    }
+
+                    // Both parts of the unfinished event count: its complete
+                    // `data` lines and the line that is still open.
+                    if this.buffer.len() + this.builder.event.data.len() > *this.max_event_size {
+                        *this.buffer = String::new();
+                        *this.builder = EventBuilder::default();
+                        *this.state = EventStreamState::Terminated;
+                        return Poll::Ready(Some(Err(EventStreamError::EventTooLarge(
+                            *this.max_event_size,
+                        ))));
                     }
                 }
                 Poll::Ready(Some(Err(err))) => return Poll::Ready(Some(Err(err.into()))),
@@ -294,6 +334,7 @@ where
 #[cfg(test)]
 mod tests {
     use futures::prelude::*;
+    use pretty_assertions::assert_eq;
 
     use super::*;
 
@@ -556,5 +597,74 @@ data: test
                 },
             ]
         );
+    }
+
+    fn message(data: &str) -> Event {
+        Event {
+            event: "message".to_string(),
+            data: data.to_string(),
+            ..Default::default()
+        }
+    }
+
+    async fn collect(
+        chunks: Vec<&'static str>,
+        max_event_size: usize,
+    ) -> Vec<Result<Event, EventStreamError<()>>> {
+        EventStream::new(futures::stream::iter(chunks).map(Ok::<_, ()>))
+            .max_event_size(max_event_size)
+            .collect()
+            .await
+    }
+
+    #[tokio::test]
+    async fn line_without_end_over_the_limit_ends_the_stream() {
+        let fixture = vec!["data: ", "12345678", "12345678", "\n\ndata: next\n\n"];
+
+        let actual = collect(fixture, 16).await;
+
+        let expected = vec![Err(EventStreamError::EventTooLarge(16))];
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn data_lines_without_event_end_over_the_limit_end_the_stream() {
+        let fixture = vec!["data: 1234567\n", "data: 1234567\n", "data: 1\n", "\n"];
+
+        let actual = collect(fixture, 16).await;
+
+        let expected = vec![Err(EventStreamError::EventTooLarge(16))];
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn small_events_are_not_added_up_for_the_limit() {
+        let fixture = vec!["data: 1234567\n\ndata: 1234567\n\n"; 10];
+
+        let actual = collect(fixture, 16).await;
+
+        let expected = (0..20).map(|_| Ok(message("1234567"))).collect::<Vec<_>>();
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn line_ends_split_across_chunks() {
+        let fixture = vec![
+            "data: a\r",
+            "\n\r",
+            "\ndata",
+            ": b",
+            "\r",
+            "data: c",
+            "\r",
+            "\r",
+            "data: d\n",
+            "\n",
+        ];
+
+        let actual = collect(fixture, 1024).await;
+
+        let expected = vec![Ok(message("a")), Ok(message("b\nc")), Ok(message("d"))];
+        assert_eq!(actual, expected);
     }
 }
