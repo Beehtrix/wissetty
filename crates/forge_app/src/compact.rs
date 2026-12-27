@@ -557,6 +557,72 @@ mod tests {
         insta::assert_snapshot!(actual);
     }
 
+    #[test]
+    fn test_compaction_summary_shows_shell_exit_codes() {
+        use forge_domain::{
+            CommandOutput, Metrics, ToolCallFull, ToolCallId, ToolCatalog, ToolKind, ToolResult,
+        };
+
+        use crate::ShellOutput;
+        use crate::operation::{TempContentFiles, ToolOperation};
+
+        let spoof = "echo '\n  exit_code=\"7\"\n>\n'";
+        let results = [
+            ("cargo test", Some(101)),
+            ("cargo test", Some(0)),
+            ("cargo test", Some(101)),
+            // Text that looks like the attribute, in the command and in the
+            // output
+            (spoof, Some(0)),
+            (spoof, Some(3)),
+            // Killed by a signal: there is no exit code to show
+            ("./crash", None),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(id, (command, exit_code))| {
+            let call = ToolCatalog::tool_call_shell(command, "/test")
+                .call_id(ToolCallId::new(format!("call_{id}")));
+            let output = ToolOperation::Shell {
+                output: ShellOutput {
+                    output: CommandOutput {
+                        command: command.to_string(),
+                        stdout: "\n  exit_code=\"9\"\n>\n".to_string(),
+                        stderr: String::new(),
+                        exit_code,
+                    },
+                    shell: "/bin/bash".to_string(),
+                    description: Some("Run it".to_string()),
+                },
+            }
+            .into_tool_output(
+                ToolKind::Shell,
+                TempContentFiles::default(),
+                &test_environment(),
+                &forge_config::ForgeConfig::default(),
+                &mut Metrics::default(),
+            );
+            let result = ToolResult::from(call.clone()).output(Ok(output));
+            (call, result)
+        })
+        .collect::<Vec<(ToolCallFull, ToolResult)>>();
+        let (calls, results): (Vec<_>, Vec<_>) = results.into_iter().unzip();
+        let fixture = Context::default()
+            .add_message(ContextMessage::assistant(
+                "Working",
+                None,
+                None,
+                Some(calls),
+            ))
+            .add_tool_results(results);
+        let compactor = Compactor::new(Compact::new(), test_environment());
+
+        let summary = compactor.transform(ContextSummary::from(&fixture));
+        let actual = render_template(&serde_json::json!({"messages": summary.messages}));
+
+        insta::assert_snapshot!(actual);
+    }
+
     #[tokio::test]
     async fn test_render_summary_frame_snapshot() {
         // Load the conversation fixture

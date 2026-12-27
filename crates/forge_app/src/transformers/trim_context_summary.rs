@@ -17,8 +17,9 @@ pub struct TrimContextSummary;
 enum Operation<'a> {
     /// File operation (read, update, remove, undo) on a specific path
     File(&'a str),
-    /// Shell command execution
-    Shell(&'a str),
+    /// Shell command execution with its exit code, so that runs with different
+    /// results are not the same operation
+    Shell(&'a str, Option<i32>),
     /// Search operation with a specific pattern
     Search(&'a str),
     /// Fetch operation for a specific URL
@@ -47,7 +48,7 @@ fn to_op(tool: &SummaryTool) -> Operation<'_> {
         SummaryTool::FileUpdate { path } => Operation::File(path),
         SummaryTool::FileRemove { path } => Operation::File(path),
         SummaryTool::Undo { path } => Operation::File(path),
-        SummaryTool::Shell { command } => Operation::Shell(command),
+        SummaryTool::Shell { command, exit_code } => Operation::Shell(command, *exit_code),
         SummaryTool::Search { pattern } => Operation::Search(pattern),
         SummaryTool::Fetch { url } => Operation::Fetch(url),
         SummaryTool::Followup { question } => Operation::Followup(question),
@@ -380,6 +381,30 @@ mod tests {
             ],
         )]);
 
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_keeps_shell_runs_with_different_exit_codes() {
+        let run = |exit_code: i32| -> SummaryMessage {
+            SummaryToolCall::shell("cargo test")
+                .tool(SummaryTool::Shell {
+                    command: "cargo test".to_string(),
+                    exit_code: Some(exit_code),
+                })
+                .into()
+        };
+        let fixture = ContextSummary::new(vec![SummaryBlock::new(
+            Role::Assistant,
+            vec![run(101), run(101), run(0), run(0), run(101)],
+        )]);
+
+        let actual = TrimContextSummary.transform(fixture);
+
+        let expected = ContextSummary::new(vec![SummaryBlock::new(
+            Role::Assistant,
+            vec![run(101), run(0), run(101)],
+        )]);
         assert_eq!(actual, expected);
     }
 

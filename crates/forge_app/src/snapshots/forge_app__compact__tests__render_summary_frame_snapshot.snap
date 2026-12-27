@@ -30,7 +30,7 @@ Now update the `From<&TextMessage>` implementation to handle optional call_id:
 ````
 Now let's run the tests to verify everything works:
 ````
-**Execute:** 
+**Execute:** (exit code 101) 
 ```
 cargo test --package forge_domain --lib compact::summary
 ```
@@ -320,7 +320,7 @@ Let me fix those mutable warnings and then run the actual summary tests:
 ````
 Now let me run just the summary tests to verify they work:
 ````
-**Execute:** 
+**Execute:** (exit code 1) 
 ```
 cargo test --package forge_domain --lib summary::tests -- --nocapture 2>&1 | grep -A 5 "test result"
 ```

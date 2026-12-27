@@ -104,7 +104,7 @@ impl SummaryToolCall {
     pub fn shell(command: impl Into<String>) -> Self {
         Self {
             id: None,
-            tool: SummaryTool::Shell { command: command.into() },
+            tool: SummaryTool::Shell { command: command.into(), exit_code: None },
             is_success: Some(true),
         }
     }
@@ -173,19 +173,47 @@ impl SummaryToolCall {
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SummaryTool {
-    FileRead { path: String },
-    FileUpdate { path: String },
-    FileRemove { path: String },
-    Shell { command: String },
-    Search { pattern: String },
-    Undo { path: String },
-    Fetch { url: String },
-    Followup { question: String },
-    Plan { plan_name: String },
-    Skill { name: String },
-    Task { agent_id: String },
-    Mcp { name: String },
-    TodoWrite { changes: Vec<TodoChange> },
+    FileRead {
+        path: String,
+    },
+    FileUpdate {
+        path: String,
+    },
+    FileRemove {
+        path: String,
+    },
+    Shell {
+        command: String,
+        /// The exit code, or `None` if the result does not contain one
+        exit_code: Option<i32>,
+    },
+    Search {
+        pattern: String,
+    },
+    Undo {
+        path: String,
+    },
+    Fetch {
+        url: String,
+    },
+    Followup {
+        question: String,
+    },
+    Plan {
+        plan_name: String,
+    },
+    Skill {
+        name: String,
+    },
+    Task {
+        agent_id: String,
+    },
+    Mcp {
+        name: String,
+    },
+    TodoWrite {
+        changes: Vec<TodoChange>,
+    },
     TodoRead,
 }
 
@@ -287,11 +315,35 @@ impl From<&Context> for ContextSummary {
                     && let Some(result) = tool_results.get(call_id)
                 {
                     tool_data.is_success = Some(!result.is_error());
+                    if let SummaryTool::Shell { command, exit_code } = &mut tool_data.tool {
+                        *exit_code = shell_exit_code(result, command);
+                    }
                 }
             });
 
         ContextSummary { messages }
     }
+}
+
+/// Reads the exit code from the opening `shell_output` element of a shell
+/// result.
+///
+/// Attribute values are not escaped, so the known command is skipped first and
+/// nothing after the opening element is read. Returns `None` if the result has
+/// no exit code or another format.
+fn shell_exit_code(result: &ToolResult, command: &str) -> Option<i32> {
+    result
+        .output
+        .as_str()?
+        .strip_prefix("<shell_output\n  command=\"")?
+        .strip_prefix(command)?
+        .strip_prefix("\"\n")?
+        .lines()
+        .take_while(|line| *line != ">")
+        .filter_map(|line| line.strip_prefix("  exit_code=\"")?.strip_suffix('"'))
+        .last()?
+        .parse()
+        .ok()
 }
 
 /// Extracts summary messages from a text message, using current_todos for diff
@@ -339,7 +391,9 @@ fn extract_tool_info(call: &ToolCallFull, current_todos: &[Todo]) -> Option<Summ
                 Some(SummaryTool::FileUpdate { path: input.file_path })
             }
             ToolCatalog::Remove(input) => Some(SummaryTool::FileRemove { path: input.path }),
-            ToolCatalog::Shell(input) => Some(SummaryTool::Shell { command: input.command }),
+            ToolCatalog::Shell(input) => {
+                Some(SummaryTool::Shell { command: input.command, exit_code: None })
+            }
             ToolCatalog::FsSearch(input) => {
                 // Use glob, file_type, or pattern as the search identifier
                 let pattern = input.glob.or(input.file_type).unwrap_or(input.pattern);
@@ -906,7 +960,7 @@ mod tests {
 
         let expected = Block::ToolCall(SummaryToolCall {
             id: None,
-            tool: SummaryTool::Shell { command: "cargo build".to_string() },
+            tool: SummaryTool::Shell { command: "cargo build".to_string(), exit_code: None },
             is_success: Some(true),
         });
 

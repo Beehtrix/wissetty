@@ -26,7 +26,7 @@ Use the following summary frames as the authoritative reference for all coding s
 {{else if tool_call.tool.skill}}
 **Skill:** `{{tool_call.tool.skill.name}}`{{> status}}
 {{else if tool_call.tool.shell}}
-**Execute:**{{> status}} 
+**Execute:**{{> status}}{{#if tool_call.tool.shell.exit_code}} (exit code {{tool_call.tool.shell.exit_code}}){{/if}} 
 ```
 {{tool_call.tool.shell.command}}
 ```
