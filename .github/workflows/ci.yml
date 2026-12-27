@@ -270,5 +270,58 @@ jobs:
       run: |-
         brew install bash
         WISSETTY_TEST_BASH="$(brew --prefix)/bin/bash" WISSETTY_TEST_BASH_VERSION=5 cargo test --locked -p forge_main --test bash
+  powershell_test:
+    name: Test PowerShell Plugin (${{ matrix.powershell }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        os:
+        - ubuntu-latest
+        - windows-latest
+        powershell:
+        - 7.4.22
+        - 7.7.1
+      fail-fast: false
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: 'false'
+    - name: Setup Rust Toolchain
+      uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410
+      with:
+        toolchain: stable
+        build-warnings: warn
+    - name: Download PowerShell
+      run: ./scripts/powershell-test-tools.sh "$POWERSHELL_VERSION_TO_TEST" "$RUNNER_TEMP/pwsh"
+      shell: bash
+      env:
+        POWERSHELL_VERSION_TO_TEST: ${{ matrix.powershell }}
+    - name: Test in a Terminal
+      run: cargo test --locked -p forge_main --features powershell --test powershell
+      env:
+        WISSETTY_TEST_PWSH: ${{ runner.temp }}/pwsh/pwsh${{ runner.os == 'Windows' && '.exe' || '' }}
+    - name: Test Setup and Previews
+      if: runner.os == 'Windows'
+      run: 'cargo test --locked -p forge_main -p forge_select --lib -- shell:: completer:: conversation_selector:: preview::'
+    - name: Test the Installation
+      if: runner.os == 'Windows'
+      run: |-
+        cargo build --locked -p forge_main
+        if ($LASTEXITCODE) { throw 'The build failed' }
+        $env:PATH = "$PWD\target\debug;$env:RUNNER_TEMP\pwsh;$env:PATH"
+        $null | wissetty zsh plugin
+        if ($LASTEXITCODE -eq 0) { throw 'The program contains the ZSH plugin' }
+        foreach ($run in 1, 2) {
+            $null | wissetty setup
+            if ($LASTEXITCODE) { throw 'The setup failed' }
+        }
+        $file = pwsh -NoProfile -Command '$PROFILE'
+        $blocks = @(Select-String -LiteralPath $file -SimpleMatch '# >>> wissetty initialize >>>').Count
+        if ($blocks -ne 1) { throw "The profile contains $blocks blocks" }
+        $message = powershell.exe -NoProfile -Command '$null | wissetty powershell plugin | Out-String | Invoke-Expression' | Out-String
+        if ($message -notmatch 'needs PowerShell 7\.4') { throw "Windows PowerShell shows: $message" }
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

@@ -3,7 +3,9 @@ use std::io::IsTerminal;
 use anyhow::Result;
 use console::strip_ansi_codes;
 
-use crate::preview::{PreviewLayout, PreviewPlacement, SelectMode, SelectRow, SelectUiOptions};
+use crate::preview::{
+    PreviewFn, PreviewLayout, PreviewPlacement, SelectMode, SelectRow, SelectUiOptions,
+};
 
 /// Builder for select prompts with fuzzy search.
 pub struct SelectBuilder<T> {
@@ -14,7 +16,7 @@ pub struct SelectBuilder<T> {
     pub(crate) help_message: Option<&'static str>,
     pub(crate) initial_text: Option<String>,
     pub(crate) header_lines: usize,
-    pub(crate) preview: Option<String>,
+    pub(crate) preview: Option<PreviewFn>,
     pub(crate) preview_window: Option<String>,
 }
 
@@ -25,9 +27,10 @@ impl<T: 'static> SelectBuilder<T> {
         self
     }
 
-    /// Set a preview command shown in a side panel as the user navigates items.
-    pub fn with_preview(mut self, command: impl Into<String>) -> Self {
-        self.preview = Some(command.into());
+    /// Set a function whose text is shown in a side panel as the user navigates
+    /// items.
+    pub fn with_preview(mut self, preview: PreviewFn) -> Self {
+        self.preview = Some(preview);
         self
     }
 

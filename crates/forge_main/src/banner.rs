@@ -115,6 +115,11 @@ pub fn display(cli_mode: bool) -> io::Result<()> {
 
 /// Encourages users to use the shell plugin for a better experience.
 fn display_shell_encouragement() {
+    let shells = if cfg!(windows) {
+        "PowerShell"
+    } else {
+        "ZSH or Bash"
+    };
     let tip = DisplayBox::new(vec![
         format!(
             "{} {}",
@@ -124,7 +129,7 @@ fn display_shell_encouragement() {
         format!(
             "{} {} {}",
             "·".dimmed(),
-            "Set it up for ZSH or Bash:".dimmed(),
+            format!("Set it up for {shells}:").dimmed(),
             "wissetty setup".bold().green(),
         ),
         format!(

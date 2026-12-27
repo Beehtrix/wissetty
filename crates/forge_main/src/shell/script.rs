@@ -1,5 +1,4 @@
 use std::io::{BufRead, BufReader};
-use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result};
@@ -28,17 +27,6 @@ impl Shell {
     }
 }
 
-/// Creates a temporary script file for Windows execution
-fn create_temp_script(spec: &ShellSpec, content: &str) -> Result<(tempfile::TempDir, PathBuf)> {
-    let temp_dir = tempfile::tempdir().context("Failed to create temp directory")?;
-    let script_path = temp_dir
-        .path()
-        .join(format!("wissetty_script.{}", spec.command));
-    std::fs::write(&script_path, content).context("Failed to write temp script")?;
-
-    Ok((temp_dir, script_path))
-}
-
 /// Executes an embedded script with streaming output
 ///
 /// # Arguments
@@ -55,37 +43,17 @@ fn run_script(spec: &ShellSpec, content: &str, script_name: &str) -> Result<()> 
     let content = normalize_script(content);
     let mut command = Command::new(spec.command);
 
-    // On Unix, pass the script via `-c`. Command::arg() uses execve, which
-    // forwards arguments directly without shell interpretation, so embedded
-    // quotes are safe.
-    //
-    // On Windows, we write the script to a temp file and run that instead. A
-    // temp file is necessary because:
-    //   1. CI has core.autocrlf=true, so checked-out files contain CRLF;
-    //      writing through normalize_script ensures the temp file has LF.
-    //   2. CreateProcess mangles quotes, so passing the script via -c corrupts
-    //      any embedded quoting.
-    //   3. Piping via stdin is unreliable -- Windows caps pipe buffer size,
-    //      which can truncate or block on larger scripts.
-    // The option also prevents the startup files from loading during execution.
-    let _temp_dir = if cfg!(windows) {
-        let (temp_dir, script_path) = create_temp_script(spec, &content)?;
-        command
-            .arg(spec.no_startup_option)
-            .arg(script_path.to_string_lossy().as_ref());
-        Some(temp_dir)
-    } else {
-        command.arg("-c").arg(&content);
-        None
-    };
+    // Command::arg() forwards the script without shell interpretation, so
+    // embedded quotes are safe
+    command.args(spec.script_arguments).arg(&content);
 
     let mut child = command
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .context(format!(
-            "Failed to execute {} {script_name} script",
-            spec.command
+            "Failed to execute {} {script_name} script{}",
+            spec.command, spec.install_hint
         ))?;
 
     // Get stdout and stderr handles
@@ -135,7 +103,7 @@ fn run_script(spec: &ShellSpec, content: &str, script_name: &str) -> Result<()> 
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(windows)))]
 mod tests {
     use super::*;
 

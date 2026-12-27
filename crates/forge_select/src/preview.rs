@@ -20,6 +20,9 @@ use derive_setters::Setters;
 use nucleo::pattern::{CaseMatching, Normalization};
 use nucleo::{Config as NucleoConfig, Nucleo, Utf32String};
 
+/// Returns the text of the preview pane for a row.
+pub type PreviewFn = fn(&SelectRow) -> String;
+
 /// Row rendered by the shared selector UI.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SelectRow {
@@ -223,8 +226,9 @@ pub struct SelectUiOptions {
     pub header_lines: usize,
     /// Selection mode.
     pub mode: SelectMode,
-    /// Optional shell command used to render the selected row preview.
-    pub preview: Option<String>,
+    /// Optional function that returns the preview of the selected row.
+    #[setters(into = false)]
+    pub preview: Option<PreviewFn>,
     /// Preview pane layout.
     pub preview_layout: PreviewLayout,
     /// Optional raw value to focus initially.
@@ -324,14 +328,13 @@ fn run_select_ui_values(options: SelectUiOptions) -> anyhow::Result<Option<Vec<S
     let guard = TerminalGuard::enter()?;
     let mut stderr = io::BufWriter::new(io::stderr());
     let prompt = prompt.unwrap_or_else(|| "❯ ".to_string());
-    let preview_command = preview.unwrap_or_default();
     let initial_matched_rows = matched_rows(&matcher);
-    // When a preview command is present, reserve the maximum available viewport
+    // When there is a preview, reserve the maximum available viewport
     // height upfront. Without this, the initial reservation (calculated with
     // zero preview lines) is too small: once a preview renders it consumes the
     // configured percentage of the reserved space and leaves only 1–2 rows for
     // the list, even when many items match.
-    let initial_desired_height = if !preview_command.is_empty() {
+    let initial_desired_height = if preview.is_some() {
         u16::MAX
     } else {
         desired_select_viewport_height(
@@ -399,14 +402,15 @@ fn run_select_ui_values(options: SelectUiOptions) -> anyhow::Result<Option<Vec<S
             .unwrap_or_default();
         if preview_key != last_preview_key {
             preview_cache = selected_row
-                .map(|row| render_preview(&preview_command, row))
+                .zip(preview)
+                .map(|(row, preview)| preview(row))
                 .unwrap_or_else(|| "No matches".to_string());
             preview_scroll_offset = 0;
             last_preview_key = preview_key;
             needs_render = true;
         }
 
-        let rendered_preview = if preview_command.is_empty() {
+        let rendered_preview = if preview.is_none() {
             ""
         } else {
             &preview_cache
@@ -448,7 +452,7 @@ fn run_select_ui_values(options: SelectUiOptions) -> anyhow::Result<Option<Vec<S
                         &mut query,
                         matched_rows.len(),
                         &mut selected_index,
-                        !preview_command.is_empty(),
+                        preview.is_some(),
                     ) {
                         PickerAction::Continue => {
                             needs_render = true;
@@ -537,7 +541,7 @@ fn run_select_ui_values(options: SelectUiOptions) -> anyhow::Result<Option<Vec<S
                     }
                 }
                 Event::Mouse(mouse) => {
-                    if !preview_command.is_empty()
+                    if preview.is_some()
                         && mouse_over_preview(
                             mouse.column,
                             mouse.row,
@@ -583,7 +587,7 @@ fn run_select_ui_values(options: SelectUiOptions) -> anyhow::Result<Option<Vec<S
             }
         }
 
-        if !preview_command.is_empty() {
+        if preview.is_some() {
             let clamped_offset = preview_scroll_offset.min(max_preview_scroll_offset(
                 &preview_cache,
                 header_rows.len(),
@@ -816,46 +820,28 @@ fn matched_rows(matcher: &Nucleo<SelectRow>) -> Vec<&SelectRow> {
         .collect()
 }
 
-fn render_preview(command: &str, row: &SelectRow) -> String {
-    if command.trim().is_empty() {
-        return String::new();
-    }
-
-    let substituted = substitute_preview_command(command, row);
-    let output = Command::new("/bin/sh")
-        .arg("-c")
-        .arg(&substituted)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output();
-
-    match output {
-        Ok(output) => {
-            let mut rendered = output.stdout.to_str_lossy().into_owned();
-            let stderr = output.stderr.to_str_lossy();
-            if !stderr.is_empty() {
-                if !rendered.is_empty() && !rendered.ends_with('\n') {
-                    rendered.push('\n');
-                }
-                rendered.push_str(&stderr);
-            }
-            rendered
+/// Runs a program for a preview and returns its output, followed by its
+/// errors.
+///
+/// # Arguments
+///
+/// * `command` - Program with its arguments. No shell is involved, so names
+///   with quotes or spaces need no escaping
+///
+/// # Errors
+///
+/// Fails when the program cannot be started.
+pub fn preview_output(command: &mut Command) -> io::Result<String> {
+    let output = command.stdin(Stdio::null()).output()?;
+    let mut rendered = output.stdout.to_str_lossy().into_owned();
+    let stderr = output.stderr.to_str_lossy();
+    if !stderr.is_empty() {
+        if !rendered.is_empty() && !rendered.ends_with('\n') {
+            rendered.push('\n');
         }
-        Err(error) => format!("Preview command failed: {error}"),
+        rendered.push_str(&stderr);
     }
-}
-
-fn substitute_preview_command(command: &str, row: &SelectRow) -> String {
-    let mut rendered = command.replace("{}", &shell_escape(&row.raw));
-    for (index, field) in row.fields.iter().enumerate() {
-        let token = format!("{{{}}}", index + 1);
-        rendered = rendered.replace(&token, &shell_escape(field));
-    }
-    rendered
-}
-
-fn shell_escape(value: &str) -> String {
-    format!("'{}'", value.replace('\'', "'\\''"))
+    Ok(rendered)
 }
 
 struct PreviewUi<'a> {

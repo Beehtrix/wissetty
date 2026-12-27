@@ -1,8 +1,10 @@
+use std::process::Command;
+
 use anyhow::Result;
 use chrono::Utc;
 use forge_api::Conversation;
 use forge_domain::ConversationId;
-use forge_select::{ForgeWidget, PreviewLayout, PreviewPlacement, SelectRow};
+use forge_select::{ForgeWidget, PreviewLayout, PreviewPlacement, SelectRow, preview_output};
 
 use crate::display_constants::markers;
 use crate::info::Info;
@@ -16,7 +18,7 @@ impl ConversationSelector {
     /// Select a conversation from the provided list using a custom TUI with
     /// a preview pane showing conversation details.
     ///
-    /// The preview command uses `wissetty conversation info` and
+    /// The preview uses `wissetty conversation info` and
     /// `wissetty conversation show` to display the selected conversation's
     /// metadata and last message side-by-side with the picker list.
     ///
@@ -82,9 +84,8 @@ impl ConversationSelector {
         }
 
         // Build SelectRow items for the shared Rust selector UI.
-        // Each row stores the UUID in `fields[0]` so that `{1}` in the preview
-        // command resolves to the conversation ID. The `raw` field is what gets
-        // returned on selection (the UUID).
+        // The `raw` field with the UUID is what the preview uses and what gets
+        // returned on selection.
         let mut rows: Vec<SelectRow> = Vec::with_capacity(all_lines.len());
 
         // Header row (non-selectable via header_lines=1)
@@ -111,15 +112,11 @@ impl ConversationSelector {
             .map(|c| (c.id.to_string(), c.clone()))
             .collect();
 
-        let preview_command =
-            "CLICOLOR_FORCE=1 wissetty conversation info {1}; echo; CLICOLOR_FORCE=1 wissetty conversation show {1}"
-                .to_string();
-
         let selected_uuid = tokio::task::spawn_blocking(move || -> Result<Option<String>> {
             Ok(ForgeWidget::select_rows("Conversation", rows)
                 .query(query)
                 .header_lines(1_usize)
-                .preview(Some(preview_command))
+                .preview(Some(preview_conversation))
                 .preview_layout(PreviewLayout { placement: PreviewPlacement::Bottom, percent: 60 })
                 .prompt()?
                 .map(|row| row.raw))
@@ -128,6 +125,23 @@ impl ConversationSelector {
 
         Ok(selected_uuid.and_then(|uuid| conv_map.get(&uuid).cloned()))
     }
+}
+
+/// Returns the details and the last message of a conversation.
+fn preview_conversation(row: &SelectRow) -> String {
+    ["info", "show"]
+        .map(|subcommand| {
+            std::env::current_exe()
+                .and_then(|executable| {
+                    preview_output(Command::new(executable).env("CLICOLOR_FORCE", "1").args([
+                        "conversation",
+                        subcommand,
+                        &row.raw,
+                    ]))
+                })
+                .unwrap_or_else(|error| error.to_string())
+        })
+        .join("\n")
 }
 
 #[cfg(test)]

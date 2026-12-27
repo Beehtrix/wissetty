@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Interactive | `wissetty` | Longer work with many steps in one conversation |
 | One-shot | `wissetty -p "…"` or a pipe | A single question, scripts |
-| Shell | `: your question` at the shell prompt | Asking while you work in [ZSH](zsh.md) or [Bash](bash.md) |
+| Shell | `: your question` at the shell prompt | Asking while you work in [ZSH](zsh.md), [Bash](bash.md) or [PowerShell](powershell.md) |
 
 All three use the same settings and the same conversations, so you can start in one and continue in another.
 

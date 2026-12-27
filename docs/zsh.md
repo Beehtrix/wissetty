@@ -4,7 +4,7 @@ The ZSH plugin adds a `:` prefix to your normal shell. A line that starts with `
 
 ## Set up the plugin and theme
 
-The plugin is for ZSH on Linux, macOS and WSL. For Bash, see [Bash integration](bash.md); there is no version for PowerShell or `cmd.exe`. You need ZSH 5.0 or newer and [Oh My Zsh](https://ohmyz.sh/) with the plugins [zsh-autosuggestions](https://github.com/zsh-users/zsh-autosuggestions) and [zsh-syntax-highlighting](https://github.com/zsh-users/zsh-syntax-highlighting) installed. Then run:
+The plugin is for ZSH on Linux, macOS and WSL. For other shells, see [Bash integration](bash.md) and, on Windows, [PowerShell integration](powershell.md); there is no version for `cmd.exe`. You need ZSH 5.0 or newer and [Oh My Zsh](https://ohmyz.sh/) with the plugins [zsh-autosuggestions](https://github.com/zsh-users/zsh-autosuggestions) and [zsh-syntax-highlighting](https://github.com/zsh-users/zsh-syntax-highlighting) installed. Then run:
 
 ```bash
 wissetty zsh setup

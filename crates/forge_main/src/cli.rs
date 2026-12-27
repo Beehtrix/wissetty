@@ -112,12 +112,19 @@ pub enum TopLevelCommand {
     Agent(AgentCommandGroup),
 
     /// Generate shell extension scripts.
+    #[cfg(not(windows))]
     #[command(subcommand, alias = "extension")]
     Zsh(ShellCommandGroup),
 
     /// Generate shell extension scripts for Bash.
+    #[cfg(not(windows))]
     #[command(subcommand)]
     Bash(ShellCommandGroup),
+
+    /// Generate shell extension scripts for PowerShell.
+    #[cfg(any(windows, feature = "powershell"))]
+    #[command(subcommand, name = "powershell")]
+    PowerShell(ShellCommandGroup),
 
     /// List agents, models, providers, tools, or MCP servers.
     List(ListCommandGroup),
@@ -170,11 +177,11 @@ pub enum TopLevelCommand {
     Update(UpdateArgs),
 
     /// Setup shell integration by updating the startup file of your shell with
-    /// plugin and theme (alias for `zsh setup` and `bash setup`).
+    /// plugin and theme (alias for the `setup` command of that shell).
     Setup(ShellArgs),
 
-    /// Run diagnostics on shell environment (alias for `zsh doctor` and `bash
-    /// doctor`).
+    /// Run diagnostics on shell environment (alias for the `doctor` command of
+    /// your shell).
     Doctor(ShellArgs),
 
     /// Stream Wissetty log output (defaults to the most recent log file).
@@ -1512,6 +1519,7 @@ mod tests {
         assert_eq!(porcelain, true);
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn test_prompt_command() {
         let fixture = Cli::parse_from(["wissetty", "zsh", "rprompt"]);
@@ -1859,6 +1867,7 @@ mod tests {
         assert_eq!(actual, expected);
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn test_terminal_theme_zsh() {
         let fixture = Cli::parse_from(["wissetty", "zsh", "theme"]);
@@ -1871,6 +1880,7 @@ mod tests {
         assert_eq!(actual, true);
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn test_terminal_plugin_zsh() {
         let fixture = Cli::parse_from(["wissetty", "zsh", "plugin"]);
@@ -1883,6 +1893,7 @@ mod tests {
         assert_eq!(actual, true);
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn test_zsh_doctor() {
         let fixture = Cli::parse_from(["wissetty", "zsh", "doctor"]);
@@ -1895,6 +1906,7 @@ mod tests {
         assert_eq!(actual, true);
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn test_zsh_setup() {
         let fixture = Cli::parse_from(["wissetty", "zsh", "setup"]);
@@ -1907,6 +1919,7 @@ mod tests {
         assert_eq!(actual, true);
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn test_zsh_keyboard() {
         let fixture = Cli::parse_from(["wissetty", "zsh", "keyboard"]);
@@ -1919,6 +1932,7 @@ mod tests {
         assert_eq!(actual, true);
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn test_zsh_format() {
         let fixture = Cli::parse_from(["wissetty", "zsh", "format", "--buffer", "hello world"]);
@@ -1929,6 +1943,33 @@ mod tests {
             _ => false,
         };
         assert_eq!(actual, true);
+    }
+
+    #[cfg(any(windows, feature = "powershell"))]
+    #[test]
+    fn test_powershell_command() {
+        let fixture = Cli::parse_from(["wissetty", "powershell", "plugin"]);
+        let actual = matches!(
+            fixture.subcommands,
+            Some(TopLevelCommand::PowerShell(ShellCommandGroup::Plugin))
+        );
+        assert!(actual);
+    }
+
+    #[cfg(not(any(windows, feature = "powershell")))]
+    #[test]
+    fn test_powershell_is_not_part_of_other_binaries() {
+        let actual = Cli::try_parse_from(["wissetty", "powershell", "plugin"]).is_err();
+        assert!(actual);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_windows_has_no_other_shells() {
+        let actual = ["zsh", "bash", "extension"]
+            .map(|shell| Cli::try_parse_from(["wissetty", shell, "plugin"]).is_err());
+        let expected = [true, true, true];
+        assert_eq!(actual, expected);
     }
 
     #[test]

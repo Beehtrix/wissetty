@@ -26,10 +26,15 @@ impl PromptColor {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PromptStyle {
     /// ZSH prompt escapes such as `%F{2}`, which ZSH itself interprets.
+    #[cfg(not(windows))]
     Zsh,
     /// ANSI colors between the bytes that Readline uses to mark text without
     /// width.
+    #[cfg(not(windows))]
     Bash,
+    /// Plain ANSI colors. PSReadLine finds the width itself.
+    #[cfg(any(windows, feature = "powershell"))]
+    PowerShell,
 }
 
 impl PromptStyle {
@@ -65,6 +70,7 @@ impl StyledText {
         self
     }
 
+    #[cfg(not(windows))]
     fn fmt_zsh(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.bold {
             write!(f, "%B")?;
@@ -85,7 +91,8 @@ impl StyledText {
         Ok(())
     }
 
-    fn fmt_bash(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    /// Writes ANSI colors, each between the two given marks.
+    fn fmt_ansi(&self, f: &mut fmt::Formatter<'_>, start: &str, end: &str) -> fmt::Result {
         // A control character in a name could end the marked part or move the
         // cursor
         let text: String = self.text.chars().filter(|c| !c.is_control()).collect();
@@ -100,15 +107,23 @@ impl StyledText {
         if codes.is_empty() {
             return write!(f, "{text}");
         }
-        write!(f, "\x01\x1b[{}m\x02{text}\x01\x1b[0m\x02", codes.join(";"))
+        write!(
+            f,
+            "{start}\x1b[{}m{end}{text}{start}\x1b[0m{end}",
+            codes.join(";")
+        )
     }
 }
 
 impl Display for StyledText {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.style {
+            #[cfg(not(windows))]
             PromptStyle::Zsh => self.fmt_zsh(f),
-            PromptStyle::Bash => self.fmt_bash(f),
+            #[cfg(not(windows))]
+            PromptStyle::Bash => self.fmt_ansi(f, "\x01", "\x02"),
+            #[cfg(any(windows, feature = "powershell"))]
+            PromptStyle::PowerShell => self.fmt_ansi(f, "", ""),
         }
     }
 }
@@ -119,6 +134,7 @@ mod tests {
 
     use super::*;
 
+    #[cfg(not(windows))]
     #[test]
     fn test_zsh_plain_text() {
         let actual = PromptStyle::Zsh.text("hello").to_string();
@@ -126,6 +142,7 @@ mod tests {
         assert_eq!(actual, expected);
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn test_zsh_bold() {
         let actual = PromptStyle::Zsh.text("hello").bold().to_string();
@@ -133,6 +150,7 @@ mod tests {
         assert_eq!(actual, expected);
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn test_zsh_bold_and_color() {
         let fixture = PromptStyle::Zsh.text("hello").bold().fg(PromptColor::WHITE);
@@ -141,6 +159,7 @@ mod tests {
         assert_eq!(actual, expected);
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn test_zsh_color() {
         let fixture = PromptStyle::Zsh.text("hello").fg(PromptColor::DIMMED);
@@ -149,6 +168,7 @@ mod tests {
         assert_eq!(actual, expected);
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn test_bash_styles() {
         let fixture = [
@@ -171,12 +191,28 @@ mod tests {
         assert_eq!(actual, expected);
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn test_bash_drops_control_characters_only() {
         let actual = PromptStyle::Bash
             .text("a\x1b[2J\x02b\nc\u{9b}d $(id) `id` \\w")
             .to_string();
         let expected = "a[2Jbcd $(id) `id` \\w";
+        assert_eq!(actual, expected);
+    }
+
+    #[cfg(any(windows, feature = "powershell"))]
+    #[test]
+    fn test_powershell_styles() {
+        let fixture = [
+            PromptStyle::PowerShell.text("a\x1b[2J"),
+            PromptStyle::PowerShell
+                .text("hello")
+                .bold()
+                .fg(PromptColor::WHITE),
+        ];
+        let actual = fixture.map(|text| text.to_string());
+        let expected = ["a[2J", "\x1b[1;38;5;15mhello\x1b[0m"].map(String::from);
         assert_eq!(actual, expected);
     }
 }

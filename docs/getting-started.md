@@ -7,7 +7,7 @@ This page takes you from installation to a first answer, and explains how to upd
 - An account or API key for at least one [AI provider](providers.md), or a local model server such as Ollama
 - Linux, macOS, or Windows 10 or newer, on an x86-64 or ARM64 processor. [Differences between systems](#differences-between-systems) lists what does not work the same everywhere.
 - Git, for commit messages, sandboxes and the project overview the agent receives
-- ZSH 5.0 or Bash 4.4 or newer, only for the optional [ZSH](zsh.md) or [Bash](bash.md) integration
+- ZSH 5.0, Bash 4.4 or, on Windows, PowerShell 7.4 or newer, only for the optional [ZSH](zsh.md), [Bash](bash.md) or [PowerShell](powershell.md) integration
 - A [Nerd Font](https://www.nerdfonts.com/), only for the icons. Set `NERD_FONT=0` if your terminal shows boxes instead of icons.
 
 ## Prepare your system
@@ -80,7 +80,7 @@ The agent can change files and run commands with your user's rights, and by defa
 Next steps:
 
 - [Usage](usage.md) describes the three ways to work with Wissetty.
-- The [ZSH](zsh.md) and [Bash](bash.md) integrations let you type `: your question` at the normal shell prompt. Set them up with `wissetty zsh setup` or `wissetty bash setup`.
+- The [ZSH](zsh.md), [Bash](bash.md) and [PowerShell](powershell.md) integrations let you type `: your question` at the normal shell prompt. Set them up with `wissetty setup`.
 - [Customization](customization.md) explains how to give the agent instructions for your project.
 
 ## Differences between systems
@@ -88,7 +88,7 @@ Next steps:
 | | Linux and macOS | Windows |
 | --- | --- | --- |
 | Shell that runs the agent's commands | `$SHELL`, otherwise `/bin/sh` | `%COMSPEC%`, normally `cmd.exe`, also when you start Wissetty in PowerShell |
-| `:` prefix in the shell | In [ZSH](zsh.md) and [Bash](bash.md) | Not in `cmd.exe` or PowerShell. Use the interactive mode or `wissetty -p`, or run Wissetty in WSL |
+| `:` prefix in the shell | In [ZSH](zsh.md) and [Bash](bash.md) | In [PowerShell](powershell.md) 7.4 or newer. Not in `cmd.exe`, Windows PowerShell 5.1 or Git Bash; use the interactive mode or `wissetty -p` there. In WSL, ZSH and Bash work as on Linux |
 | `wissetty logs` | Works | Needs a `tail` program in the `PATH`. Without it, `wissetty logs --list` shows the files to open |
 | Credential files | Readable only by you | Get the permissions of the data directory |
 | Data directory | `~/.wissetty` | `%USERPROFILE%\.wissetty` |
@@ -108,7 +108,7 @@ Open a new terminal afterwards if you use the shell plugin.
 
 ## Uninstall and manage local data
 
-1. If you use the ZSH or Bash integration, remove the lines from `# >>> wissetty initialize >>>` to `# <<< wissetty initialize <<<` from your `.zshrc` or `.bashrc`.
+1. If you use a shell integration, remove the lines from `# >>> wissetty initialize >>>` to `# <<< wissetty initialize <<<` from your `.zshrc`, `.bashrc` or PowerShell profile (`$PROFILE`).
 2. Remove the program:
 
    ```bash

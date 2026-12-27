@@ -1,0 +1,711 @@
+---
+source: crates/forge_main/src/shell/plugin.rs
+expression: plugin
+---
+using namespace System.Management.Automation
+using namespace System.Management.Automation.Language
+if ($PSVersionTable.PSVersion -lt [version]'7.4') {
+    Write-Warning "Wissetty needs PowerShell 7.4 or later, this is $($PSVersionTable.PSVersion). Get it from https://aka.ms/powershell"
+    return
+}
+$wissettyArguments = @([Environment]::GetCommandLineArgs() | Select-Object -Skip 1)
+if (-not ($wissettyArguments -match '^(--?|/)noe') -and
+    ($wissettyArguments -match '^(--?|/)(c|co|com.*|cwa|f|fi.*|e|ec|en.*|noni.*)$|\.ps1$')) {
+    return
+}
+if (-not (Get-Module PSReadLine)) {
+    return
+}
+New-Module -Name Wissetty -ScriptBlock {
+    Set-StrictMode -Off
+    $script:ErrorActionPreference = 'Continue'
+    $script:Executable = 'C:\it''s here\wissetty.exe'
+function _wissetty_action_login([string]$Text) {
+    $provider = _wissetty_select provider $Text
+    if (-not $provider) { return }
+    _wissetty_exec provider, login, $provider
+    if ($ExitCode -ne 0) { return }
+    if ($SessionModel -or $SessionProvider) {
+        $active = _wissetty_query config, get, provider
+        if (($active -replace '[^a-zA-Z0-9]') -eq ($provider -replace '[^a-zA-Z0-9]')) {
+            $script:SessionModel = ''
+            $script:SessionProvider = ''
+        }
+    }
+}
+function _wissetty_action_logout([string]$Text) {
+    $provider = _wissetty_select provider, --configured $Text
+    if ($provider) { _wissetty_exec provider, logout, $provider }
+}
+function _wissetty_action_agent([string]$Text) {
+    $agent = $Text
+    if ($agent) {
+        $lines = (_wissetty_query list, agents, --porcelain) -split '\r?\n' | Select-Object -Skip 1
+        if ($agent -cnotin @($lines | ForEach-Object { (-split $_)[0] })) {
+            _wissetty_log error "Agent '$Bold$agent$Reset' not found"
+            return
+        }
+    } else {
+        $agent = _wissetty_select agent
+    }
+    if ($agent) {
+        $script:ActiveAgent = $agent
+        _wissetty_log success "Switched to agent $Bold$agent$Reset"
+    }
+}
+function _wissetty_action_model([string]$Text) {
+    $model, $provider = _wissetty_select_model $Text -Global
+    if ($provider) { _wissetty_exec config, set, model, $provider, $model }
+}
+function _wissetty_action_commit_model([string]$Text) {
+    $model, $provider = _wissetty_select_model $Text
+    if ($provider) { _wissetty_exec config, set, commit, $provider, $model }
+}
+function _wissetty_action_suggest_model([string]$Text) {
+    $model, $provider = _wissetty_select_model $Text
+    if ($provider) { _wissetty_exec config, set, suggest, $provider, $model }
+}
+function _wissetty_action_session_model([string]$Text) {
+    $model, $provider = _wissetty_select_model $Text
+    if ($provider) {
+        $script:SessionModel = $model
+        $script:SessionProvider = $provider
+        _wissetty_log success "Session model set to $Bold$model$Reset (provider: $Bold$provider$Reset)"
+    }
+}
+function _wissetty_action_config_reload {
+    if (-not ($SessionModel -or $SessionProvider -or $SessionReasoningEffort)) {
+        _wissetty_log info 'No session overrides active (already using global config)'
+        return
+    }
+    $script:SessionModel = ''
+    $script:SessionProvider = ''
+    $script:SessionReasoningEffort = ''
+    _wissetty_log success 'Session overrides cleared, using global config'
+}
+function _wissetty_action_reasoning_effort([string]$Text) {
+    $effort = _wissetty_select reasoning-effort $Text
+    if ($effort) {
+        $script:SessionReasoningEffort = $effort
+        _wissetty_log success "Session reasoning effort set to $Bold$effort$Reset"
+    }
+}
+function _wissetty_action_config_reasoning_effort([string]$Text) {
+    $effort = _wissetty_select reasoning-effort $Text
+    if ($effort) { _wissetty_exec config, set, reasoning-effort, $effort }
+}
+function _wissetty_action_config { _wissetty_exec config, list }
+function _wissetty_action_config_edit {
+    $file = _wissetty_query config, path
+    if (-not $file) {
+        _wissetty_log error "Failed to resolve config path from '$Executable config path'"
+        return
+    }
+    try {
+        $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file))
+        [IO.File]::Open($file, 'OpenOrCreate').Dispose()
+    } catch {
+        _wissetty_log error "Failed to create ${file}: $($_.Exception.InnerException.Message)"
+        return
+    }
+    $null = _wissetty_open_editor $file
+}
+function _wissetty_action_tools { _wissetty_exec list, tools, (_wissetty_agent) }
+function _wissetty_action_skill { _wissetty_exec list, skill }
+function _wissetty_switch_conversation([string]$Id) {
+    if ($ConversationId -and $ConversationId -cne $Id) { $script:PreviousConversationId = $ConversationId }
+    $script:ConversationId = $Id
+}
+function _wissetty_clear_conversation {
+    if ($ConversationId) { $script:PreviousConversationId = $ConversationId }
+    $script:ConversationId = ''
+}
+function _wissetty_open_conversation([string]$Id) {
+    _wissetty_switch_conversation $Id
+    Write-Host
+    _wissetty_exec conversation, show, $Id
+    _wissetty_exec conversation, info, $Id
+    _wissetty_log success "Switched to conversation $Bold$Id$Reset"
+}
+function _wissetty_action_conversation([string]$Text) {
+    $id = $Text
+    if ($id -eq '-') { $id = $PreviousConversationId }
+    if (-not $id) { $id = _wissetty_select conversation }
+    if ($id) { _wissetty_open_conversation $id }
+}
+function _wissetty_action_conversation_tree {
+    if (-not $ConversationId) {
+        _wissetty_log error 'No active conversation. Start a conversation first or use :conversation to see existing ones'
+        return
+    }
+    $id = _wissetty_select conversation, --parent, $ConversationId
+    if ($id) { _wissetty_open_conversation $id }
+}
+function _wissetty_action_clone([string]$Text) {
+    $id = $Text
+    if (-not $id) { $id = _wissetty_select conversation }
+    if (-not $id) { return }
+    $original = $ConversationId
+    _wissetty_log info "Cloning conversation $Bold$id$Reset"
+    $output = _wissetty_start $Executable conversation, clone, $id -Capture
+    if ($ExitCode -ne 0) {
+        _wissetty_log error "Failed to clone conversation: $output"
+        return
+    }
+    $new = [regex]::Matches($output, '[a-f0-9-]{36}') | Select-Object -Last 1
+    if (-not $new) {
+        _wissetty_log error 'Failed to extract new conversation ID from clone output'
+        return
+    }
+    _wissetty_switch_conversation $new.Value
+    _wissetty_log success "Switched to conversation $Bold$($new.Value)$Reset"
+    if ($id -cne $original) {
+        Write-Host
+        _wissetty_exec conversation, show, $new.Value
+        Write-Host
+        _wissetty_exec conversation, info, $new.Value
+    }
+}
+function _wissetty_action_copy {
+    if (-not $ConversationId) {
+        _wissetty_log error 'No active conversation. Start a conversation first or use :conversation to see existing ones'
+        return
+    }
+    $content = _wissetty_query conversation, show, --md, $ConversationId
+    if (-not $content) {
+        _wissetty_log error 'No assistant message found in the current conversation'
+        return
+    }
+    try {
+        Set-Clipboard -Value $content -ErrorAction Stop
+    } catch {
+        _wissetty_log error "Failed to copy to the clipboard: $($_.Exception.Message)"
+        return
+    }
+    $lines = ($content -split '\n').Count
+    $bytes = [Text.Encoding]::UTF8.GetByteCount($content)
+    _wissetty_log success "Copied to clipboard $Gray[$lines lines, $bytes bytes]"
+}
+function _wissetty_action_conversation_rename([string]$Text) {
+    $id = $ConversationId
+    $name = $Text.Trim()
+    if (-not $name) {
+        $id = _wissetty_select conversation
+        if (-not $id) { return }
+        $name = Read-Host 'Enter new name'
+        if (-not $name) {
+            _wissetty_log error 'No name provided, rename cancelled'
+            return
+        }
+    } elseif ($name -match '(?s)^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\s+(.*))?$') {
+        $id, $name = $Matches[1], $Matches[2]
+        if (-not $name) {
+            _wissetty_log error 'Usage: :conversation-rename [[<id>] <name>]'
+            return
+        }
+    } elseif (-not $id) {
+        _wissetty_log error 'No active conversation. Start a conversation first or use :conversation to select one'
+        return
+    }
+    _wissetty_exec conversation, rename, $id, $name
+}
+function _wissetty_action_conversation_delete([string]$Text) {
+    $id = $Text
+    if (-not $id) { $id = _wissetty_select conversation }
+    if (-not $id) { return }
+    if ((Read-Host "Delete conversation $id permanently? [y/N]") -notin 'y', 'yes') {
+        _wissetty_log info 'Conversation kept'
+        return
+    }
+    _wissetty_exec conversation, delete, $id
+    if ($ExitCode -ne 0) { return }
+    if ($ConversationId -eq $id) { $script:ConversationId = '' }
+    if ($PreviousConversationId -eq $id) { $script:PreviousConversationId = '' }
+}
+function _wissetty_action_new([string]$Text) {
+    _wissetty_clear_conversation
+    $script:ActiveAgent = 'wissetty'
+    if ($Text) {
+        _wissetty_switch_conversation (_wissetty_query conversation, new)
+        _wissetty_exec '-p', $Text, '--cid', $ConversationId
+    } else {
+        _wissetty_exec banner
+    }
+}
+function _wissetty_action_info {
+    if ($ConversationId) {
+        _wissetty_exec info, --cid, $ConversationId
+    } else {
+        _wissetty_exec info
+    }
+}
+function _wissetty_action_dump([string]$Text) {
+    if ($Text -cmatch '^\s*(--)?html\s*$') {
+        _wissetty_conversation_command dump --html
+    } else {
+        _wissetty_conversation_command dump
+    }
+}
+function _wissetty_action_compact { _wissetty_conversation_command compact }
+function _wissetty_action_retry { _wissetty_conversation_command retry }
+function _wissetty_action_help { _wissetty_start $Executable list, command }
+function _wissetty_conversation_command([string]$Subcommand, [string]$Option) {
+    if (-not $ConversationId) {
+        _wissetty_log error 'No active conversation. Start a conversation first or use :conversation to see existing ones'
+        return
+    }
+    $arguments = 'conversation', $Subcommand, $ConversationId
+    if ($Option) { $arguments += $Option }
+    _wissetty_exec $arguments
+}
+function _wissetty_action_editor([string]$Text) {
+    if ($Text) { $script:Prefill = ": $Text" }
+    $folder = Join-Path (Get-Location -PSProvider FileSystem).ProviderPath .wissetty
+    $file = Join-Path $folder WISSETTY_EDITMSG.md
+    try {
+        $null = [IO.Directory]::CreateDirectory($folder)
+        [IO.File]::WriteAllText($file, $(if ($Text) { "$Text`n" } else { '' }))
+        $succeeded = _wissetty_open_editor $file
+        $content = [IO.File]::ReadAllText($file).Replace("`r", '').TrimEnd("`n")
+        [IO.File]::Delete($file)
+    } catch {
+        _wissetty_log error "Failed to edit ${file}: $($_.Exception.InnerException.Message)"
+        return
+    }
+    if (-not $succeeded) { return }
+    if ($content) {
+        $script:Prefill = ": $content"
+    } else {
+        $script:Prefill = ''
+        _wissetty_log info 'Editor closed with no content'
+    }
+}
+function _wissetty_action_suggest([string]$Text) {
+    if (-not $Text) {
+        _wissetty_log error 'Please provide a command description'
+        return
+    }
+    $command = _wissetty_exec suggest, $Text -Capture @{
+        FORCE_COLOR       = 'true'
+        CLICOLOR_FORCE    = '1'
+        _WISSETTY_SUGGEST_SHELL = 'PowerShell 7'
+    }
+    if ($command) {
+        $script:Prefill = $command
+    } else {
+        _wissetty_log error 'Failed to generate command'
+    }
+}
+function _wissetty_commit([string]$Text, [string[]]$Options = @()) {
+    $arguments = @('commit') + $Options + '--max-diff' + $MaxCommitDiff
+    if ($Text) { $arguments += $Text }
+    _wissetty_start $Executable $arguments @{ FORCE_COLOR = 'true'; CLICOLOR_FORCE = '1' } -Capture
+}
+function _wissetty_action_commit([string]$Text) {
+    $null = _wissetty_commit $Text
+}
+function _wissetty_action_commit_preview([string]$Text) {
+    $message = _wissetty_commit $Text --preview
+    if (-not $message) { return }
+    $null = _wissetty_start git diff, --staged, --quiet -Quiet
+    $option = if ($ExitCode -eq 0) { '-am' } else { '-m' }
+    $message = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($message)
+    $script:Prefill = "git commit $option '$message'"
+}
+$script:ReadLine = [Microsoft.PowerShell.PSConsoleReadLine]
+$script:ReadLineObject = $null
+$script:QueuedKeys = $ReadLine.GetField('_queuedKeys', 'NonPublic,Instance')
+if ($field = $ReadLine.GetField('_singleton', 'NonPublic,Static')) {
+    $script:ReadLineObject = $field.GetValue($null)
+}
+$script:AcceptFunctions = 'AcceptLine', 'ViAcceptLine', 'ViAcceptLineOrExit', 'ValidateAndAcceptLine', 'AcceptAndGetNext'
+$script:Bindings = @()
+function _wissetty_bound_block([string]$Key, [bool]$ViCommand) {
+    $names = '_dispatchTable', '_viInsKeyMap'
+    if ($ViCommand) { $names = , '_viCmdKeyMap' }
+    foreach ($name in $names) {
+        $field = $ReadLine.GetField($name, 'NonPublic,Instance,Static')
+        if (-not $field -or -not $ReadLineObject) { continue }
+        $table = $field.GetValue($ReadLineObject)
+        if (-not $table) { continue }
+        foreach ($entry in $table.GetEnumerator()) {
+            if ("$($entry.Key)" -eq $Key -and $entry.Value.ScriptBlock) { return $entry.Value.ScriptBlock }
+        }
+    }
+}
+function _wissetty_bind_keys([Management.Automation.PSModuleInfo]$Previous) {
+    foreach ($handler in Get-PSReadLineKeyHandler -Bound) {
+        $viCommand = $handler.Key -match '^<(.+)>$'
+        $key = if ($viCommand) { $Matches[1] } else { $handler.Key }
+        $before = $handler.Function
+        if ($before -match '^Wissetty(\d+)$') {
+            $before = & $Previous { param($index) $script:Bindings[$index] } ([int]$Matches[1])
+        } elseif (-not $ReadLine.GetMethod($before)) {
+            $before = _wissetty_bound_block $key $viCommand
+        }
+        $function = if ($key -eq 'Tab') { '_wissetty_on_tab' } else { '_wissetty_on_accept' }
+        if (-not $before -or ($key -notin 'Enter', 'Tab' -and $handler.Function -notlike 'Wissetty*' -and $before -notin $AcceptFunctions)) {
+            continue
+        }
+        $index = $Bindings.Count
+        $script:Bindings += , $before
+        $options = @{
+            Chord            = $key
+            BriefDescription = "Wissetty$index"
+            Description      = 'Wissetty, or what the key did before'
+            ScriptBlock      = $ExecutionContext.SessionState.Module.NewBoundScriptBlock(
+                [scriptblock]::Create("param(`$key, `$argument) $function $index `$key `$argument"))
+        }
+        if ($viCommand) { $options.ViMode = 'Command' }
+        Set-PSReadLineKeyHandler @options
+    }
+}
+function _wissetty_run_binding([int]$Index, $Key, $Argument) {
+    $before = $Bindings[$Index]
+    if ($before -is [scriptblock]) { & $before $Key $Argument } else { $ReadLine::$before($Key, $Argument) }
+}
+function _wissetty_more_keys {
+    for ($i = 0; $i -lt 6; $i++) {
+        if ([Console]::KeyAvailable) { return $true }
+        if ($QueuedKeys -and $ReadLineObject -and $QueuedKeys.GetValue($ReadLineObject).Count) { return $true }
+        if ($i -lt 5) { Start-Sleep -Milliseconds 10 }
+    }
+    $false
+}
+function _wissetty_on_accept([int]$Index, $Key, $Argument) {
+    $line = ''
+    $cursor = 0
+    $ReadLine::GetBufferState([ref]$line, [ref]$cursor)
+    if ($line -cnotmatch $LinePattern) {
+        _wissetty_run_binding $Index $Key $Argument
+        return
+    }
+    if (_wissetty_more_keys) {
+        $ReadLine::Insert("`n")
+        return
+    }
+    $script:PendingLine = $line
+    $ReadLine::AddToHistory($line)
+    $ReadLine::RevertLine()
+    [Console]::Write($line.Replace($Escape, '^['))
+    if ("$($Bindings[$Index])" -like 'Vi*') { $ReadLine::ViAcceptLine() } else { $ReadLine::AcceptLine() }
+}
+function _wissetty_read_line {
+    $succeeded = $?
+    $exitCode = $global:LASTEXITCODE
+    _wissetty_context_record $succeeded $exitCode
+    $script:PendingLine = $null
+    $global:LASTEXITCODE = $exitCode
+    if (-not $succeeded) { Write-Error 'failed' -ErrorAction Ignore }
+    $line = & $script:PreviousReadLine
+    if ($null -ne $PendingLine) { return 'Invoke-WissettyLine' }
+    $script:TypedLine = $line
+    $line
+}
+function _wissetty_insert_prefill {
+    if (-not $Prefill) { return }
+    $line = ''
+    $cursor = 0
+    $ReadLine::GetBufferState([ref]$line, [ref]$cursor)
+    if ($line) { return }
+    $text = $Prefill
+    $script:Prefill = ''
+    $ReadLine::Insert($text)
+}
+function _wissetty_original([string]$Name, [string]$Variable, [Management.Automation.PSModuleInfo]$Previous) {
+    $current = Get-Content -LiteralPath "function:global:$Name"
+    if ($Previous -and $current.Module -eq $Previous) {
+        return & $Previous { param($variable) Get-Variable -Scope Script -Name $variable -ValueOnly } $Variable
+    }
+    $current
+}
+function _wissetty_install {
+    $previous = Get-Module Wissetty
+    _wissetty_bind_keys $previous
+    $script:PreviousReadLine = _wissetty_original PSConsoleHostReadLine PreviousReadLine $previous
+    $script:PreviousPrompt = _wissetty_original prompt PreviousPrompt $previous
+    Set-Item function:global:PSConsoleHostReadLine ${function:_wissetty_read_line}
+    if ($previous) {
+        Remove-Module $previous
+    } else {
+        $null = Register-EngineEvent -SourceIdentifier PowerShell.OnIdle -Action {
+            & (Get-Module Wissetty) { _wissetty_insert_prefill }
+        }
+    }
+}
+function _wissetty_on_tab([int]$Index, $Key, $Argument) {
+    $line = ''
+    $cursor = 0
+    $ReadLine::GetBufferState([ref]$line, [ref]$cursor)
+    $left = $line.Substring(0, $cursor)
+    $word = ($left -split '\s')[-1]
+    if ($word -eq '@' -or ($word.StartsWith('@') -and $line -cmatch $LinePattern)) {
+        $selected = _wissetty_select file $word.Substring(1)
+        $start = $cursor - $word.Length
+        $length = $word.Length
+        $text = "@[$selected]"
+    } elseif ($left -cmatch $CommandPrefixPattern) {
+        $selected = _wissetty_select command $left.Substring(1)
+        $start = 0
+        $length = $line.Length
+        $text = ":$selected "
+    } else {
+        _wissetty_run_binding $Index $Key $Argument
+        return
+    }
+    $ReadLine::InvokePrompt()
+    if ($selected) { $ReadLine::Replace($start, $length, $text) }
+}
+function _wissetty_setting([string]$Name, [string]$Default) {
+    foreach ($variable in "WISSETTY_$Name", "FORGE_$Name") {
+        $value = [Environment]::GetEnvironmentVariable($variable)
+        if ($value) { return $value }
+    }
+    $Default
+}
+if ($env:WISSETTY_BIN) {
+    $script:Executable = $env:WISSETTY_BIN
+} elseif ($env:FORGE_BIN -and (Split-Path -Leaf $env:FORGE_BIN) -like 'wissetty*') {
+    $script:Executable = $env:FORGE_BIN
+}
+$script:MaxCommitDiff = _wissetty_setting MAX_COMMIT_DIFF 100000
+$script:LinePattern = '(?s)^:([a-zA-Z][a-zA-Z0-9_-]*( .*)?| .*)\z'
+$script:CommandPattern = '(?s)^:([a-zA-Z][a-zA-Z0-9_-]*)( (.*))?\z'
+$script:CommandPrefixPattern = '^:([a-zA-Z][a-zA-Z0-9_-]*)?\z'
+$script:Commands = ''
+$script:ConversationId = ''
+$script:PreviousConversationId = ''
+$script:ActiveAgent = ''
+$script:SessionModel = ''
+$script:SessionProvider = ''
+$script:SessionReasoningEffort = ''
+$script:Term = _wissetty_setting TERM true
+$script:TermMaxCommands = [int]((_wissetty_setting TERM_MAX_COMMANDS 5) -as [int])
+$script:TermEntries = @()
+$script:TypedLine = $null
+$script:HistoryId = 0
+$script:PendingLine = $null
+$script:Prefill = ''
+$script:Escape = [string][char]27
+$script:Bold = "$Escape[1m"
+$script:Gray = "$Escape[90m"
+$script:Reset = "$Escape[0m"
+function _wissetty_is_saved([string]$Line) {
+    $options = Get-PSReadLineOption
+    if ("$($options.HistorySaveStyle)" -eq 'SaveNothing') { return $false }
+    if (-not $options.AddToHistoryHandler) { return $true }
+    "$($options.AddToHistoryHandler.Invoke($Line))" -in 'True', 'MemoryAndFile'
+}
+function _wissetty_context_record([bool]$Succeeded, $ExitCode) {
+    $line = $TypedLine
+    $script:TypedLine = $null
+    if ($Term -ne 'true') { return }
+    $entry = Get-History -Count 1
+    if (-not $entry -or $entry.Id -eq $HistoryId) { return }
+    $script:HistoryId = $entry.Id
+    if (-not $line -or -not (_wissetty_is_saved $line)) { return }
+    $code = 0
+    if (-not $Succeeded) { $code = if ($ExitCode) { $ExitCode } else { 1 } }
+    $script:TermEntries = @($TermEntries + @{
+            Command = $line
+            Code    = $code
+            Time    = [DateTimeOffset]::new($entry.StartExecutionTime).ToUnixTimeSeconds()
+        } | Select-Object -Last $TermMaxCommands)
+}
+function _wissetty_context_variables {
+    $variables = @{}
+    if ($TermEntries.Count) {
+        $separator = [string][char]0x1F
+        $variables['_WISSETTY_TERM_COMMANDS'] = $TermEntries.Command -join $separator
+        $variables['_WISSETTY_TERM_EXIT_CODES'] = $TermEntries.Code -join $separator
+        $variables['_WISSETTY_TERM_TIMESTAMPS'] = $TermEntries.Time -join $separator
+    }
+    $variables
+}
+function _wissetty_ensure_conversation {
+    if (-not $ConversationId) { $script:ConversationId = _wissetty_query conversation, new }
+}
+function _wissetty_action_default([string]$Name, [string]$Text) {
+    $type = ''
+    if ($Name) {
+        _wissetty_load_commands
+        foreach ($line in $Commands -split '\r?\n') {
+            $words = -split $line
+            if ($words.Count -ge 2 -and $words[0] -ceq $Name) {
+                $type = $words[1]
+                break
+            }
+        }
+        if (($Commands -and -not $type) -or (-not $Text -and $type -notin 'agent', 'custom')) {
+            _wissetty_log error "Command '$Bold$Name$Reset' not found"
+            return
+        }
+        if ($type -eq 'custom') {
+            _wissetty_ensure_conversation
+            $arguments = 'cmd', 'execute', '--cid', $ConversationId, '--', $Name
+            if ($Text) { $arguments += $Text }
+            _wissetty_exec $arguments
+            return
+        }
+        $script:ActiveAgent = $Name
+    }
+    if ($Text) {
+        _wissetty_ensure_conversation
+        _wissetty_exec '-p', $Text, '--cid', $ConversationId
+    } elseif ($Name) {
+        _wissetty_log info "$Bold$($Name.ToUpperInvariant())$Reset ${Gray}is now the active agent"
+    }
+}
+function _wissetty_dispatch([string]$Line) {
+    $action = ''
+    if ($Line -cmatch $CommandPattern) {
+        $action = $Matches[1]
+        $text = $Matches[3]
+    } else {
+        $text = $Line.Substring(2)
+    }
+    switch -CaseSensitive -Regex ($action) {
+        '^(ask)$' { $action = 'sage' }
+        '^(plan)$' { $action = 'muse' }
+        '^(forge|act)$' { $action = 'wissetty' }
+    }
+    if ($action -ceq 'commit' -and $text -cmatch '(?s)^\s*preview(\s+(.*))?$') {
+        $action = 'commit-preview'
+        $text = $Matches[2]
+    }
+    switch -CaseSensitive -Regex ($action) {
+        '^(conversation-new|new|n)$' { _wissetty_action_new $text }
+        '^(info|i)$' { _wissetty_action_info }
+        '^(conversation-dump|dump|d)$' { _wissetty_action_dump $text }
+        '^(conversation-compact|compact)$' { _wissetty_action_compact }
+        '^(retry|r)$' { _wissetty_action_retry }
+        '^(help)$' { _wissetty_action_help }
+        '^(agent|a)$' { _wissetty_action_agent $text }
+        '^(conversation|c)$' { _wissetty_action_conversation $text }
+        '^(conversation-tree|ct)$' { _wissetty_action_conversation_tree }
+        '^(config-model|cm)$' { _wissetty_action_model $text }
+        '^(model|m)$' { _wissetty_action_session_model $text }
+        '^(config-reload|cr|model-reset|mr)$' { _wissetty_action_config_reload }
+        '^(reasoning-effort|re)$' { _wissetty_action_reasoning_effort $text }
+        '^(config-reasoning-effort|cre)$' { _wissetty_action_config_reasoning_effort $text }
+        '^(config-commit-model|ccm)$' { _wissetty_action_commit_model $text }
+        '^(config-suggest-model|csm)$' { _wissetty_action_suggest_model $text }
+        '^(tools|t)$' { _wissetty_action_tools }
+        '^(config|env|e)$' { _wissetty_action_config }
+        '^(config-edit|ce)$' { _wissetty_action_config_edit }
+        '^(skill)$' { _wissetty_action_skill }
+        '^(edit|ed)$' { _wissetty_action_editor $text }
+        '^(commit)$' { _wissetty_action_commit $text }
+        '^(commit-preview)$' { _wissetty_action_commit_preview $text }
+        '^(suggest|s)$' { _wissetty_action_suggest $text }
+        '^(conversation-clone|clone)$' { _wissetty_action_clone $text }
+        '^(conversation-rename|rename|rn)$' { _wissetty_action_conversation_rename $text }
+        '^(conversation-delete|delete)$' { _wissetty_action_conversation_delete $text }
+        '^(copy)$' { _wissetty_action_copy }
+        '^(provider-login|login|provider)$' { _wissetty_action_login $text }
+        '^(logout)$' { _wissetty_action_logout $text }
+        default { _wissetty_action_default $action $text }
+    }
+}
+function Invoke-WissettyLine {
+    $line = $script:PendingLine
+    $script:PendingLine = $null
+    if ($null -ne $line) {
+        $script:Prefill = ''
+        _wissetty_dispatch $line
+    }
+}
+function _wissetty_start([string]$Program, [string[]]$Arguments, [hashtable]$Variables = @{}, [switch]$Capture, [switch]$Quiet) {
+    $start = [Diagnostics.ProcessStartInfo]::new($Program)
+    foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
+    foreach ($name in $Variables.Keys) { $start.Environment[$name] = $Variables[$name] }
+    $start.WorkingDirectory = (Get-Location -PSProvider FileSystem).ProviderPath
+    $start.UseShellExecute = $false
+    if ($Capture -or $Quiet) {
+        $start.RedirectStandardOutput = $true
+        $start.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)
+    }
+    if ($Quiet) {
+        $start.RedirectStandardError = $true
+        $start.RedirectStandardInput = $true
+    }
+    $script:ExitCode = 127
+    try {
+        $process = [Diagnostics.Process]::Start($start)
+    } catch {
+        if (-not $Quiet) { _wissetty_log error "Failed to run ${Program}: $($_.Exception.InnerException.Message)" }
+        return
+    }
+    if ($Quiet) {
+        $process.StandardInput.Close()
+        $process.BeginErrorReadLine()
+    }
+    if ($Capture -or $Quiet) { $process.StandardOutput.ReadToEnd().TrimEnd("`r", "`n") }
+    $process.WaitForExit()
+    $script:ExitCode = $process.ExitCode
+}
+function _wissetty_session_variables {
+    $variables = @{}
+    if ($SessionModel) { $variables['WISSETTY_SESSION__MODEL_ID'] = $SessionModel }
+    if ($SessionProvider) { $variables['WISSETTY_SESSION__PROVIDER_ID'] = $SessionProvider }
+    if ($SessionReasoningEffort) { $variables['WISSETTY_REASONING__EFFORT'] = $SessionReasoningEffort }
+    $variables
+}
+function _wissetty_agent {
+    if ($ActiveAgent) { $ActiveAgent } else { 'wissetty' }
+}
+function _wissetty_exec([string[]]$Arguments, [hashtable]$Variables = @{}, [switch]$Capture) {
+    $all = (_wissetty_session_variables) + (_wissetty_context_variables) + $Variables
+    _wissetty_start $Executable (@('--agent', (_wissetty_agent)) + $Arguments) $all -Capture:$Capture
+    $global:LASTEXITCODE = $ExitCode
+}
+function _wissetty_query([string[]]$Arguments) {
+    _wissetty_start $Executable $Arguments -Quiet
+}
+function _wissetty_select([string[]]$Arguments, [string]$Query, [switch]$Global) {
+    $variables = @{}
+    if (-not $Global) { $variables = _wissetty_session_variables }
+    $variables['CLICOLOR_FORCE'] = '0'
+    $all = @('select') + $Arguments
+    if ($Query) { $all += '--query', $Query }
+    _wissetty_start $Executable $all $variables -Capture
+}
+function _wissetty_select_model([string]$Query, [switch]$Global) {
+    $lines = @((_wissetty_select model $Query -Global:$Global) -split '\r?\n')
+    if ($lines.Count -ge 2) { $lines[0], $lines[1] }
+}
+function _wissetty_load_commands {
+    if (-not $Commands) { $script:Commands = _wissetty_query list, commands, --porcelain }
+}
+function _wissetty_words { $args }
+function _wissetty_open_editor([string]$File) {
+    $editor = _wissetty_setting EDITOR $env:EDITOR
+    if (-not $editor) { $editor = 'notepad.exe' }
+    $words = @($editor)
+    if (-not (Test-Path -LiteralPath $editor)) {
+        $words = @(Invoke-Expression "_wissetty_words $editor")
+    }
+    $program = Get-Command -Name $words[0] -CommandType Application -ErrorAction Ignore | Select-Object -First 1
+    if (-not $program) {
+        _wissetty_log error "Editor not found: $editor (set WISSETTY_EDITOR or EDITOR)"
+        return $false
+    }
+    _wissetty_start $program.Source (@($words | Select-Object -Skip 1) + $File)
+    if ($ExitCode -ne 0) {
+        _wissetty_log error "Editor exited with error code $ExitCode"
+    }
+    $ExitCode -eq 0
+}
+function _wissetty_log([string]$Level, [string]$Message) {
+    $icon = [string][char]0x23FA
+    switch ($Level) {
+        'error' { $iconColor = 31; $textColor = 31 }
+        'info' { $iconColor = 37; $textColor = 37 }
+        'success' { $iconColor = 33; $textColor = 37 }
+        'warning' { $iconColor = 93; $textColor = 93; $icon = "$([char]0x26A0)$([char]0xFE0F)" }
+        default { $iconColor = 36; $textColor = 90 }
+    }
+    $time = Get-Date -Format 'HH:mm:ss'
+    $Message = $Message.Replace($Reset, "$Reset$Escape[${textColor}m")
+    Write-Host "$Escape[${iconColor}m$icon$Reset $Gray[$time]$Reset $Escape[${textColor}m$Message$Reset"
+}

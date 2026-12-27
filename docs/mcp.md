@@ -126,7 +126,7 @@ Set `"oauth": false` to turn OAuth off for a server. Tokens are saved in `.mcp-c
 
 All servers connect at the same time, in the background. A message waits at most about 2 seconds for them. The tools of a slower server are available with a later message, as soon as it is connected.
 
-Prompts without a next message, such as `wissetty -p`, piped input, `cmd execute` and `:` commands in ZSH or Bash, wait until every server is connected or has reached its `connectTimeout`. This is needed only while there is no [stored tool list](#inspect-reload-and-remove-servers).
+Prompts without a next message, such as `wissetty -p`, piped input, `cmd execute` and `:` commands in the shell, wait until every server is connected or has reached its `connectTimeout`. This is needed only while there is no [stored tool list](#inspect-reload-and-remove-servers).
 
 ## What the agent gets from a tool
 

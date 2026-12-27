@@ -18,7 +18,7 @@ The configuration file is `.wissetty.toml` in the data directory. Wissetty uses 
 
 If only a `.forge.toml` exists there, that file is used. To give Wissetty its own copy of ForgeCode data, see [Moving from ForgeCode](moving-from-forgecode.md).
 
-Open the file with `/config-edit` in the interactive mode or `:config-edit` in ZSH or Bash.
+Open the file with `/config-edit` in the interactive mode or `:config-edit` in ZSH, Bash or PowerShell.
 
 ## Defaults and precedence
 
@@ -188,13 +188,13 @@ These settings exist only as variables:
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `WISSETTY_CONFIG` | see above | Data directory |
-| `WISSETTY_EDITOR` | `$EDITOR`, then `nano` | Editor for prompts and the configuration file |
+| `WISSETTY_EDITOR` | `$EDITOR`, then `nano`; for `:` commands in PowerShell `notepad.exe` | Editor for prompts and the configuration file |
 | `WISSETTY_BANNER` | Wissetty logo | Text shown instead of the logo at the start |
 | `WISSETTY_LOG` | `forge=info` | [Log level](troubleshooting.md#collect-and-redact-logs), for example `forge=debug` |
 | `NERD_FONT`, `USE_NERD_FONT` | on | `0` shows no icons in the shell prompt |
 | `SHELL` | `/bin/sh` | Shell that runs the agent's commands. On Windows it is `COMSPEC`. |
 
-The variables of the ZSH and Bash plugins are described in [ZSH integration](zsh.md#terminal-context). The names from ForgeCode that start with `FORGE_` still work; `WISSETTY_` wins if both are set.
+The variables of the shell plugins are described in [ZSH integration](zsh.md#terminal-context). The names from ForgeCode that start with `FORGE_` still work; `WISSETTY_` wins if both are set.
 
 Wissetty also reads `.env` files, in the current directory and in all directories above it. The closest file wins, and variables that are already set are not changed.
 

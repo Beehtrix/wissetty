@@ -4,7 +4,7 @@ The Bash plugin adds a `:` prefix to your normal shell. A line that starts with 
 
 ## Set up the plugin and theme
 
-You need Bash 4.4 or newer on Linux, macOS or WSL. macOS ships Bash 3.2, where the plugin only prints a message, so install a newer Bash there and use it as your shell. No framework is needed. Run:
+You need Bash 4.4 or newer on Linux, macOS or WSL; on Windows use the [PowerShell integration](powershell.md). macOS ships Bash 3.2, where the plugin only prints a message, so install a newer Bash there and use it as your shell. No framework is needed. Run:
 
 ```bash
 wissetty bash setup
