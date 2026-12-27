@@ -17,6 +17,7 @@ mod prompt;
 mod sandbox;
 mod shell;
 mod state;
+mod status_line;
 mod stream_renderer;
 mod title_display;
 mod tools_display;

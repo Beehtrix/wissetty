@@ -129,6 +129,21 @@ With an ID, `resume`, `show` and `dump` also work from another directory. Run `d
 
 Long conversations are compacted automatically: older messages are replaced by one summary of limited size when the limits in the [`[compact]` settings](configuration.md#compact-shorten-long-conversations) are reached.
 
+## Status line
+
+While the agent works, a line below the waiting animation shows what it uses, also with `:` prompts in the shell:
+
+```text
+⠹ Researching 1:12m · Ctrl+C to interrupt
+  WISSETTY · anthropic/claude-opus-5-6 · ~/projects/app · main · ctx ~123.8k/1.0M · compact at 185.0k (67%)
+```
+
+- The parts are the agent, the provider and model, the directory, the Git branch, the tokens in the context out of the context window, and the number of tokens at which the automatic compaction starts.
+- The percentage is the share of the compaction limit that is used, not of the context window. The limit comes from the [`[compact]` settings](configuration.md#compact-shorten-long-conversations). The line does not show limits for messages or turns.
+- `~` marks an estimate from the messages, without the tool definitions. The numbers change before each request to the model.
+- At 100% the compaction can still wait, if it would free too little.
+- In a narrow terminal parts are left out, first the directory and the branch. Unknown values are left out too.
+
 ## Attach files and images
 
 Write `@[path]` in a prompt to include a file. Paths are relative to the current directory or absolute:

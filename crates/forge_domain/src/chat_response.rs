@@ -5,7 +5,7 @@ use std::time::Duration;
 use chrono::Local;
 use tokio::sync::Notify;
 
-use crate::{ToolCallFull, ToolName, ToolResult};
+use crate::{TokenCount, ToolCallFull, ToolName, ToolResult};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ChatResponseContent {
@@ -60,6 +60,16 @@ pub enum ChatResponse {
         content: String,
     },
     TaskComplete,
+    /// Size of the context, sent before each iteration of the agent loop asks
+    /// the model.
+    ContextUsage {
+        /// Tokens in the context of the request.
+        tokens: TokenCount,
+        /// Number of tokens at which the automatic compaction starts.
+        compaction_limit: Option<usize>,
+        /// Size of the context window of the model in tokens.
+        context_window: Option<u64>,
+    },
     ToolCallStart {
         tool_call: ToolCallFull,
         notifier: Arc<Notify>,
