@@ -299,8 +299,8 @@ function _forge_action_conversation_rename() {
     fi
 }
 function _forge_action_conversation_delete() {
-    local conversation_id="$1"
-    local answer
+    local conversation_id="${(L)1}"
+    local answer tty_state
     echo
     if [[ -z "$conversation_id" ]]; then
         conversation_id=$(_forge_select conversation)
@@ -309,12 +309,15 @@ function _forge_action_conversation_delete() {
         return 0
     fi
     echo -n "Delete conversation $conversation_id permanently? [y/N] "
+    tty_state=$(stty -g </dev/tty)
+    stty echo icanon icrnl </dev/tty
     read -r answer </dev/tty
+    stty "$tty_state" </dev/tty
     if [[ "$answer" != [yY] && "$answer" != [yY][eE][sS] ]]; then
         _forge_log info "Conversation kept"
         return 0
     fi
-    _forge_exec conversation delete "$conversation_id" || return 0
+    _forge_exec conversation delete "$conversation_id" || return $?
     if [[ "$_WISSETTY_CONVERSATION_ID" == "$conversation_id" ]]; then
         _WISSETTY_CONVERSATION_ID=""
     fi

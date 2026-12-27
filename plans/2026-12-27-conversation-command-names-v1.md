@@ -39,6 +39,7 @@ Findings: `:delete` is listed but has no branch in either dispatcher, so it must
 
 - `:delete` without an ID opens the picker, like `:clone` and `:conversation-rename`.
 - Deleting always asks, because it cannot be undone.
+- Extra arguments, as in `/conversation-delete a b`, start a request like with every other built-in command. The parser did this before; it is not changed here.
 
 ## Potential Risks and Mitigations
 

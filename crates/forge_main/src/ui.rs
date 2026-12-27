@@ -2469,6 +2469,8 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                 .get_conversations(Some(self.config.max_conversations))
                 .await?;
 
+            let conversations = Self::user_initiated_conversations(conversations);
+
             if conversations.is_empty() {
                 self.writeln_title(TitleFormat::error("No conversations found."))?;
                 return Ok(());

@@ -375,7 +375,7 @@ fn test_delete_forgets_only_a_deleted_conversation() {
     let picker = || session().file("out-select-conversation", "c1");
     let actual = [
         delete_active(picker(), ":conversation-delete", "y"),
-        delete_active(session(), ":delete c1", "yes"),
+        delete_active(session(), ":delete C1", "yes"),
         delete_active(session(), ":delete other", "y"),
         delete_active(session(), ":delete c1", ""),
         delete_active(session().file("fail-delete", ""), ":delete c1", "y"),

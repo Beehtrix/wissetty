@@ -153,7 +153,8 @@ _wissetty_action_conversation_rename() {
 
 # Action handler: Delete a conversation (interactive picker or by ID)
 _wissetty_action_conversation_delete() {
-    local conversation_id="$1" answer
+    # IDs are stored in lower case; the comparisons below need the same form
+    local conversation_id="${1,,}" answer
 
     if [[ -z "$conversation_id" ]]; then
         conversation_id="$(_wissetty_select conversation)"
@@ -170,7 +171,7 @@ _wissetty_action_conversation_delete() {
     fi
 
     # Keep the active conversation if it was not deleted
-    _wissetty_exec conversation delete "$conversation_id" || return 0
+    _wissetty_exec conversation delete "$conversation_id" || return $?
 
     # Forget the ID, so that no prompt or `:c -` uses it again
     if [[ "$_WISSETTY_CONVERSATION_ID" == "$conversation_id" ]]; then

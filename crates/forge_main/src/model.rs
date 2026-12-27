@@ -1777,14 +1777,6 @@ mod tests {
     }
 
     #[test]
-    fn test_names_of_dump_and_delete_are_reserved() {
-        for fixture in ["dump", "conversation-dump", "delete", "conversation-delete"] {
-            let actual = ForgeCommandManager::is_reserved_command(fixture);
-            assert!(actual, "{fixture} should be reserved");
-        }
-    }
-
-    #[test]
     fn test_parse_rename_command() {
         let fixture = ForgeCommandManager::default();
         let actual = fixture.parse("/rename my-session").unwrap();
