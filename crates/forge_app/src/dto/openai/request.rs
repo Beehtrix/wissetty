@@ -459,9 +459,15 @@ impl From<ContextMessage> for Message {
                     details
                         .into_iter()
                         .map(|detail| ReasoningDetail {
-                            r#type: detail
-                                .type_of
-                                .unwrap_or_else(|| "reasoning.text".to_string()),
+                            r#type: detail.type_of.unwrap_or_else(|| {
+                                // Only encrypted thinking has data.
+                                let kind = if detail.data.is_some() {
+                                    "encrypted"
+                                } else {
+                                    "text"
+                                };
+                                format!("reasoning.{kind}")
+                            }),
                             text: detail.text,
                             signature: detail.signature,
                             data: detail.data,
@@ -937,5 +943,31 @@ mod tests {
         // Should contain type and json_schema fields
         assert!(json.contains("\"type\":\"json_schema\""));
         assert!(json.contains("\"json_schema\""));
+    }
+
+    #[test]
+    fn test_untyped_encrypted_reasoning_gets_the_encrypted_type() {
+        let fixture = ContextMessage::assistant(
+            "answer",
+            None,
+            Some(vec![
+                forge_domain::ReasoningFull::default().text("plan".to_string()),
+                forge_domain::ReasoningFull::default().data("ENCRYPTED".to_string()),
+            ]),
+            None,
+        );
+
+        let actual = Message::from(fixture)
+            .reasoning_details
+            .unwrap()
+            .into_iter()
+            .map(|detail| detail.r#type)
+            .collect::<Vec<_>>();
+
+        let expected = vec![
+            "reasoning.text".to_string(),
+            "reasoning.encrypted".to_string(),
+        ];
+        assert_eq!(actual, expected);
     }
 }

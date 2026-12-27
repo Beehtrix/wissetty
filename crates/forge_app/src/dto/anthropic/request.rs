@@ -237,16 +237,23 @@ impl TryFrom<ContextMessage> for Message {
                         + 1,
                 );
 
-                // The signature holds the full thinking, so a block without
-                // text is valid and must be sent back too.
-                if let Some(reasoning) = chat_message.reasoning_details
-                    && let Some((sig, text)) = reasoning.into_iter().find_map(|reasoning| {
-                        reasoning
-                            .signature
-                            .map(|sig| (sig, reasoning.text.unwrap_or_default()))
-                    })
-                {
-                    content.push(Content::Thinking { signature: Some(sig), thinking: Some(text) });
+                // Anthropic needs every thinking block back, unchanged and in
+                // the same order.
+                for reasoning in chat_message.reasoning_details.into_iter().flatten() {
+                    if let Some(sig) = reasoning.signature {
+                        // The signature holds the full thinking, so a block
+                        // without text is valid too.
+                        content.push(Content::Thinking {
+                            signature: Some(sig),
+                            thinking: Some(reasoning.text.unwrap_or_default()),
+                        });
+                    } else if let Some(data) = reasoning.data
+                        && reasoning.type_of.is_none()
+                    {
+                        // Data with a type comes from another API, which
+                        // encrypts it in its own way.
+                        content.push(Content::RedactedThinking { data });
+                    }
                 }
 
                 if !chat_message.content.is_empty() {
@@ -384,6 +391,9 @@ pub enum Content {
         #[serde(skip_serializing_if = "Option::is_none")]
         thinking: Option<String>,
     },
+    RedactedThinking {
+        data: String,
+    },
 }
 
 impl Default for Content {
@@ -407,6 +417,7 @@ impl Content {
             Content::Image { source, .. } => Content::Image { source, cache_control },
             // TODO: verify this Thinking variants don't support cache control
             Content::Thinking { signature, thinking } => Content::Thinking { signature, thinking },
+            Content::RedactedThinking { data } => Content::RedactedThinking { data },
         }
     }
 
@@ -416,7 +427,7 @@ impl Content {
             Content::ToolUse { cache_control, .. } => cache_control.is_some(),
             Content::ToolResult { cache_control, .. } => cache_control.is_some(),
             Content::Image { cache_control, .. } => cache_control.is_some(),
-            Content::Thinking { .. } => false,
+            Content::Thinking { .. } | Content::RedactedThinking { .. } => false,
         }
     }
 }
@@ -903,6 +914,28 @@ mod tests {
             "answer",
             None,
             Some(vec![ReasoningFull::default().text("plan".to_string())]),
+            None,
+        );
+
+        let actual = serde_json::to_value(Message::try_from(fixture).unwrap()).unwrap();
+
+        let expected = serde_json::json!({
+            "role": "assistant",
+            "content": [{"type": "text", "text": "answer"}]
+        });
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_encrypted_data_of_another_api_is_not_sent() {
+        let fixture = ContextMessage::assistant(
+            "answer",
+            None,
+            Some(vec![
+                ReasoningFull::default()
+                    .type_of("reasoning.encrypted".to_string())
+                    .data("OTHER".to_string()),
+            ]),
             None,
         );
 
