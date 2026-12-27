@@ -3,9 +3,10 @@ use crate::{Context, Role};
 /// Strategy for context compaction that unifies different compaction approaches
 #[derive(Debug, Clone)]
 pub enum CompactionStrategy {
-    /// Retention based on percentage of tokens
+    /// Evicts at most this share of the tokens, counted from the first
+    /// assistant message
     Evict(f64),
-    /// Retention based on fixed tokens
+    /// Keeps this number of most recent messages
     Retain(usize),
 
     /// Selects the strategy with minimum retention
@@ -34,33 +35,35 @@ impl CompactionStrategy {
         CompactionStrategy::Max(Box::new(self), Box::new(other))
     }
 
-    /// Convert percentage-based strategy to preserve_last_n equivalent
-    /// This simulates the original percentage algorithm to determine how many
-    /// messages would be preserved, then returns that as a preserve_last_n
-    /// value
+    /// Converts the strategy to the number of most recent messages to keep.
+    ///
+    /// The budget of a percentage is counted from the first assistant message,
+    /// because nothing before it is ever summarized. Only messages that fit
+    /// completely into the budget are evicted.
     fn to_fixed(&self, context: &Context) -> usize {
         match self {
             CompactionStrategy::Evict(percentage) => {
-                let percentage = percentage.min(1.0);
-                let total_tokens = context.token_count();
-                let mut eviction_budget: usize =
-                    (percentage * (*total_tokens) as f64).ceil() as usize;
+                let length = context.messages.len();
+                let Some(start) = first_assistant(context) else {
+                    return length;
+                };
 
-                let range = context
-                    .messages
-                    .iter()
-                    .enumerate()
-                    // Skip system message
-                    .filter(|m| !m.1.has_role(Role::System))
-                    .find(|(_, m)| {
-                        eviction_budget = eviction_budget.saturating_sub(m.token_count_approx());
-                        eviction_budget == 0
-                    });
-
-                match range {
-                    Some((i, _)) => i,
-                    None => context.messages.len().saturating_sub(1),
+                let candidates = context.messages.iter().skip(start);
+                let total_tokens: usize = candidates.clone().map(|m| m.token_count_approx()).sum();
+                let budget = (percentage.clamp(0.0, 1.0) * total_tokens as f64) as usize;
+                if budget == 0 {
+                    return length;
                 }
+
+                let evicted = candidates
+                    .scan(0_usize, |used, message| {
+                        *used = used.saturating_add(message.token_count_approx());
+                        Some(*used)
+                    })
+                    .take_while(|used| *used <= budget)
+                    .count();
+
+                length.saturating_sub(start).saturating_sub(evicted)
             }
             CompactionStrategy::Retain(fixed) => *fixed,
             CompactionStrategy::Min(a, b) => a.to_fixed(context).min(b.to_fixed(context)),
@@ -75,6 +78,15 @@ impl CompactionStrategy {
     }
 }
 
+/// Returns the index of the first assistant message. Earlier messages, such as
+/// the system prompt, the first prompt and summaries, are never summarized.
+fn first_assistant(context: &Context) -> Option<usize> {
+    context
+        .messages
+        .iter()
+        .position(|message| message.has_role(Role::Assistant))
+}
+
 /// Finds a sequence in the context for compaction, starting from the first
 /// assistant message and including all messages up to the last possible message
 /// (respecting preservation window)
@@ -83,73 +95,26 @@ fn find_sequence_preserving_last_n(
     max_retention: usize,
 ) -> Option<(usize, usize)> {
     let messages = &context.messages;
-    if messages.is_empty() {
-        return None;
-    }
+    let start = first_assistant(context)?;
 
-    // len will be always > 0
-    let length = messages.len();
+    // Index of the first message to keep
+    let mut keep_from = messages.len().saturating_sub(max_retention);
 
-    // Find the first assistant message index
-    let start = messages
-        .iter()
-        .enumerate()
-        .find(|(_, message)| message.has_role(Role::Assistant))
-        .map(|(index, _)| index)?;
-
-    // Don't compact if there's no assistant message
-    if start >= length {
-        return None;
-    }
-
-    // Calculate the end index based on preservation window
-    // If we need to preserve all or more messages than we have, there's nothing
-    // to compact
-    if max_retention >= length {
-        return None;
-    }
-
-    // Use saturating subtraction to prevent potential overflow
-    let mut end = length.saturating_sub(max_retention).saturating_sub(1);
-
-    // If start > end or end is invalid, don't compact
-    if start > end || end >= length {
-        return None;
-    }
-
-    // Don't break between a tool call and its result
-    if messages.get(end).is_some_and(|msg| msg.has_tool_call()) {
-        // If the last message has a tool call, adjust end to include the tool
-        // result This means either not compacting at all, or reducing
-        // the end by 1
-        if end == start {
-            // If start == end and it has a tool call, don't compact
-            return None;
-        } else {
-            // Otherwise reduce end by 1
-            return Some((start, end.saturating_sub(1)));
-        }
-    }
-
-    if messages.get(end).is_some_and(|msg| msg.has_tool_result())
-        && messages
-            .get(end.saturating_add(1))
-            .is_some_and(|msg| msg.has_tool_result())
+    // Don't break between a tool call and its results: move back until the
+    // first kept message is no result and the last evicted one is no call
+    while keep_from > start
+        && (messages
+            .get(keep_from)
+            .is_some_and(|message| message.has_tool_result())
+            || messages
+                .get(keep_from.saturating_sub(1))
+                .is_some_and(|message| message.has_tool_call()))
     {
-        // If the last message is a tool result and the next one is also a tool
-        // result, we need to adjust the end.
-        while end >= start && messages.get(end).is_some_and(|msg| msg.has_tool_result()) {
-            end = end.saturating_sub(1);
-        }
-        end = end.saturating_sub(1);
+        keep_from = keep_from.saturating_sub(1);
     }
 
     // Return the sequence only if it has at least one message
-    if end >= start {
-        Some((start, end))
-    } else {
-        None
-    }
+    (keep_from > start).then(|| (start, keep_from.saturating_sub(1)))
 }
 
 #[cfg(test)]
@@ -157,7 +122,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
-    use crate::MessagePattern;
+    use crate::{ContextMessage, MessagePattern};
 
     fn context_from_pattern(pattern: impl ToString) -> Context {
         MessagePattern::new(pattern.to_string()).build()
@@ -337,40 +302,89 @@ mod tests {
         assert_eq!(actual, expected);
     }
 
+    /// First and last index that a strategy with this share evicts
+    fn evict(context: &Context, percentage: f64) -> Option<(usize, usize)> {
+        CompactionStrategy::evict(percentage).eviction_range(context)
+    }
+
     #[test]
-    fn test_compact_strategy_to_fixed_conversion() {
-        // Create a simple context using 'sua' DSL: system, user, assistant
-        let fixture = context_from_pattern("sua");
+    fn test_evict_summarizes_at_most_the_share() {
+        // One system message, one prompt and 200 messages of equal size
+        let fixture = context_from_pattern(format!("su{}", "a".repeat(200)));
 
-        // Test Percentage strategy conversion
-        // Context: System (3 tokens), User (3 tokens), Assistant (3 tokens) = 9
-        // total tokens Eviction budget: 40% of 9 = 3.6 → 4 tokens
-        // (rounded up) Strategy skips system messages, so calculation
-        // for non-system messages:
-        // - User message (index 1): 3 tokens → budget: 4 - 3 = 1 token
-        //   remaining
-        // - Assistant message (index 2): 3 tokens → budget: 1 - 3 = 0
-        //   (saturating_sub)
-        // Result: Eviction budget exhausted at index 2 (Assistant), so to_fixed
-        // returns 2
-        let percentage_strategy = CompactionStrategy::evict(0.4);
-        let actual = percentage_strategy.to_fixed(&fixture);
-        let expected = 2;
+        let actual = [0.0, 0.2, 0.5, 0.8, 1.0, 1.5].map(|share| evict(&fixture, share));
+
+        let expected = [
+            None,
+            Some((2, 41)),
+            Some((2, 101)),
+            Some((2, 161)),
+            Some((2, 201)),
+            Some((2, 201)),
+        ];
         assert_eq!(actual, expected);
+    }
 
-        // Test PreserveLastN strategy
-        let preserve_strategy = CompactionStrategy::retain(3);
-        let actual = preserve_strategy.to_fixed(&fixture);
-        let expected = 3;
+    #[test]
+    fn test_evict_does_not_count_messages_before_the_first_assistant() {
+        let fixture = Context::default()
+            .add_message(ContextMessage::system("s".repeat(40_000)))
+            .add_message(ContextMessage::user("first summary".repeat(1_000), None))
+            .add_message(ContextMessage::user("second summary".repeat(1_000), None));
+        let fixture = (0..10).fold(fixture, |context, _| {
+            context.add_message(ContextMessage::assistant("same size", None, None, None))
+        });
+
+        let actual = evict(&fixture, 0.5);
+
+        let expected = Some((3, 7));
         assert_eq!(actual, expected);
+    }
 
-        // Test invalid percentage (gets clamped to 1.0 = 100%)
-        // With 100% eviction budget (9 tokens), we can evict all messages
-        // With 9 tokens budget, all 3 messages (3+3+3) exhaust the budget at
-        // message index 2
-        let invalid_strategy = CompactionStrategy::evict(1.5);
-        let actual = invalid_strategy.to_fixed(&fixture);
-        let expected = 2; // Returns index 2 (last message) when all messages fit in budget
+    #[test]
+    fn test_evict_keeps_a_message_that_does_not_fit() {
+        let fixture = Context::default()
+            .add_message(ContextMessage::assistant("a".repeat(400), None, None, None))
+            .add_message(ContextMessage::assistant("a".repeat(400), None, None, None))
+            .add_message(ContextMessage::assistant("a".repeat(400), None, None, None));
+
+        let actual = [0.3, 0.5, 0.7].map(|share| evict(&fixture, share));
+
+        let expected = [None, Some((0, 0)), Some((0, 1))];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_max_uses_the_limit_that_keeps_more() {
+        let fixture = context_from_pattern(format!("u{}", "a".repeat(10)));
+
+        let actual = [2, 5, 8].map(|retention| {
+            CompactionStrategy::evict(0.5)
+                .max(CompactionStrategy::retain(retention))
+                .eviction_range(&fixture)
+        });
+
+        let expected = [Some((1, 5)), Some((1, 5)), Some((1, 2))];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_tool_calls_stay_with_their_results() {
+        // For each number of messages to keep, from 0 to 9
+        let actual = (0..10).map(|n| seq("trrtrratr", n)).collect::<Vec<_>>();
+
+        let expected = vec![
+            "[trrtrratr]",
+            "[trrtrra]tr",
+            "[trrtrra]tr",
+            "[trrtrr]atr",
+            "[trr]trratr",
+            "[trr]trratr",
+            "[trr]trratr",
+            "trrtrratr",
+            "trrtrratr",
+            "trrtrratr",
+        ];
         assert_eq!(actual, expected);
     }
 
@@ -413,7 +427,7 @@ mod tests {
 
         let percentage_strategy = CompactionStrategy::evict(0.4);
         let actual = percentage_strategy.to_fixed(&empty_context);
-        let expected = 0; // Should be 0 for empty context (saturating_sub(1) on 0 = 0)
+        let expected = 0;
         assert_eq!(actual, expected);
 
         let actual_range = percentage_strategy.eviction_range(&empty_context);
@@ -427,7 +441,7 @@ mod tests {
 
         let percentage_strategy = CompactionStrategy::evict(0.4);
         let actual = percentage_strategy.to_fixed(&single_context);
-        let expected = 0; // Should be 0 (1 - 1 = 0 with saturating_sub)
+        let expected = 1; // Nothing to evict, so the message is kept
         assert_eq!(actual, expected);
 
         let actual_range = percentage_strategy.eviction_range(&single_context);

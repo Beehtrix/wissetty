@@ -37,7 +37,7 @@ Type a colon, a space and your question, or a command:
 PowerShell does not interpret the text, so quotes, `$`, backticks, `|`, `>` and `;` need no escaping. Pasted text of several lines is sent as one prompt. These topics are the same as in ZSH:
 
 - [Prompts, agents and attached files](zsh.md#prompt-with-)
-- [All `:` commands](zsh.md#commands-and-keybindings)
+- [All `:` commands](zsh.md#commands-and-keybindings); `:help` lists them with their short aliases
 - [Switching conversations](zsh.md#switch-conversations)
 - [Session overrides and saved defaults](zsh.md#session-overrides-and-saved-defaults)
 

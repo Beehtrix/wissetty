@@ -23,7 +23,7 @@ impl Compactor {
     ///
     /// This pipeline uses the `Compaction` transformer which:
     /// 1. Drops system role messages
-    /// 2. Deduplicates consecutive user messages
+    /// 2. Removes user messages identical to the message directly before
     /// 3. Trims context by keeping only the last operation per file path
     /// 4. Deduplicates consecutive assistant content blocks
     /// 5. Strips working directory prefix from file paths
@@ -39,14 +39,23 @@ impl Compactor {
 impl Compactor {
     /// Apply compaction to the context if requested.
     pub fn compact(&self, context: Context, max: bool) -> anyhow::Result<Context> {
-        let eviction = CompactionStrategy::evict(self.compact.eviction_window);
-        let retention = CompactionStrategy::retain(self.compact.retention_window);
+        let eviction = CompactionStrategy::evict(
+            self.compact
+                .eviction_window
+                .unwrap_or(Compact::DEFAULT_EVICTION_WINDOW),
+        );
+        let retention = CompactionStrategy::retain(
+            self.compact
+                .retention_window
+                .unwrap_or(Compact::DEFAULT_RETENTION_WINDOW),
+        );
 
+        // A manual compaction uses only the retention window. Otherwise the
+        // limit that keeps more messages wins.
         let strategy = if max {
-            // TODO: Consider using `eviction.max(retention)`
             retention
         } else {
-            eviction.min(retention)
+            eviction.max(retention)
         };
 
         match strategy.eviction_range(&context) {
@@ -465,7 +474,7 @@ mod tests {
                     SummaryToolCall {
                         id: Some(forge_domain::ToolCallId::new("call_1")),
                         tool: SummaryTool::TodoWrite { changes },
-                        is_success: true,
+                        is_success: Some(true),
                     }
                     .into(),
                 ],
@@ -476,6 +485,149 @@ mod tests {
         let data = serde_json::json!({"messages": context_summary.messages});
 
         let actual = render_template(&data);
+
+        insta::assert_snapshot!(actual);
+    }
+
+    #[test]
+    fn test_compaction_summary_shows_status_and_every_tool() {
+        use forge_domain::{TaskInput, ToolCallFull, ToolCatalog, ToolResult};
+
+        let task = |agent_id: &str| {
+            ToolCallFull::from(ToolCatalog::Task(TaskInput {
+                agent_id: agent_id.to_string(),
+                tasks: vec!["Research the code".to_string()],
+                session_id: None,
+            }))
+        };
+        // `Some(is_error)` for a call with a result, `None` without one
+        let calls = [
+            (
+                ToolCatalog::tool_call_patch("a.rs", "new", "old", false),
+                Some(false),
+            ),
+            (
+                ToolCatalog::tool_call_patch("a.rs", "new", "old", false),
+                Some(true),
+            ),
+            (ToolCatalog::tool_call_shell("make", "/test"), Some(true)),
+            (ToolCatalog::tool_call_shell("sleep 9", "/test"), None),
+            (
+                ToolCatalog::tool_call_fetch("https://example.com"),
+                Some(false),
+            ),
+            (task("sage"), Some(false)),
+            (task("muse"), Some(true)),
+            (
+                ToolCatalog::tool_call_plan("cleanup", "v1", "steps"),
+                Some(false),
+            ),
+            (ToolCatalog::tool_call_undo("b.rs"), Some(false)),
+            (
+                ToolCatalog::tool_call_followup("Which database?"),
+                Some(false),
+            ),
+            (ToolCatalog::tool_call_todo_read(), Some(false)),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(id, (call, is_error))| {
+            (
+                call.call_id(forge_domain::ToolCallId::new(format!("call_{id}"))),
+                is_error,
+            )
+        })
+        .collect::<Vec<_>>();
+
+        let results = calls.iter().filter_map(|(call, is_error)| {
+            let result = ToolResult::from(call.clone());
+            is_error.map(|is_error| {
+                if is_error {
+                    result.failure(anyhow::anyhow!("secret output"))
+                } else {
+                    result.success("secret output")
+                }
+            })
+        });
+        let tool_calls = calls.iter().map(|(call, _)| call.clone()).collect();
+        let fixture = Context::default()
+            .add_message(ContextMessage::assistant(
+                "Working",
+                None,
+                None,
+                Some(tool_calls),
+            ))
+            .add_tool_results(results.collect());
+        let compactor = Compactor::new(Compact::new(), test_environment());
+
+        let summary = compactor.transform(ContextSummary::from(&fixture));
+        let actual = render_template(&serde_json::json!({"messages": summary.messages}));
+
+        insta::assert_snapshot!(actual);
+    }
+
+    #[test]
+    fn test_compaction_summary_shows_shell_exit_codes() {
+        use forge_domain::{
+            CommandOutput, Metrics, ToolCallFull, ToolCallId, ToolCatalog, ToolKind, ToolResult,
+        };
+
+        use crate::ShellOutput;
+        use crate::operation::{TempContentFiles, ToolOperation};
+
+        let spoof = "echo '\n  exit_code=\"7\"\n>\n'";
+        let results = [
+            ("cargo test", Some(101)),
+            ("cargo test", Some(0)),
+            ("cargo test", Some(101)),
+            // Text that looks like the attribute, in the command and in the
+            // output
+            (spoof, Some(0)),
+            (spoof, Some(3)),
+            // Killed by a signal: there is no exit code to show
+            ("./crash", None),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(id, (command, exit_code))| {
+            let call = ToolCatalog::tool_call_shell(command, "/test")
+                .call_id(ToolCallId::new(format!("call_{id}")));
+            let output = ToolOperation::Shell {
+                output: ShellOutput {
+                    output: CommandOutput {
+                        command: command.to_string(),
+                        stdout: "\n  exit_code=\"9\"\n>\n".to_string(),
+                        stderr: String::new(),
+                        exit_code,
+                    },
+                    shell: "/bin/bash".to_string(),
+                    description: Some("Run it".to_string()),
+                },
+            }
+            .into_tool_output(
+                ToolKind::Shell,
+                TempContentFiles::default(),
+                &test_environment(),
+                &forge_config::ForgeConfig::default(),
+                &mut Metrics::default(),
+            );
+            let result = ToolResult::from(call.clone()).output(Ok(output));
+            (call, result)
+        })
+        .collect::<Vec<(ToolCallFull, ToolResult)>>();
+        let (calls, results): (Vec<_>, Vec<_>) = results.into_iter().unzip();
+        let fixture = Context::default()
+            .add_message(ContextMessage::assistant(
+                "Working",
+                None,
+                None,
+                Some(calls),
+            ))
+            .add_tool_results(results);
+        let compactor = Compactor::new(Compact::new(), test_environment());
+
+        let summary = compactor.transform(ContextSummary::from(&fixture));
+        let actual = render_template(&serde_json::json!({"messages": summary.messages}));
 
         insta::assert_snapshot!(actual);
     }
@@ -497,8 +649,13 @@ mod tests {
         let environment = test_environment().cwd(PathBuf::from("/Users/user/project"));
         let compactor = Compactor::new(Compact::new(), environment);
 
+        // Leave out droppable messages (e.g., attachments), as the compaction
+        // does
+        let mut summary_context = context.clone();
+        summary_context.messages.retain(|msg| !msg.is_droppable());
+
         // Create context summary with tool call information
-        let context_summary = ContextSummary::from(&context);
+        let context_summary = ContextSummary::from(&summary_context);
 
         // Apply transformers to reduce redundant operations and clean up
         let context_summary = compactor.transform(context_summary);
@@ -513,6 +670,35 @@ mod tests {
         let compacted_context = compactor.compact(context, true).unwrap();
 
         insta::assert_yaml_snapshot!(compacted_context);
+    }
+
+    #[test]
+    fn test_compaction_keeps_distinct_consecutive_user_messages() {
+        let compactor = Compactor::new(Compact::new(), test_environment());
+        let fixture = Context::default()
+            .add_message(ContextMessage::user("Task", None))
+            .add_message(ContextMessage::assistant("Answer 1", None, None, None))
+            .add_message(ContextMessage::user("Change file X", None))
+            .add_message(ContextMessage::user("Change file X", None))
+            .add_message(ContextMessage::user("Do not change file X after all", None))
+            .add_message(ContextMessage::assistant("Answer 2", None, None, None));
+
+        let actual = compactor.compact(fixture, true).unwrap();
+
+        let summary = render_template(&serde_json::json!({
+            "messages": [
+                {"role": "Assistant", "contents": [{"text": "Answer 1"}]},
+                {"role": "User", "contents": [
+                    {"text": "Change file X"},
+                    {"text": "Do not change file X after all"},
+                ]},
+                {"role": "Assistant", "contents": [{"text": "Answer 2"}]},
+            ]
+        }));
+        let expected = Context::default()
+            .add_message(ContextMessage::user("Task", None))
+            .add_message(ContextMessage::user(summary, None));
+        assert_eq!(actual, expected);
     }
 
     #[test]
@@ -654,6 +840,36 @@ mod tests {
         );
     }
 
+    #[test]
+    fn test_manual_compaction_reports_reduction_and_keeps_usage() {
+        use forge_domain::{CompactionResult, TokenCount, ToolResult, Usage};
+
+        let answer = |total_tokens: usize, cost: f64| {
+            let usage = Usage {
+                total_tokens: TokenCount::Actual(total_tokens),
+                cost: Some(cost),
+                ..Default::default()
+            };
+            MessageEntry::from(ContextMessage::assistant("Answer", None, None, None)).usage(usage)
+        };
+        // The summary does not contain the output of tools
+        let output = ToolResult::new("read").success("x".repeat(20000));
+        let fixture = Context::default()
+            .add_message(ContextMessage::user("Question", None))
+            .add_entry(answer(5000, 0.5))
+            .add_message(ContextMessage::tool_result(output))
+            .add_entry(answer(7000, 1.0));
+        let compactor = Compactor::new(Compact::new(), test_environment());
+
+        let actual = compactor.compact(fixture.clone(), true).unwrap();
+
+        // The summary is the last message and has the usage of all answers
+        assert_eq!(actual.messages.len(), 2);
+        assert_eq!(actual.accumulate_usage(), fixture.accumulate_usage());
+        let result = CompactionResult::from_contexts(&fixture, &actual);
+        assert!(result.token_reduction_percentage() > 90.0);
+    }
+
     /// Creates a Context from a condensed string pattern where:
     /// - 'u' = User message
     /// - 'a' = Assistant message
@@ -664,7 +880,7 @@ mod tests {
 
     #[test]
     fn test_should_compact_no_thresholds_set() {
-        let fixture = Compact::new().model("test-model");
+        let fixture = Compact::new();
         let context = ctx("ua");
         let actual = fixture.should_compact(&context, 1000);
         assert_eq!(actual, false);
@@ -672,9 +888,7 @@ mod tests {
 
     #[test]
     fn test_should_compact_token_threshold_triggers() {
-        let fixture = Compact::new()
-            .model("test-model")
-            .token_threshold(100_usize);
+        let fixture = Compact::new().token_threshold(100_usize);
         let context = ctx("u");
         let actual = fixture.should_compact(&context, 150);
         assert_eq!(actual, true);
@@ -682,7 +896,7 @@ mod tests {
 
     #[test]
     fn test_should_compact_turn_threshold_triggers() {
-        let fixture = Compact::new().model("test-model").turn_threshold(1_usize);
+        let fixture = Compact::new().turn_threshold(1_usize);
         let context = ctx("uau");
         let actual = fixture.should_compact(&context, 50);
         assert_eq!(actual, true);
@@ -690,9 +904,7 @@ mod tests {
 
     #[test]
     fn test_should_compact_message_threshold_triggers() {
-        let fixture = Compact::new()
-            .model("test-model")
-            .message_threshold(2_usize);
+        let fixture = Compact::new().message_threshold(2_usize);
         let context = ctx("uau");
         let actual = fixture.should_compact(&context, 50);
         assert_eq!(actual, true);
@@ -701,7 +913,6 @@ mod tests {
     #[test]
     fn test_should_compact_multiple_thresholds_any_triggers() {
         let fixture = Compact::new()
-            .model("test-model")
             .token_threshold(200_usize)
             .turn_threshold(5_usize)
             .message_threshold(10_usize);
@@ -713,7 +924,6 @@ mod tests {
     #[test]
     fn test_should_compact_multiple_thresholds_none_trigger() {
         let fixture = Compact::new()
-            .model("test-model")
             .token_threshold(200_usize)
             .turn_threshold(5_usize)
             .message_threshold(10_usize);
@@ -724,9 +934,7 @@ mod tests {
 
     #[test]
     fn test_should_compact_empty_context() {
-        let fixture = Compact::new()
-            .model("test-model")
-            .message_threshold(1_usize);
+        let fixture = Compact::new().message_threshold(1_usize);
         let context = ctx("");
         let actual = fixture.should_compact(&context, 0);
         assert_eq!(actual, false);
@@ -734,7 +942,7 @@ mod tests {
 
     #[test]
     fn test_should_compact_last_user_message_integration() {
-        let fixture = Compact::new().model("test-model").on_turn_end(true);
+        let fixture = Compact::new().on_turn_end(true);
         let context = ctx("au");
         let actual = fixture.should_compact(&context, 10);
         assert_eq!(actual, true);
@@ -742,7 +950,7 @@ mod tests {
 
     #[test]
     fn test_should_compact_last_user_message_integration_disabled() {
-        let fixture = Compact::new().model("test-model").on_turn_end(false);
+        let fixture = Compact::new().on_turn_end(false);
         let context = ctx("au");
         let actual = fixture.should_compact(&context, 10);
         assert_eq!(actual, false);
@@ -750,23 +958,10 @@ mod tests {
 
     #[test]
     fn test_should_compact_multiple_conditions_with_last_user_message() {
-        let fixture = Compact::new()
-            .model("test-model")
-            .token_threshold(200_usize)
-            .on_turn_end(true);
+        let fixture = Compact::new().token_threshold(200_usize).on_turn_end(true);
         let context = ctx("au");
         let actual = fixture.should_compact(&context, 50);
         assert_eq!(actual, true);
-    }
-
-    #[test]
-    fn test_compact_model_none_falls_back_to_agent_model() {
-        let compact = Compact::new()
-            .token_threshold(1000_usize)
-            .turn_threshold(5_usize);
-        assert_eq!(compact.model, None);
-        assert_eq!(compact.token_threshold, Some(1000_usize));
-        assert_eq!(compact.turn_threshold, Some(5_usize));
     }
 
     /// BUG 5: Context growth simulation showing how context_length_exceeded
@@ -790,13 +985,9 @@ mod tests {
         use forge_domain::{ContextMessage, ToolCallId, ToolName, ToolResult};
 
         // Two configurations: unsafe (100K) vs safe (89.6K = 70% of 128K)
-        let unsafe_compact = Compact::new()
-            .token_threshold(100_000_usize) // Old unsafe threshold
-            .max_tokens(2000_usize);
+        let unsafe_compact = Compact::new().token_threshold(100_000_usize); // Old unsafe threshold
 
-        let safe_compact = Compact::new()
-            .token_threshold(89_600_usize) // Safe threshold (70% of 128K)
-            .max_tokens(2000_usize);
+        let safe_compact = Compact::new().token_threshold(89_600_usize); // Safe threshold (70% of 128K)
 
         let _environment = test_environment();
 

@@ -374,6 +374,19 @@ pub struct MessageEntry {
     pub usage: Option<Usage>,
 }
 
+impl MessageEntry {
+    /// Returns the usage that the provider reported for the request that
+    /// produced this message.
+    ///
+    /// Only assistant messages have one. The summary of a compaction is a user
+    /// message whose `usage` is the sum of all removed messages. That sum
+    /// counts for the totals, but it does not describe a single request or the
+    /// size of the context.
+    pub fn request_usage(&self) -> Option<Usage> {
+        self.usage.filter(|_| self.has_role(Role::Assistant))
+    }
+}
+
 impl From<ContextMessage> for MessageEntry {
     fn from(value: ContextMessage) -> Self {
         MessageEntry { message: value, usage: Default::default() }
@@ -614,13 +627,14 @@ impl Context {
             .add_tool_results(tool_results)
     }
 
-    /// Returns the token count for context
+    /// Returns the token count for context: the count of the provider when the
+    /// last message is an answer with usage, otherwise an approximation from
+    /// the messages.
     pub fn token_count(&self) -> TokenCount {
         let actual = self
             .messages
             .last()
-            .as_ref()
-            .and_then(|u| u.usage)
+            .and_then(|entry| entry.request_usage())
             .map(|u| u.total_tokens)
             .unwrap_or_default();
 
@@ -1056,14 +1070,14 @@ mod tests {
 
         // case 2: context with usage - since total_tokens present return that.
         let usage = Usage { total_tokens: TokenCount::Actual(100), ..Default::default() };
-        let mut wrapper = MessageEntry::from(ContextMessage::user("Hello", None));
+        let mut wrapper = MessageEntry::from(ContextMessage::assistant("Hello", None, None, None));
         wrapper.usage = Some(usage);
         let fixture = Context::default().messages(vec![wrapper]);
         assert_eq!(fixture.token_count(), TokenCount::Actual(100));
 
         // case 3: context with usage - since total_tokens present return that.
         let usage = Usage { total_tokens: TokenCount::Actual(80), ..Default::default() };
-        let mut wrapper = MessageEntry::from(ContextMessage::user("Hello", None));
+        let mut wrapper = MessageEntry::from(ContextMessage::assistant("Hello", None, None, None));
         wrapper.usage = Some(usage);
         let fixture = Context::default().messages(vec![wrapper]);
         assert_eq!(fixture.token_count(), TokenCount::Actual(80));
@@ -1084,6 +1098,21 @@ mod tests {
     }
 
     #[test]
+    fn test_context_token_count_ignores_accumulated_usage_of_summary() {
+        let usage = Usage {
+            total_tokens: TokenCount::Actual(18000),
+            ..Default::default()
+        };
+        let summary = MessageEntry::from(ContextMessage::user("Summary!", None)).usage(usage);
+        let fixture = Context::default().add_entry(summary);
+
+        let actual = fixture.token_count();
+        let expected = TokenCount::Approx(2);
+
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
     fn test_context_token_count_uses_last_message_usage() {
         // Setup: Create multiple messages with different usage values
         let first_usage = Usage { total_tokens: TokenCount::Actual(100), ..Default::default() };
@@ -1100,7 +1129,8 @@ mod tests {
         second_message.usage = Some(second_usage);
 
         let third_usage = Usage { total_tokens: TokenCount::Actual(300), ..Default::default() };
-        let mut third_message = MessageEntry::from(ContextMessage::user("Third message", None));
+        let mut third_message =
+            MessageEntry::from(ContextMessage::assistant("Third message", None, None, None));
         third_message.usage = Some(third_usage);
 
         // Execute: Create context with all three messages

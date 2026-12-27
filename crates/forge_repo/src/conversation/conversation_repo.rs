@@ -165,10 +165,17 @@ impl ConversationRepository for ConversationRepositoryImpl {
 
             // Security: Ensure users can only delete conversations within their
             // workspace
-            diesel::delete(conversations::table)
+            let deleted = diesel::delete(conversations::table)
                 .filter(conversations::workspace_id.eq(&workspace_id))
                 .filter(conversations::conversation_id.eq(conversation_id.into_string()))
                 .execute(connection)?;
+
+            // Callers forget the conversation after a success, so a row that
+            // stayed must not be reported as deleted
+            anyhow::ensure!(
+                deleted > 0,
+                "Conversation '{conversation_id}' does not belong to this directory. Delete it in the directory where it was started."
+            );
 
             Ok(())
         })
@@ -980,7 +987,6 @@ mod tests {
 
         repo.upsert_conversation(conversation.clone()).await?;
 
-        // Delete should succeed regardless of existence (idempotent)
         repo.delete_conversation(&conversation.id).await?;
 
         // Verify conversation is deleted
@@ -991,24 +997,25 @@ mod tests {
 
     #[tokio::test]
     async fn test_delete_conversation_cross_workspace_security() -> anyhow::Result<()> {
-        let repo = repository()?;
+        let pool = Arc::new(DatabasePool::in_memory()?);
+        let fixture_owner = repository_for(pool.clone(), 1, "/work/app");
+        let fixture_other = repository_for(pool, 2, "/work/lib");
+        let conversation = Conversation::new(ConversationId::generate());
+        fixture_owner
+            .upsert_conversation(conversation.clone())
+            .await?;
 
-        // Create conversation in current workspace
-        let conversation_id = ConversationId::generate();
-        let conversation =
-            Conversation::new(conversation_id).title(Some("Test Conversation".to_string()));
+        let deleted = fixture_other.delete_conversation(&conversation.id).await;
 
-        repo.upsert_conversation(conversation.clone()).await?;
-
-        // Try to delete with different workspace ID (should fail due to
-        // security) Note: This test would require modifying workspace
-        // ID in repo For now, we test that deletion works with current
-        // workspace
-        repo.delete_conversation(&conversation.id).await?;
-
-        // Verify it's actually deleted
-        let deleted = repo.get_conversation(&conversation.id).await?;
-        assert!(deleted.is_none());
+        let actual = (
+            deleted.is_err(),
+            fixture_owner
+                .get_conversation(&conversation.id)
+                .await?
+                .map(|stored| stored.id),
+        );
+        let expected = (true, Some(conversation.id));
+        assert_eq!(actual, expected);
         Ok(())
     }
 

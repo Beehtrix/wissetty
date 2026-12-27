@@ -13,7 +13,7 @@ use crate::transformers::trim_context_summary::TrimContextSummary;
 /// and improve context quality:
 ///
 /// 1. Drops all System role messages
-/// 2. Deduplicates consecutive User role messages
+/// 2. Removes User role messages identical to the message directly before
 /// 3. Trims context by keeping only the last operation per file path
 /// 4. Deduplicates consecutive Assistant content blocks
 /// 5. Strips working directory prefix from file paths

@@ -46,3 +46,8 @@ fi
 if [ -e "$file" ]; then
     cat "$file"
 fi
+
+# `conversation delete` fails if the test has prepared the file `fail-delete`
+if [ "$3 $4" = "conversation delete" ] && [ -e "$HOME/fail-delete" ]; then
+    exit 1
+fi

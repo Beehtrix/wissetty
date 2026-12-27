@@ -69,14 +69,15 @@ Conversation:
 | `:new [prompt]`, `:n` | Start a new conversation and return to the `wissetty` agent |
 | `:conversation [id]`, `:c` | Choose a conversation, or open the given one |
 | `:c -` | Return to the previous conversation |
-| `:conversation-tree`, `:ct` | Choose a conversation started by a sub-agent |
+| `:conversation-tree`, `:ct` | Switch to a conversation started by a sub-agent of the current one |
 | `:clone [id]` | Copy a conversation and switch to the copy |
 | `:rename <name>`, `:rn` | Name the current conversation |
 | `:conversation-rename [<id> <name>]` | Rename another conversation |
+| `:conversation-delete [id]`, `:delete` | Delete a conversation after a question. This cannot be undone. Run it in the directory the conversation belongs to. |
 | `:retry`, `:r` | Repeat the last request |
 | `:compact` | Shorten the conversation to free context |
 | `:copy` | Copy the last answer. Needs `pbcopy`, `xclip` or `xsel`. |
-| `:dump [html]`, `:d` | Save the conversation as JSON or HTML in the current directory |
+| `:conversation-dump [html]`, `:dump`, `:d` | Save the conversation as JSON or HTML in the current directory |
 | `:info`, `:i` | Show the session |
 
 Writing and Git:
@@ -106,7 +107,7 @@ Agents, models and settings:
 | `:config-edit`, `:ce` | Open the configuration file in your editor |
 | `:login`, `:provider`, `:provider-login` | Sign in to a provider |
 | `:logout` | Sign out of a provider |
-| `:help` | List all commands |
+| `:help` | List all commands with their short aliases |
 
 Commands that open a list use text after them as the search term: `:model sonnet` opens the list filtered by `sonnet`.
 

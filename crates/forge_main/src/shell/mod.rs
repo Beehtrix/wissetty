@@ -34,6 +34,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+    use crate::model::ForgeCommandManager;
 
     /// Reads the dispatcher of a shell.
     fn dispatcher_fixture(shell: Shell) -> String {
@@ -91,6 +92,46 @@ mod tests {
         // Aliases of agents, then actions
         assert_eq!(expected.len(), 2);
         assert!(expected.iter().all(|branches| branches.len() > 2));
+    }
+
+    #[test]
+    fn test_help_matches_the_dispatcher() {
+        let commands = ForgeCommandManager::for_shell().list();
+        // All names of each agent and each action. `*` stands for custom
+        // commands and agents of the user.
+        let fixture = dispatch_fixture(Shell::Zsh, "_forge_action_");
+        let (agents, actions) = (&fixture[0], &fixture[1]);
+        let agents = agents
+            .iter()
+            .map(|(alias, agent)| format!("{}|{alias}", agent.trim_matches('"')));
+        let actions = actions
+            .iter()
+            .map(|(names, _)| names.clone())
+            .filter(|names| names != "*");
+
+        // The listed command of each group, or the group if none fits
+        let mut actual = agents
+            .chain(actions)
+            .map(|group| {
+                let names = group.split('|').collect::<Vec<_>>();
+                commands
+                    .iter()
+                    .find(|command| {
+                        std::iter::once(&command.name)
+                            .chain(&command.aliases)
+                            .all(|name| names.contains(&name.as_str()))
+                    })
+                    .map_or(group.clone(), |command| command.name.clone())
+            })
+            .collect::<Vec<_>>();
+        actual.sort();
+
+        let mut expected = commands
+            .iter()
+            .map(|command| command.name.clone())
+            .collect::<Vec<_>>();
+        expected.sort();
+        assert_eq!(actual, expected);
     }
 
     /// Lists the same branches of the dispatcher of PowerShell, in the notation

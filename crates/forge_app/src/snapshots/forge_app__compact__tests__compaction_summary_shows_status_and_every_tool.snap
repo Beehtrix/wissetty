@@ -1,0 +1,34 @@
+---
+source: crates/forge_app/src/compact.rs
+expression: actual
+---
+Use the following summary frames as the authoritative reference for all coding suggestions and decisions. Do not re-explain or revisit it unless I ask. Additional summary frames will be added as the conversation progresses.
+
+## Summary
+
+### 1. Assistant
+
+````
+Working
+````
+**Update:** `a.rs`
+**Update:** `a.rs` (failed)
+**Execute:** (failed) 
+```
+make
+```
+**Execute:** (no result) 
+```
+sleep 9
+```
+**Fetch:** `https://example.com`
+**Subagent:** `sage`
+**Subagent:** `muse` (failed)
+**Create Plan:** `cleanup`
+**Undo:** `b.rs`
+**Question:** Which database?
+
+
+---
+
+Proceed with implementation based on this context.

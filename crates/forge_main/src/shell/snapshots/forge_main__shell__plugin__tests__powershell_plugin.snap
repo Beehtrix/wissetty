@@ -120,20 +120,26 @@ function _wissetty_clear_conversation {
     if ($ConversationId) { $script:PreviousConversationId = $ConversationId }
     $script:ConversationId = ''
 }
+function _wissetty_open_conversation([string]$Id) {
+    _wissetty_switch_conversation $Id
+    Write-Host
+    _wissetty_exec conversation, show, $Id
+    _wissetty_exec conversation, info, $Id
+    _wissetty_log success "Switched to conversation $Bold$Id$Reset"
+}
 function _wissetty_action_conversation([string]$Text) {
     $id = $Text
     if ($id -eq '-') { $id = $PreviousConversationId }
     if (-not $id) { $id = _wissetty_select conversation }
-    if ($id) {
-        _wissetty_switch_conversation $id
-        Write-Host
-        _wissetty_exec conversation, show, $id
-        _wissetty_exec conversation, info, $id
-        _wissetty_log success "Switched to conversation $Bold$id$Reset"
-    }
+    if ($id) { _wissetty_open_conversation $id }
 }
 function _wissetty_action_conversation_tree {
-    _wissetty_select conversation, --parent, $ConversationId
+    if (-not $ConversationId) {
+        _wissetty_log error 'No active conversation. Start a conversation first or use :conversation to see existing ones'
+        return
+    }
+    $id = _wissetty_select conversation, --parent, $ConversationId
+    if ($id) { _wissetty_open_conversation $id }
 }
 function _wissetty_action_clone([string]$Text) {
     $id = $Text
@@ -207,6 +213,19 @@ function _wissetty_action_conversation_rename([string]$Text) {
     } else {
         _wissetty_log error 'No name provided, rename cancelled'
     }
+}
+function _wissetty_action_conversation_delete([string]$Text) {
+    $id = $Text
+    if (-not $id) { $id = _wissetty_select conversation }
+    if (-not $id) { return }
+    if ((Read-Host "Delete conversation $id permanently? [y/N]") -notin 'y', 'yes') {
+        _wissetty_log info 'Conversation kept'
+        return
+    }
+    _wissetty_exec conversation, delete, $id
+    if ($ExitCode -ne 0) { return }
+    if ($ConversationId -eq $id) { $script:ConversationId = '' }
+    if ($PreviousConversationId -eq $id) { $script:PreviousConversationId = '' }
 }
 function _wissetty_action_new([string]$Text) {
     _wissetty_clear_conversation
@@ -558,7 +577,7 @@ function _wissetty_dispatch([string]$Line) {
     switch -CaseSensitive -Regex ($action) {
         '^(new|n)$' { _wissetty_action_new $text }
         '^(info|i)$' { _wissetty_action_info }
-        '^(dump|d)$' { _wissetty_action_dump $text }
+        '^(conversation-dump|dump|d)$' { _wissetty_action_dump $text }
         '^(compact)$' { _wissetty_action_compact }
         '^(retry|r)$' { _wissetty_action_retry }
         '^(help)$' { _wissetty_action_help }
@@ -583,6 +602,7 @@ function _wissetty_dispatch([string]$Line) {
         '^(clone)$' { _wissetty_action_clone $text }
         '^(rename|rn)$' { _wissetty_action_rename $text }
         '^(conversation-rename)$' { _wissetty_action_conversation_rename $text }
+        '^(conversation-delete|delete)$' { _wissetty_action_conversation_delete $text }
         '^(copy)$' { _wissetty_action_copy }
         '^(provider-login|login|provider)$' { _wissetty_action_login $text }
         '^(logout)$' { _wissetty_action_logout $text }

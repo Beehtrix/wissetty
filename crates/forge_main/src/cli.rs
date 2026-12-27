@@ -3,7 +3,7 @@
 //! login`.
 //!
 //! NOTE: With every change to this CLI structure, verify that the ZSH plugin
-//! remains compatible. The plugin at `shell-plugin/forge.plugin.zsh` implements
+//! remains compatible. The plugin at `shell-plugin/zsh/` implements
 //! shell completion and command shortcuts that depend on the CLI structure.
 
 use std::path::PathBuf;

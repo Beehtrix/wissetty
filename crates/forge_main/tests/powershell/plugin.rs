@@ -244,13 +244,16 @@ fn test_every_action_calls_wissetty() {
     let Some(mut fixture) = session().start() else {
         return;
     };
-    let copied = fixture.run(":copy");
-    assert!(copied.contains("No active conversation"));
+    for line in [":copy", ":conversation-tree"] {
+        assert!(fixture.run(line).contains("No active conversation"));
+    }
     for line in [
         ":new hello",
         ":info",
         ":dump html",
         ":dump",
+        ":d",
+        ":conversation-dump",
         ":compact",
         ":retry",
         ":rename a b",
@@ -277,6 +280,8 @@ fn test_every_action_calls_wissetty() {
         "info --cid id-1",
         "conversation dump id-1 --html",
         "conversation dump id-1",
+        "conversation dump id-1",
+        "conversation dump id-1",
         "conversation compact id-1",
         "conversation retry id-1",
         "conversation rename id-1 a b",
@@ -285,6 +290,8 @@ fn test_every_action_calls_wissetty() {
         "conversation show id-1",
         "conversation info id-1",
         "select conversation --parent id-1",
+        "conversation show id-9",
+        "conversation info id-9",
         "conversation rename id-3 c d",
         "select model",
         "config set model openai gpt-5",
@@ -325,6 +332,64 @@ fn test_clone_switches_the_conversation() {
         format!("conversation info {new}"),
         format!("info --cid {new}"),
     ];
+    assert_eq!(actual, expected);
+}
+
+/// Runs a delete command while `id-1` is active and answers the question.
+/// Returns the IDs to delete and the conversation of the next prompt.
+fn delete_active(
+    fixture: Session,
+    command: &str,
+    answer: &str,
+) -> Option<(Vec<String>, Option<String>)> {
+    let mut fixture = fixture.start()?;
+    fixture.run(": first");
+    fixture.send(&format!("{command}\r"));
+    fixture.wait_for("[y/N]");
+    fixture.send(&format!("{answer}\r"));
+    fixture.wait_for_prompt();
+    fixture.run(":info");
+    let lines = fixture.lines();
+    let deleted = lines
+        .iter()
+        .filter_map(|line| line.strip_prefix("conversation delete "))
+        .map(str::to_string)
+        .collect();
+    let active = lines
+        .last()
+        .and_then(|line| line.strip_prefix("info --cid "))
+        .map(str::to_string);
+    Some((deleted, active))
+}
+
+#[test]
+fn test_delete_forgets_only_a_deleted_conversation() {
+    if pwsh().is_none() {
+        return;
+    }
+    let failing = Session::default().answers(vec![
+        ("conversation new", "id-1"),
+        ("conversation delete", "FAIL"),
+    ]);
+    let actual = [
+        delete_active(session(), ":conversation-delete", "y"),
+        delete_active(session(), ":delete ID-1", "YES"),
+        delete_active(session(), ":delete id-1", ""),
+        delete_active(failing, ":delete id-1", "y"),
+    ]
+    .map(Option::unwrap);
+    let expected = [
+        (vec!["id-9"], Some("id-1")),
+        (vec!["ID-1"], None),
+        (vec![], Some("id-1")),
+        (vec!["id-1"], Some("id-1")),
+    ]
+    .map(|(deleted, active)| {
+        (
+            deleted.into_iter().map(str::to_string).collect::<Vec<_>>(),
+            active.map(str::to_string),
+        )
+    });
     assert_eq!(actual, expected);
 }
 

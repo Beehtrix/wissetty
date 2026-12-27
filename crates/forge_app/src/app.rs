@@ -89,8 +89,7 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ForgeAp
             .get_agent(&agent_id)
             .await?
             .ok_or(crate::Error::AgentNotFound(agent_id.clone()))?
-            .apply_config(&forge_config)
-            .set_compact_model_if_none();
+            .apply_config(&forge_config);
 
         let agent_provider = agent_provider_resolver
             .get_provider(Some(agent.id.clone()))
@@ -237,36 +236,24 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ForgeAp
             }
         };
 
-        // Calculate original metrics
-        let original_messages = context.messages.len();
-        let original_token_count = *context.token_count();
-
         let forge_config = self.services.get_config()?;
 
         // Get agent and apply workflow config
         let agent = self.services.get_agent(&active_agent_id).await?;
 
         let Some(agent) = agent else {
-            return Ok(CompactionResult::new(
-                original_token_count,
-                0,
-                original_messages,
-                0,
-            ));
+            // Without an agent nothing is compacted
+            return Ok(CompactionResult::from_contexts(&context, &context));
         };
 
         // Get compact config from the agent
-        let compact = agent
-            .apply_config(&forge_config)
-            .set_compact_model_if_none()
-            .compact;
+        let compact = agent.apply_config(&forge_config).compact;
 
         // Apply compaction using the Compactor
         let environment = self.services.get_environment();
-        let compacted_context = Compactor::new(compact, environment).compact(context, true)?;
-
-        let compacted_messages = compacted_context.messages.len();
-        let compacted_tokens = *compacted_context.token_count();
+        let compacted_context =
+            Compactor::new(compact, environment).compact(context.clone(), true)?;
+        let result = CompactionResult::from_contexts(&context, &compacted_context);
 
         // Update the conversation with the compacted context
         conversation.context = Some(compacted_context);
@@ -274,12 +261,7 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ForgeAp
         // Save the updated conversation
         self.services.upsert_conversation(conversation).await?;
 
-        Ok(CompactionResult::new(
-            original_token_count,
-            compacted_tokens,
-            original_messages,
-            compacted_messages,
-        ))
+        Ok(result)
     }
 
     pub async fn list_tools(&self) -> Result<ToolsOverview> {

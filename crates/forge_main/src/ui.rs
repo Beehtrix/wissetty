@@ -421,9 +421,8 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
 
     async fn prompt(&self) -> Result<AppCommand> {
         // Get usage from current conversation if available.
-        // Use the last message's usage for token count (context window size),
-        // but replace cost with the accumulated session cost so the cost
-        // shown reflects the total spend rather than just the last request.
+        // The accumulated usage has the cost of the whole session. Its token
+        // sum is replaced with the current size of the context.
         let usage = if let Some(conversation_id) = &self.state.conversation_id {
             self.api
                 .conversation(conversation_id)
@@ -431,8 +430,8 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                 .ok()
                 .flatten()
                 .and_then(|conv| {
-                    conv.usage().map(|mut u| {
-                        u.cost = conv.accumulated_cost();
+                    conv.accumulated_usage().map(|mut u| {
+                        u.total_tokens = conv.token_count().unwrap_or_default();
                         u
                     })
                 })
@@ -944,7 +943,16 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                     SelectCommand::Conversation { query, parent } => {
                         let conversations = if let Some(parent_id) = parent {
                             let parent_conv = self.validate_conversation_exists(parent_id).await?;
-                            self.fetch_related_conversations(&parent_conv).await
+                            let children = self.fetch_related_conversations(&parent_conv).await;
+                            if children.is_empty() {
+                                // The shell plugins read stdout
+                                self.writeln_to_stderr(
+                                    TitleFormat::info("No child conversations found.")
+                                        .display()
+                                        .to_string(),
+                                )?;
+                            }
+                            children
                         } else {
                             let max_conversations = self.config.max_conversations;
                             let conversations =
@@ -1084,8 +1092,10 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         conversation_id: ConversationId,
     ) -> anyhow::Result<()> {
         self.spinner.start(Some("Deleting conversation"))?;
-        self.api.delete_conversation(&conversation_id).await?;
+        let deleted = self.api.delete_conversation(&conversation_id).await;
+        // Stop first, so that an error does not leave the animation behind
         self.spinner.stop(None)?;
+        deleted?;
         self.writeln_title(TitleFormat::debug(format!(
             "Successfully deleted conversation '{}'",
             conversation_id
@@ -1566,11 +1576,12 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         let custom_commands = self.api.get_commands().await?;
         let mut info = Info::new();
 
-        for cmd in AppCommand::iter().filter(|c| !c.is_internal() && !c.is_agent_switch()) {
+        for cmd in AppCommand::iter().filter(|c| c.is_shell_command() && !c.is_agent_switch()) {
+            let command = cmd.to_command();
             info = info
-                .add_title(cmd.name())
+                .add_title(&command.name)
                 .add_key_value("type", CommandType::Command)
-                .add_key_value("description", cmd.usage());
+                .add_key_value("description", command.searchable_description());
         }
 
         info = info
@@ -1585,6 +1596,12 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
             .add_key_value(
                 "description",
                 "Planning and strategy agent [alias for: muse]",
+            )
+            .add_title("forge")
+            .add_key_value("type", CommandType::Agent)
+            .add_key_value(
+                "description",
+                "Implementation agent, by its former name [alias for: wissetty]",
             );
 
         let agent_infos = self.api.get_agent_infos().await?;
@@ -1627,11 +1644,11 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         if porcelain {
             self.writeln(self.commands_porcelain().await?)?;
         } else {
-            // Non-porcelain: render in the same flat format as :help in the
-            // REPL.
-            let command_manager = ForgeCommandManager::default();
+            // Non-porcelain: `:help` of the shell plugins, in the same format
+            // as /help in the REPL.
+            let command_manager = ForgeCommandManager::for_shell();
             command_manager.register_all(custom_commands);
-            let info = Info::from(&command_manager);
+            let info = Info::commands(&command_manager, ':');
             self.writeln(info)?;
         }
 
@@ -2271,8 +2288,8 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                 self.spinner.start(Some("Compacting"))?;
                 self.on_compaction().await?;
             }
-            AppCommand::Delete => {
-                self.handle_delete_conversation().await?;
+            AppCommand::Delete { id } => {
+                self.handle_delete_conversation(id).await?;
             }
             AppCommand::Rename { ref name } => {
                 self.handle_rename_conversation(name.join(" ")).await?;
@@ -2304,7 +2321,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                 self.on_agent_change(AgentId::SAGE).await?;
             }
             AppCommand::Help => {
-                let info = Info::from(self.command.as_ref());
+                let info = Info::commands(&self.command, '/');
                 self.writeln(info)?;
             }
             AppCommand::Tools => {
@@ -2459,9 +2476,61 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         Ok(())
     }
 
-    async fn handle_delete_conversation(&mut self) -> anyhow::Result<()> {
-        let conversation_id = self.init_conversation().await?;
+    /// Deletes a conversation after a confirmation. Starts a new one if the
+    /// active conversation was deleted.
+    ///
+    /// # Arguments
+    /// * `id` - Conversation to delete. Without it a picker is shown.
+    ///
+    /// # Errors
+    /// Fails if the ID is invalid, the conversation does not exist or it
+    /// belongs to another directory.
+    async fn handle_delete_conversation(&mut self, id: Option<String>) -> anyhow::Result<()> {
+        let conversation_id = if let Some(id_str) = id {
+            ConversationId::parse(&id_str)
+                .map_err(|_| anyhow::anyhow!("Invalid conversation ID: {id_str}"))?
+        } else {
+            let conversations = self
+                .api
+                .get_conversations(Some(self.config.max_conversations))
+                .await?;
+
+            let conversations = Self::user_initiated_conversations(conversations);
+
+            if conversations.is_empty() {
+                self.writeln_title(TitleFormat::error("No conversations found."))?;
+                return Ok(());
+            }
+
+            let selected = ConversationSelector::select_conversation(
+                &conversations,
+                self.state.conversation_id,
+                None,
+            )
+            .await?;
+
+            match selected {
+                Some(conversation) => conversation.id,
+                None => return Ok(()),
+            }
+        };
+
+        self.validate_conversation_exists(&conversation_id).await?;
+
+        let confirmed = ForgeWidget::confirm(format!(
+            "Delete conversation {conversation_id} permanently?"
+        ))
+        .with_default(false)
+        .prompt()?;
+        if confirmed != Some(true) {
+            return Ok(());
+        }
+
         self.on_conversation_delete(conversation_id).await?;
+
+        if self.state.conversation_id == Some(conversation_id) {
+            self.on_new().await?;
+        }
         Ok(())
     }
 

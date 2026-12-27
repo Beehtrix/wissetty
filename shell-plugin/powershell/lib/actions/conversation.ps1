@@ -11,22 +11,30 @@ function _wissetty_clear_conversation {
     $script:ConversationId = ''
 }
 
+# Switches to a conversation and shows its content and details
+function _wissetty_open_conversation([string]$Id) {
+    _wissetty_switch_conversation $Id
+    Write-Host
+    _wissetty_exec conversation, show, $Id
+    _wissetty_exec conversation, info, $Id
+    _wissetty_log success "Switched to conversation $Bold$Id$Reset"
+}
+
 function _wissetty_action_conversation([string]$Text) {
     $id = $Text
     # Like cd -
     if ($id -eq '-') { $id = $PreviousConversationId }
     if (-not $id) { $id = _wissetty_select conversation }
-    if ($id) {
-        _wissetty_switch_conversation $id
-        Write-Host
-        _wissetty_exec conversation, show, $id
-        _wissetty_exec conversation, info, $id
-        _wissetty_log success "Switched to conversation $Bold$id$Reset"
-    }
+    if ($id) { _wissetty_open_conversation $id }
 }
 
 function _wissetty_action_conversation_tree {
-    _wissetty_select conversation, --parent, $ConversationId
+    if (-not $ConversationId) {
+        _wissetty_log error 'No active conversation. Start a conversation first or use :conversation to see existing ones'
+        return
+    }
+    $id = _wissetty_select conversation, --parent, $ConversationId
+    if ($id) { _wissetty_open_conversation $id }
 }
 
 function _wissetty_action_clone([string]$Text) {
@@ -105,4 +113,23 @@ function _wissetty_action_conversation_rename([string]$Text) {
     } else {
         _wissetty_log error 'No name provided, rename cancelled'
     }
+}
+
+function _wissetty_action_conversation_delete([string]$Text) {
+    $id = $Text
+    if (-not $id) { $id = _wissetty_select conversation }
+    if (-not $id) { return }
+
+    if ((Read-Host "Delete conversation $id permanently? [y/N]") -notin 'y', 'yes') {
+        _wissetty_log info 'Conversation kept'
+        return
+    }
+    _wissetty_exec conversation, delete, $id
+    # Keep the active conversation if it was not deleted
+    if ($ExitCode -ne 0) { return }
+
+    # Forget the ID, so that no prompt or `:c -` uses it again. An ID may be
+    # typed in upper case, which -eq ignores.
+    if ($ConversationId -eq $id) { $script:ConversationId = '' }
+    if ($PreviousConversationId -eq $id) { $script:PreviousConversationId = '' }
 }

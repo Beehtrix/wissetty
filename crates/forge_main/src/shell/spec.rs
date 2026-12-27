@@ -9,7 +9,8 @@ use super::style::PromptStyle;
 
 /// Embeds the plugin files of the ZSH integration
 #[cfg(not(windows))]
-static ZSH_PLUGIN_LIB: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../shell-plugin/lib");
+static ZSH_PLUGIN_LIB: Dir<'static> =
+    include_dir!("$CARGO_MANIFEST_DIR/../../shell-plugin/zsh/lib");
 
 /// Embeds the plugin files of the Bash integration
 #[cfg(not(windows))]
@@ -106,11 +107,11 @@ static ZSH: ShellSpec = ShellSpec {
     plugin_prologue: "",
     plugin_epilogue: "",
     plugin_loaded: POSIX_PLUGIN_LOADED,
-    theme: include_str!("../../../../shell-plugin/forge.theme.zsh"),
+    theme: include_str!("../../../../shell-plugin/zsh/theme.zsh"),
     theme_loaded: POSIX_THEME_LOADED,
-    setup_block: include_str!("../../../../shell-plugin/forge.setup.zsh"),
-    doctor: include_str!("../../../../shell-plugin/doctor.zsh"),
-    keyboard: include_str!("../../../../shell-plugin/keyboard.zsh"),
+    setup_block: include_str!("../../../../shell-plugin/zsh/setup.zsh"),
+    doctor: include_str!("../../../../shell-plugin/zsh/doctor.zsh"),
+    keyboard: include_str!("../../../../shell-plugin/zsh/keyboard.zsh"),
     startup_file: ".zshrc",
     startup_dir_variable: Some("ZDOTDIR"),
     asks_for_exports: true,
@@ -130,9 +131,9 @@ static BASH: ShellSpec = ShellSpec {
     plugin_prologue: include_str!("../../../../shell-plugin/bash/prologue.bash"),
     plugin_epilogue: include_str!("../../../../shell-plugin/bash/epilogue.bash"),
     plugin_loaded: POSIX_PLUGIN_LOADED,
-    theme: include_str!("../../../../shell-plugin/bash/forge.theme.bash"),
+    theme: include_str!("../../../../shell-plugin/bash/theme.bash"),
     theme_loaded: POSIX_THEME_LOADED,
-    setup_block: include_str!("../../../../shell-plugin/bash/forge.setup.bash"),
+    setup_block: include_str!("../../../../shell-plugin/bash/setup.bash"),
     doctor: include_str!("../../../../shell-plugin/bash/doctor.bash"),
     keyboard: include_str!("../../../../shell-plugin/bash/keyboard.bash"),
     startup_file: ".bashrc",

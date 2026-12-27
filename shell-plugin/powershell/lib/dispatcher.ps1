@@ -58,7 +58,7 @@ function _wissetty_dispatch([string]$Line) {
     switch -CaseSensitive -Regex ($action) {
         '^(new|n)$' { _wissetty_action_new $text }
         '^(info|i)$' { _wissetty_action_info }
-        '^(dump|d)$' { _wissetty_action_dump $text }
+        '^(conversation-dump|dump|d)$' { _wissetty_action_dump $text }
         '^(compact)$' { _wissetty_action_compact }
         '^(retry|r)$' { _wissetty_action_retry }
         '^(help)$' { _wissetty_action_help }
@@ -83,6 +83,7 @@ function _wissetty_dispatch([string]$Line) {
         '^(clone)$' { _wissetty_action_clone $text }
         '^(rename|rn)$' { _wissetty_action_rename $text }
         '^(conversation-rename)$' { _wissetty_action_conversation_rename $text }
+        '^(conversation-delete|delete)$' { _wissetty_action_conversation_delete $text }
         '^(copy)$' { _wissetty_action_copy }
         '^(provider-login|login|provider)$' { _wissetty_action_login $text }
         '^(logout)$' { _wissetty_action_logout $text }

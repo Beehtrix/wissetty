@@ -1,4 +1,4 @@
-# 0008: PowerShell integration only in the Windows program
+# 0010: PowerShell integration only in the Windows program
 
 - **Date:** 2026-12-27
 - **Status:** in force

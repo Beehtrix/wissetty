@@ -6,13 +6,14 @@
 # - :conversation          - List and switch conversations (with interactive picker)
 # - :conversation <id>     - Switch to specific conversation by ID
 # - :conversation -        - Toggle between current and previous conversation (like cd -)
-# - :conversation-tree     - Show nested conversations spawned by current conversation
+# - :conversation-tree     - Switch to a conversation spawned by current conversation
 # - :clone                 - Clone current or selected conversation
 # - :clone <id>            - Clone specific conversation by ID
 # - :copy                  - Copy last assistant message to OS clipboard as raw markdown
 # - :rename <name>         - Rename the current conversation
 # - :conversation-rename   - Rename a conversation (interactive picker)
 # - :conversation-rename <id> <name> - Rename specific conversation by ID
+# - :conversation-delete [<id>] - Delete selected or given conversation (alias: :delete)
 #
 # Helper Functions:
 # - _forge_switch_conversation <id>  - Switch to a conversation and track previous
@@ -117,9 +118,25 @@ function _forge_action_conversation() {
 }
 
 
-# Action handler: Show nested conversations spawned by current conversation
+# Action handler: Switch to a conversation spawned by current conversation
 function _forge_action_conversation_tree() {
-    _forge_select conversation --parent "$_WISSETTY_CONVERSATION_ID"
+    echo
+
+    if [[ -z "$_WISSETTY_CONVERSATION_ID" ]]; then
+        _forge_log error "No active conversation. Start a conversation first or use :conversation to see existing ones"
+        return 0
+    fi
+
+    local conversation_id
+    conversation_id=$(_forge_select conversation --parent "$_WISSETTY_CONVERSATION_ID")
+
+    if [[ -n "$conversation_id" ]]; then
+        _forge_switch_conversation "$conversation_id"
+        echo
+        _forge_exec conversation show "$conversation_id"
+        _forge_exec conversation info "$conversation_id"
+        _forge_log success "Switched to conversation \033[1m${conversation_id}\033[0m"
+    fi
 }
 
 # Action handler: Clone conversation
@@ -239,6 +256,46 @@ function _forge_action_conversation_rename() {
         else
             _forge_log error "No name provided, rename cancelled"
         fi
+    fi
+}
+
+# Action handler: Delete a conversation (interactive picker or by ID)
+# Usage: :conversation-delete [<id>]
+function _forge_action_conversation_delete() {
+    # An ID may be typed in upper case, so compare in lower case
+    local conversation_id="${(L)1}"
+    local answer tty_state
+
+    echo
+
+    if [[ -z "$conversation_id" ]]; then
+        conversation_id=$(_forge_select conversation)
+    fi
+    if [[ -z "$conversation_id" ]]; then
+        return 0
+    fi
+
+    echo -n "Delete conversation $conversation_id permanently? [y/N] "
+    # The line editor turned off echo and line editing of the terminal
+    tty_state=$(stty -g </dev/tty)
+    stty echo icanon icrnl </dev/tty
+    # Ctrl+D is no answer, even after a typed letter
+    read -r answer </dev/tty || answer=""
+    stty "$tty_state" </dev/tty
+    if [[ "$answer" != [yY] && "$answer" != [yY][eE][sS] ]]; then
+        _forge_log info "Conversation kept"
+        return 0
+    fi
+
+    # Keep the active conversation if it was not deleted
+    _forge_exec conversation delete "$conversation_id" || return $?
+
+    # Forget the ID, so that no prompt or `:c -` uses it again
+    if [[ "${(L)_WISSETTY_CONVERSATION_ID}" == "$conversation_id" ]]; then
+        _WISSETTY_CONVERSATION_ID=""
+    fi
+    if [[ "${(L)_WISSETTY_PREVIOUS_CONVERSATION_ID}" == "$conversation_id" ]]; then
+        _WISSETTY_PREVIOUS_CONVERSATION_ID=""
     fi
 }
 

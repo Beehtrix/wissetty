@@ -81,7 +81,7 @@ Use it with `wissetty --agent reviewer`, `/agent` or `:reviewer`.
 | `reasoning` | `enabled`, `effort`, `max_tokens`, `exclude` |
 | `temperature`, `top_p`, `top_k`, `max_tokens` | Settings for the model |
 | `max_turns`, `max_requests_per_turn`, `max_tool_failure_per_turn` | Limits |
-| `compact` | [Compaction settings](configuration.md#compact-shorten-long-conversations) for this agent |
+| `compact` | [Compaction settings](configuration.md#compact-shorten-long-conversations) for this agent. Values that you leave out come from the configuration. |
 | `tool_supported` | `false` for models without tool calls |
 
 Tool names: `search`, `read`, `write`, `patch`, `multi_patch`, `undo`, `remove`, `shell`, `fetch`, `skill`, `plan`, `todo_write`, `todo_read`, `task`, `mcp_*` for all MCP tools, and the ID of another agent to call that agent. `*` stands for any text in a name.
