@@ -31,7 +31,7 @@ _wissetty_action_info() {
 
 # Action handler: Dump conversation
 _wissetty_action_dump() {
-    if [[ "$1" == "html" ]]; then
+    if [[ "$1" =~ ^[[:space:]]*(--)?html[[:space:]]*$ ]]; then
         _wissetty_handle_conversation_command dump --html
     else
         _wissetty_handle_conversation_command dump
