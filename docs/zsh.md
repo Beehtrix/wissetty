@@ -73,10 +73,11 @@ Conversation:
 | `:clone [id]` | Copy a conversation and switch to the copy |
 | `:rename <name>`, `:rn` | Name the current conversation |
 | `:conversation-rename [<id> <name>]` | Rename another conversation |
+| `:conversation-delete [id]`, `:delete` | Delete a conversation after a question. This cannot be undone. Run it in the directory the conversation belongs to. |
 | `:retry`, `:r` | Repeat the last request |
 | `:compact` | Shorten the conversation to free context |
 | `:copy` | Copy the last answer. Needs `pbcopy`, `xclip` or `xsel`. |
-| `:dump [html]`, `:d` | Save the conversation as JSON or HTML in the current directory |
+| `:conversation-dump [html]`, `:dump`, `:d` | Save the conversation as JSON or HTML in the current directory |
 | `:info`, `:i` | Show the session |
 
 Writing and Git:

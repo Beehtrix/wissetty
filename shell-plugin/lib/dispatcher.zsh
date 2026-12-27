@@ -151,7 +151,7 @@ function forge-accept-line() {
         info|i)
             _forge_action_info
         ;;
-        dump|d)
+        conversation-dump|dump|d)
             _forge_action_dump "$input_text"
         ;;
         compact)
@@ -240,6 +240,9 @@ function forge-accept-line() {
         ;;
         conversation-rename)
             _forge_action_conversation_rename "$input_text"
+        ;;
+        conversation-delete|delete)
+            _forge_action_conversation_delete "$input_text"
         ;;
         copy)
             _forge_action_copy

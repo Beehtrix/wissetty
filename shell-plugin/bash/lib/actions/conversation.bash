@@ -10,6 +10,7 @@
 # - :copy                  - Copy last assistant message to OS clipboard as raw markdown
 # - :rename <name>         - Rename the current conversation
 # - :conversation-rename [<id> <name>] - Rename selected or given conversation
+# - :conversation-delete [<id>] - Delete selected or given conversation (alias: :delete)
 
 # Switches to a conversation and tracks the previous one (like cd -)
 _wissetty_switch_conversation() {
@@ -147,6 +148,36 @@ _wissetty_action_conversation_rename() {
         else
             _wissetty_log error "No name provided, rename cancelled"
         fi
+    fi
+}
+
+# Action handler: Delete a conversation (interactive picker or by ID)
+_wissetty_action_conversation_delete() {
+    local conversation_id="$1" answer
+
+    if [[ -z "$conversation_id" ]]; then
+        conversation_id="$(_wissetty_select conversation)"
+    fi
+    if [[ -z "$conversation_id" ]]; then
+        return 0
+    fi
+
+    printf 'Delete conversation %s permanently? [y/N] ' "$conversation_id"
+    read -r answer </dev/tty
+    if [[ "$answer" != [yY] && "$answer" != [yY][eE][sS] ]]; then
+        _wissetty_log info "Conversation kept"
+        return 0
+    fi
+
+    # Keep the active conversation if it was not deleted
+    _wissetty_exec conversation delete "$conversation_id" || return 0
+
+    # Forget the ID, so that no prompt or `:c -` uses it again
+    if [[ "$_WISSETTY_CONVERSATION_ID" == "$conversation_id" ]]; then
+        _WISSETTY_CONVERSATION_ID=""
+    fi
+    if [[ "$_WISSETTY_PREVIOUS_CONVERSATION_ID" == "$conversation_id" ]]; then
+        _WISSETTY_PREVIOUS_CONVERSATION_ID=""
     fi
 }
 
