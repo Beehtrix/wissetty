@@ -51,9 +51,10 @@ Text you type is sent to the agent. Commands start with `/` or `:`, and `!` runs
 | `/compact` | Shorten the conversation to free context |
 | `/rename <name>`, `/rn` | Name the current conversation |
 | `/conversation-rename` | Pick a conversation and rename it |
+| `/conversation-delete [id]`, `/delete` | Delete a conversation after a question. This cannot be undone. |
 | `/clone [id]` | Copy a conversation and continue in the copy |
 | `/copy` | Copy the last answer to the clipboard |
-| `/dump [--html]`, `/d` | Save the conversation as JSON or HTML in the current directory |
+| `/conversation-dump [--html]`, `/dump`, `/d` | Save the conversation as JSON or HTML in the current directory |
 | `/edit`, `/ed` | Write the prompt in your editor |
 | `/agent`, `/a` | Choose an agent |
 | `/wissetty`, `/muse`, `/sage` | Switch to that agent; `/act` and `/plan` are aliases of the first two |

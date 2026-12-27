@@ -1085,8 +1085,10 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         conversation_id: ConversationId,
     ) -> anyhow::Result<()> {
         self.spinner.start(Some("Deleting conversation"))?;
-        self.api.delete_conversation(&conversation_id).await?;
+        let deleted = self.api.delete_conversation(&conversation_id).await;
+        // Stop first, so that an error does not leave the animation behind
         self.spinner.stop(None)?;
+        deleted?;
         self.writeln_title(TitleFormat::debug(format!(
             "Successfully deleted conversation '{}'",
             conversation_id
@@ -1587,6 +1589,12 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
             .add_key_value(
                 "description",
                 "Planning and strategy agent [alias for: muse]",
+            )
+            .add_title("forge")
+            .add_key_value("type", CommandType::Agent)
+            .add_key_value(
+                "description",
+                "Implementation agent, by its former name [alias for: wissetty]",
             );
 
         let agent_infos = self.api.get_agent_infos().await?;
@@ -2263,8 +2271,8 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                 self.spinner.start(Some("Compacting"))?;
                 self.on_compaction().await?;
             }
-            AppCommand::Delete => {
-                self.handle_delete_conversation().await?;
+            AppCommand::Delete { id } => {
+                self.handle_delete_conversation(id).await?;
             }
             AppCommand::Rename { ref name } => {
                 self.handle_rename_conversation(name.join(" ")).await?;
@@ -2451,9 +2459,61 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         Ok(())
     }
 
-    async fn handle_delete_conversation(&mut self) -> anyhow::Result<()> {
-        let conversation_id = self.init_conversation().await?;
+    /// Deletes a conversation after a confirmation. Starts a new one if the
+    /// active conversation was deleted.
+    ///
+    /// # Arguments
+    /// * `id` - Conversation to delete. Without it a picker is shown.
+    ///
+    /// # Errors
+    /// Fails if the ID is invalid, the conversation does not exist or it
+    /// belongs to another directory.
+    async fn handle_delete_conversation(&mut self, id: Option<String>) -> anyhow::Result<()> {
+        let conversation_id = if let Some(id_str) = id {
+            ConversationId::parse(&id_str)
+                .map_err(|_| anyhow::anyhow!("Invalid conversation ID: {id_str}"))?
+        } else {
+            let conversations = self
+                .api
+                .get_conversations(Some(self.config.max_conversations))
+                .await?;
+
+            let conversations = Self::user_initiated_conversations(conversations);
+
+            if conversations.is_empty() {
+                self.writeln_title(TitleFormat::error("No conversations found."))?;
+                return Ok(());
+            }
+
+            let selected = ConversationSelector::select_conversation(
+                &conversations,
+                self.state.conversation_id,
+                None,
+            )
+            .await?;
+
+            match selected {
+                Some(conversation) => conversation.id,
+                None => return Ok(()),
+            }
+        };
+
+        self.validate_conversation_exists(&conversation_id).await?;
+
+        let confirmed = ForgeWidget::confirm(format!(
+            "Delete conversation {conversation_id} permanently?"
+        ))
+        .with_default(false)
+        .prompt()?;
+        if confirmed != Some(true) {
+            return Ok(());
+        }
+
         self.on_conversation_delete(conversation_id).await?;
+
+        if self.state.conversation_id == Some(conversation_id) {
+            self.on_new().await?;
+        }
         Ok(())
     }
 

@@ -2,7 +2,7 @@
 
 use pretty_assertions::assert_eq;
 
-use crate::terminal::{PROMPT, STATUS_ANSWER, Session, bash, is_supported};
+use crate::terminal::{PROMPT, STATUS_ANSWER, Session, Terminal, bash, is_supported};
 
 const COMMANDS: &str = "COMMAND TYPE DESCRIPTION\nsage AGENT Research\nmuse AGENT Plans\nwissetty AGENT Code\nreview CUSTOM Review\n";
 
@@ -341,6 +341,77 @@ fn test_agents_models_and_custom_commands() {
     ]
     .map(|(args, session)| (args.to_string(), session.to_string()))
     .to_vec();
+    assert_eq!(actual, expected);
+}
+
+/// Returns the arguments of every `conversation <action>` call.
+fn conversation_calls(fixture: &Terminal, action: &str) -> Vec<String> {
+    let prefix = format!("--agent wissetty conversation {action} ");
+    fixture
+        .calls()
+        .iter()
+        .filter_map(|call| call.args.join(" ").strip_prefix(&prefix).map(String::from))
+        .collect()
+}
+
+/// Runs a delete command while `c1` is active and answers the question.
+///
+/// Returns the IDs to delete and the active conversation afterwards.
+fn delete_active(fixture: Session, command: &str, answer: &str) -> (Vec<String>, String) {
+    let mut fixture = fixture.start().unwrap();
+    fixture.run(": first");
+    fixture.send(&format!("{command}\r"));
+    fixture.wait_for("[y/N] ");
+    fixture.send(answer);
+    fixture.wait_for_prompt();
+    let deleted = conversation_calls(&fixture, "delete");
+    (deleted, fixture.value("$_WISSETTY_CONVERSATION_ID"))
+}
+
+#[test]
+fn test_delete_forgets_only_a_deleted_conversation() {
+    if !is_supported() {
+        return;
+    }
+    let picker = || session().file("out-select-conversation", "c1");
+    let actual = [
+        delete_active(picker(), ":conversation-delete", "y\r"),
+        delete_active(session(), ":delete C1", "yes\r"),
+        delete_active(session(), ":delete other", "y\r"),
+        delete_active(session(), ":delete c1", "\r"),
+        // Ctrl+D ends the input after a typed letter
+        delete_active(session(), ":delete c1", "y\x04\x04"),
+        delete_active(session().file("fail-delete", ""), ":delete c1", "y\r"),
+    ];
+    let expected = [
+        (vec!["c1"], ""),
+        (vec!["c1"], ""),
+        (vec!["other"], "c1"),
+        (vec![], "c1"),
+        (vec![], "c1"),
+        (vec!["c1"], "c1"),
+    ]
+    .map(|(calls, active)| {
+        (
+            calls.into_iter().map(str::to_string).collect::<Vec<_>>(),
+            active.to_string(),
+        )
+    });
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_names_of_dump_make_the_same_call() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session().start().unwrap();
+    fixture.run(": first");
+    for command in [":conversation-dump", ":dump", ":d"] {
+        fixture.run(command);
+    }
+    let actual = conversation_calls(&fixture, "dump");
+    let expected = vec!["c1"; 3];
     assert_eq!(actual, expected);
 }
 

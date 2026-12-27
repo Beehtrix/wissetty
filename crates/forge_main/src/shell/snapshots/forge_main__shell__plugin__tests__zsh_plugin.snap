@@ -311,6 +311,33 @@ function _forge_action_conversation_rename() {
         fi
     fi
 }
+function _forge_action_conversation_delete() {
+    local conversation_id="${(L)1}"
+    local answer tty_state
+    echo
+    if [[ -z "$conversation_id" ]]; then
+        conversation_id=$(_forge_select conversation)
+    fi
+    if [[ -z "$conversation_id" ]]; then
+        return 0
+    fi
+    echo -n "Delete conversation $conversation_id permanently? [y/N] "
+    tty_state=$(stty -g </dev/tty)
+    stty echo icanon icrnl </dev/tty
+    read -r answer </dev/tty || answer=""
+    stty "$tty_state" </dev/tty
+    if [[ "$answer" != [yY] && "$answer" != [yY][eE][sS] ]]; then
+        _forge_log info "Conversation kept"
+        return 0
+    fi
+    _forge_exec conversation delete "$conversation_id" || return $?
+    if [[ "${(L)_WISSETTY_CONVERSATION_ID}" == "$conversation_id" ]]; then
+        _WISSETTY_CONVERSATION_ID=""
+    fi
+    if [[ "${(L)_WISSETTY_PREVIOUS_CONVERSATION_ID}" == "$conversation_id" ]]; then
+        _WISSETTY_PREVIOUS_CONVERSATION_ID=""
+    fi
+}
 function _forge_clone_and_switch() {
     local clone_target="$1"
     local original_conversation_id="$_WISSETTY_CONVERSATION_ID"
@@ -745,7 +772,7 @@ function forge-accept-line() {
         info|i)
             _forge_action_info
         ;;
-        dump|d)
+        conversation-dump|dump|d)
             _forge_action_dump "$input_text"
         ;;
         compact)
@@ -831,6 +858,9 @@ function forge-accept-line() {
         ;;
         conversation-rename)
             _forge_action_conversation_rename "$input_text"
+        ;;
+        conversation-delete|delete)
+            _forge_action_conversation_delete "$input_text"
         ;;
         copy)
             _forge_action_copy

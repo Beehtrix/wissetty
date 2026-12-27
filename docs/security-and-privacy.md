@@ -153,7 +153,7 @@ Protect the data directory and its backups like your SSH keys. Wissetty does not
 
 Do not commit exported conversations (`…-dump.json`, `…-dump.html`) before you have checked them.
 
-Delete a conversation with `wissetty conversation delete <id>`, in the directory it belongs to. The path of that directory stays in the database. Sign out with `wissetty provider logout`. To delete everything, see [Uninstall](getting-started.md#uninstall-and-manage-local-data).
+Delete a conversation with `wissetty conversation delete <id>`, or with `:conversation-delete` in the shell and `/conversation-delete` in the interactive mode, in the directory it belongs to. The path of that directory stays in the database. Sign out with `wissetty provider logout`. To delete everything, see [Uninstall](getting-started.md#uninstall-and-manage-local-data).
 
 ## Report a vulnerability
 

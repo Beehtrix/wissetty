@@ -104,7 +104,7 @@ _wissetty_dispatch() {
         info|i)
             _wissetty_action_info
         ;;
-        dump|d)
+        conversation-dump|dump|d)
             _wissetty_action_dump "$input_text"
         ;;
         compact)
@@ -178,6 +178,9 @@ _wissetty_dispatch() {
         ;;
         conversation-rename)
             _wissetty_action_conversation_rename "$input_text"
+        ;;
+        conversation-delete|delete)
+            _wissetty_action_conversation_delete "$input_text"
         ;;
         copy)
             _wissetty_action_copy

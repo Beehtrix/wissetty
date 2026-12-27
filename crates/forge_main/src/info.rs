@@ -1117,10 +1117,10 @@ mod tests {
 
         let expected = "\
 COMMANDS
-  COMMAND                   ALIAS    DESCRIPTION
-  :clone                             Clone current or selected conversation
-  :config                   :env :e  Display effective resolved configuration
-  :config-model             :cm      Set the global model";
+  COMMAND                   ALIAS     DESCRIPTION
+  :clone                              Clone current or selected conversation
+  :config                   :env :e   Display effective resolved configuration
+  :config-model             :cm       Set the global model";
         assert_eq!(actual, expected);
     }
 

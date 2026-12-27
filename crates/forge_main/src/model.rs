@@ -169,6 +169,9 @@ impl ForgeCommandManager {
                 | "exit"
                 | "update"
                 | "dump"
+                | "conversation-dump"
+                | "delete"
+                | "conversation-delete"
                 | "model"
                 | "tools"
                 | "provider"
@@ -633,7 +636,7 @@ pub enum AppCommand {
     /// This can be triggered with the '/wissetty' command (aliases: act, and
     /// forge, its name before the rename).
     #[strum(props(usage = "Enable implementation mode with code changes"))]
-    #[command(name = "wissetty", aliases = ["act", "forge"])]
+    #[command(name = "wissetty", visible_alias = "forge", alias = "act")]
     Wissetty,
 
     /// Switch to "muse" agent.
@@ -655,9 +658,13 @@ pub enum AppCommand {
     #[command(name = "help")]
     Help,
 
-    /// Dumps the current conversation into a json file or html file
-    #[strum(props(usage = "Save conversation as JSON or HTML (use /dump --html for HTML format)"))]
-    #[command(visible_alias = "d")]
+    /// Dumps the current conversation into a json file or html file.
+    /// This can be triggered with the '/conversation-dump' command (aliases:
+    /// dump, d).
+    #[strum(props(
+        usage = "Save conversation as JSON, or as HTML with --html (html in the shell plugin)"
+    ))]
+    #[command(name = "conversation-dump", visible_aliases = ["dump", "d"])]
     Dump {
         /// Output as HTML instead of JSON
         #[arg(long)]
@@ -719,10 +726,16 @@ pub enum AppCommand {
     #[command(name = "conversation-tree", visible_alias = "ct")]
     ConversationTree,
 
-    /// Delete a conversation permanently
+    /// Delete a conversation permanently, after a confirmation.
+    /// This can be triggered with the '/conversation-delete' command (alias:
+    /// delete).
     #[strum(props(usage = "Delete a conversation permanently"))]
-    #[command(skip)]
-    Delete,
+    #[command(name = "conversation-delete", visible_alias = "delete")]
+    Delete {
+        /// Conversation ID to delete (optional — shows interactive picker if
+        /// absent)
+        id: Option<String>,
+    },
 
     /// Rename the current conversation
     #[strum(props(usage = "Rename the current conversation. Usage: :rename <name>"))]
@@ -771,7 +784,7 @@ impl AppCommand {
             AppCommand::Sage => "sage",
             AppCommand::Help => "help",
             AppCommand::Commit { .. } => "commit",
-            AppCommand::Dump { .. } => "dump",
+            AppCommand::Dump { .. } => "conversation-dump",
             AppCommand::Model => "model",
             AppCommand::Tools => "tools",
             AppCommand::Custom(event) => &event.name,
@@ -782,7 +795,7 @@ impl AppCommand {
             AppCommand::Retry => "retry",
             AppCommand::Conversations { .. } => "conversation",
             AppCommand::ConversationTree => "conversation-tree",
-            AppCommand::Delete => "delete",
+            AppCommand::Delete { .. } => "conversation-delete",
             AppCommand::Rename { .. } => "rename",
             AppCommand::AgentSwitch(agent_id) => agent_id,
             AppCommand::Config => "config",
@@ -835,7 +848,6 @@ impl AppCommand {
 
     /// Returns true for internal/meta variants that should not appear in the
     /// public `wissetty list commands` output or the REPL help listing.
-    /// `Delete` is one of them because the parser does not accept it.
     pub fn is_internal(&self) -> bool {
         matches!(
             self,
@@ -843,7 +855,6 @@ impl AppCommand {
                 | AppCommand::Custom(_)
                 | AppCommand::Shell(_)
                 | AppCommand::AgentSwitch(_)
-                | AppCommand::Delete
         )
     }
 
@@ -1036,7 +1047,6 @@ mod tests {
         let expected = vec!["usage", "exit", "update"];
         assert_eq!(actual, expected);
         assert!(shell.iter().any(|name| name == "rename"));
-        assert!(!fixture.iter().any(|name| name == "delete"));
     }
 
     #[test]
@@ -1892,6 +1902,35 @@ mod tests {
 
         // Verify
         let expected = AppCommand::Dump { html: true };
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_parse_conversation_dump_and_its_alias() {
+        let fixture = ForgeCommandManager::default();
+        let actual = [
+            "/conversation-dump",
+            "/dump",
+            "/conversation-dump --html",
+            "/dump --html",
+        ]
+        .map(|input| fixture.parse(input).unwrap());
+        let expected = [false, false, true, true].map(|html| AppCommand::Dump { html });
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_parse_conversation_delete_and_its_alias() {
+        let fixture = ForgeCommandManager::default();
+        let actual = [
+            "/conversation-delete",
+            "/delete",
+            "/conversation-delete c1",
+            "/delete c1",
+        ]
+        .map(|input| fixture.parse(input).unwrap());
+        let expected = [None, None, Some("c1"), Some("c1")]
+            .map(|id| AppCommand::Delete { id: id.map(str::to_string) });
         assert_eq!(actual, expected);
     }
 
