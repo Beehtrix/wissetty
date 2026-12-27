@@ -1018,6 +1018,7 @@ mod tests {
             reasoning_details: Some(vec![crate::dto::openai::ReasoningDetail {
                 r#type: "reasoning.text".to_string(),
                 text: Some("thinking...".to_string()),
+                summary: None,
                 signature: None,
                 data: None,
                 id: None,
@@ -1050,6 +1051,7 @@ mod tests {
             reasoning_details: Some(vec![crate::dto::openai::ReasoningDetail {
                 r#type: "reasoning.text".to_string(),
                 text: Some("thinking...".to_string()),
+                summary: None,
                 signature: None,
                 data: None,
                 id: None,
@@ -1141,6 +1143,7 @@ mod tests {
                 reasoning_details: Some(vec![crate::dto::openai::ReasoningDetail {
                     r#type: "reasoning.text".to_string(),
                     text: Some("thinking...".to_string()),
+                    summary: None,
                     signature: None,
                     data: None,
                     id: None,
@@ -1219,6 +1222,7 @@ mod tests {
                 reasoning_details: Some(vec![crate::dto::openai::ReasoningDetail {
                     r#type: "reasoning.text".to_string(),
                     text: Some("thinking...".to_string()),
+                    summary: None,
                     signature: None,
                     data: None,
                     id: None,
@@ -1253,6 +1257,7 @@ mod tests {
             reasoning_details: Some(vec![crate::dto::openai::ReasoningDetail {
                 r#type: "reasoning.text".to_string(),
                 text: Some("thinking...".to_string()),
+                summary: None,
                 signature: None,
                 data: None,
                 id: None,

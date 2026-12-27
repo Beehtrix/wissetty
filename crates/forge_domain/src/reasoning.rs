@@ -44,9 +44,11 @@ impl Reasoning {
     /// Merges streamed parts into complete reasoning details, in the order in
     /// which they first appear.
     ///
-    /// Parts of the same type belong together. Parts without a type also need
-    /// the same index, because Anthropic numbers its content blocks and each
-    /// signed block must stay unchanged.
+    /// Parts without a type belong together when they have the same index,
+    /// because Anthropic numbers its content blocks. Typed parts belong
+    /// together when they follow each other, because some providers send the
+    /// same index for all of them. A signature ends a text block, and every
+    /// encrypted part is a block of its own.
     ///
     /// # Arguments
     ///
@@ -57,7 +59,14 @@ impl Reasoning {
         for part in parts.into_iter().flatten() {
             let block = part.index.filter(|_| part.type_of.is_none());
             let key = (part.type_of.clone(), block);
-            match grouped.iter_mut().find(|(existing, _)| *existing == key) {
+            let group = if part.type_of.is_none() {
+                grouped.iter_mut().find(|(existing, _)| *existing == key)
+            } else {
+                grouped
+                    .last_mut()
+                    .filter(|(existing, group)| *existing == key && !is_complete(group))
+            };
+            match group {
                 Some((_, group)) => group.push(part),
                 None => grouped.push((key, vec![part])),
             }
@@ -115,8 +124,19 @@ impl Reasoning {
     }
 }
 
+/// Returns whether a block of typed parts is signed or encrypted, so that no
+/// further part belongs to it.
+fn is_complete(parts: &[ReasoningPart]) -> bool {
+    let has_value = |value: &Option<String>| value.as_deref().is_some_and(|v| !v.is_empty());
+    parts
+        .iter()
+        .any(|part| has_value(&part.signature) || has_value(&part.data))
+}
+
 #[cfg(test)]
 mod tests {
+    use pretty_assertions::assert_eq;
+
     use super::*;
 
     #[test]
@@ -170,82 +190,41 @@ mod tests {
     }
 
     #[test]
-    fn test_reasoning_detail_from_parts_with_different_lengths() {
-        // Create a fixture with different types to test grouping
+    fn test_reasoning_detail_from_parts_keeps_typed_blocks_separate() {
+        let text = || ReasoningPart::default().type_of("reasoning.text".to_string());
+        let encrypted = || ReasoningPart::default().type_of("reasoning.encrypted".to_string());
+        let summary = || ReasoningPart::default().type_of("reasoning.summary".to_string());
         let fixture = vec![
+            vec![summary().index(0).text("sum".to_string())],
+            vec![summary().index(0).text("mary".to_string())],
+            vec![text().index(0).text("o".to_string())],
+            vec![text().index(0).text("ne".to_string())],
+            vec![text().index(0).signature("S1".to_string())],
             vec![
-                ReasoningPart {
-                    type_of: Some("type1".to_string()),
-                    text: Some("a-text".to_string()),
-                    signature: Some("a-sig".to_string()),
-                    ..Default::default()
-                },
-                ReasoningPart {
-                    type_of: Some("type2".to_string()),
-                    text: Some("b-text".to_string()),
-                    signature: Some("b-sig".to_string()),
-                    ..Default::default()
-                },
+                text().index(0).text("two".to_string()),
+                text().index(0).signature("S2".to_string()),
             ],
-            vec![ReasoningPart {
-                type_of: Some("type1".to_string()),
-                text: Some("c-text".to_string()),
-                signature: Some("c-sig".to_string()),
-                ..Default::default()
-            }],
-            vec![
-                ReasoningPart {
-                    type_of: Some("type1".to_string()),
-                    text: Some("d-text".to_string()),
-                    signature: Some("d-sig".to_string()),
-                    ..Default::default()
-                },
-                ReasoningPart {
-                    type_of: Some("type2".to_string()),
-                    text: Some("e-text".to_string()),
-                    signature: Some("e-sig".to_string()),
-                    ..Default::default()
-                },
-                ReasoningPart {
-                    type_of: Some("type3".to_string()),
-                    text: Some("f-text".to_string()),
-                    signature: Some("f-sig".to_string()),
-                    ..Default::default()
-                },
-            ],
+            vec![encrypted().index(0).data("E1".to_string())],
+            vec![encrypted().index(0).data("E2".to_string())],
+            vec![text().index(0).text("three".to_string())],
         ];
 
-        // Execute the function to get the actual result
-        let mut actual = Reasoning::from_parts(fixture);
-        actual.sort_by(|a, b| a.type_of.cmp(&b.type_of)); // Sort by type for consistent ordering
+        let actual = Reasoning::from_parts(fixture);
 
-        // Define the expected result - now grouped by type
-        let mut expected = vec![
-            // type1: a + c + d (text merged, signature is first non-empty)
-            ReasoningFull {
-                type_of: Some("type1".to_string()),
-                text: Some("a-textc-textd-text".to_string()),
-                signature: Some("a-sig".to_string()), // First non-empty signature
-                ..Default::default()
-            },
-            // type2: b + e (text merged, signature is first non-empty)
-            ReasoningFull {
-                type_of: Some("type2".to_string()),
-                text: Some("b-texte-text".to_string()),
-                signature: Some("b-sig".to_string()), // First non-empty signature
-                ..Default::default()
-            },
-            // type3: f
-            ReasoningFull {
-                type_of: Some("type3".to_string()),
-                text: Some("f-text".to_string()),
-                signature: Some("f-sig".to_string()),
-                ..Default::default()
-            },
+        let expected = vec![
+            summary().index(0).text("summary".to_string()),
+            text()
+                .index(0)
+                .text("one".to_string())
+                .signature("S1".to_string()),
+            text()
+                .index(0)
+                .text("two".to_string())
+                .signature("S2".to_string()),
+            encrypted().index(0).data("E1".to_string()),
+            encrypted().index(0).data("E2".to_string()),
+            text().index(0).text("three".to_string()),
         ];
-        expected.sort_by(|a, b| a.type_of.cmp(&b.type_of)); // Sort expected for consistent comparison
-
-        // Assert that the actual result matches the expected result
         assert_eq!(actual, expected);
     }
 
@@ -296,62 +275,6 @@ mod tests {
         let expected: Vec<ReasoningFull> = vec![];
 
         // Assert that the actual result matches the expected result
-        assert_eq!(actual, expected);
-    }
-
-    #[test]
-    fn test_reasoning_detail_from_parts_keeps_partial_reasoning() {
-        let fixture = vec![
-            vec![
-                ReasoningPart {
-                    type_of: Some("reasoning.text".to_string()),
-                    text: Some("text-only".to_string()),
-                    signature: None,
-                    ..Default::default()
-                },
-                ReasoningPart {
-                    type_of: Some("reasoning.encrypted".to_string()),
-                    text: Some("complete-text".to_string()),
-                    signature: Some("complete-sig".to_string()),
-                    ..Default::default()
-                },
-            ],
-            vec![
-                ReasoningPart {
-                    type_of: Some("reasoning.text".to_string()),
-                    text: Some("more-text".to_string()),
-                    signature: None,
-                    ..Default::default()
-                },
-                ReasoningPart {
-                    type_of: Some("reasoning.encrypted".to_string()),
-                    text: Some("more-text2".to_string()),
-                    signature: Some("more-sig".to_string()),
-                    ..Default::default()
-                },
-            ],
-        ];
-
-        let mut actual = Reasoning::from_parts(fixture);
-        actual.sort_by(|a, b| a.type_of.cmp(&b.type_of)); // Sort by type for consistent ordering
-
-        // Now grouped by type: reasoning.text and reasoning.encrypted are
-        // separate entries
-        let mut expected = vec![
-            ReasoningFull {
-                type_of: Some("reasoning.text".to_string()),
-                text: Some("text-onlymore-text".to_string()),
-                signature: None, // No signature in reasoning.text type
-                ..Default::default()
-            },
-            ReasoningFull {
-                type_of: Some("reasoning.encrypted".to_string()),
-                text: Some("complete-textmore-text2".to_string()),
-                signature: Some("complete-sig".to_string()), // First non-empty signature
-                ..Default::default()
-            },
-        ];
-        expected.sort_by(|a, b| a.type_of.cmp(&b.type_of)); // Sort expected as well for consistent comparison
         assert_eq!(actual, expected);
     }
 

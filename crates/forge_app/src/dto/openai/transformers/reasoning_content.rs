@@ -1,6 +1,21 @@
 use forge_domain::Transformer;
 
-use crate::dto::openai::Request;
+use crate::dto::openai::{ReasoningDetail, Request};
+
+/// Returns the text of all `reasoning.text` details as one string, for
+/// providers that take the reasoning as a flat field.
+///
+/// # Arguments
+///
+/// * `details` - The reasoning details of one message
+pub(super) fn joined_text(details: &[ReasoningDetail]) -> Option<String> {
+    details
+        .iter()
+        .filter(|detail| detail.r#type == "reasoning.text")
+        .filter_map(|detail| detail.text.as_deref())
+        .map(str::to_owned)
+        .reduce(|text, next| text + &next)
+}
 
 /// Transformer that converts structured reasoning details to the flat
 /// `reasoning_content` format.
@@ -22,10 +37,7 @@ impl Transformer for ReasoningContent {
             for message in messages.iter_mut() {
                 if let Some(reasoning_details) = &message.reasoning_details {
                     // Extract reasoning_content (type: "reasoning.text")
-                    let reasoning_content = reasoning_details
-                        .iter()
-                        .find(|d| d.r#type == "reasoning.text")
-                        .and_then(|d| d.text.clone());
+                    let reasoning_content = joined_text(reasoning_details);
 
                     // Set flat field
                     message.reasoning_content = reasoning_content;
@@ -56,6 +68,7 @@ mod tests {
             reasoning_details: Some(vec![ReasoningDetail {
                 r#type: "reasoning.text".to_string(),
                 text: Some("thinking...".to_string()),
+                summary: None,
                 signature: None,
                 data: None,
                 id: None,
@@ -79,6 +92,30 @@ mod tests {
         let msg = messages.first().unwrap();
         assert_eq!(msg.reasoning_content, Some("thinking...".to_string()));
         assert!(msg.reasoning_details.is_none());
+    }
+
+    #[test]
+    fn test_joined_text_contains_all_text_blocks() {
+        let detail = |r#type: &str, text: &str| ReasoningDetail {
+            r#type: r#type.to_string(),
+            text: Some(text.to_string()),
+            summary: None,
+            signature: None,
+            data: None,
+            id: None,
+            format: None,
+            index: None,
+        };
+        let fixture = vec![
+            detail("reasoning.text", "one "),
+            detail("reasoning.encrypted", "hidden"),
+            detail("reasoning.text", "two"),
+        ];
+
+        let actual = joined_text(&fixture);
+
+        let expected = Some("one two".to_string());
+        assert_eq!(actual, expected);
     }
 
     #[test]

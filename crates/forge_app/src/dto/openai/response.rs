@@ -189,7 +189,7 @@ impl ResponseMessage {
 impl From<ReasoningDetail> for forge_domain::ReasoningDetail {
     fn from(detail: ReasoningDetail) -> Self {
         forge_domain::ReasoningDetail {
-            text: detail.text,
+            text: detail.text.or(detail.summary),
             signature: detail.signature,
             data: detail.data,
             id: detail.id,
@@ -1119,5 +1119,44 @@ mod tests {
             "Should parse NVIDIA choice: {:?}",
             actual.err()
         );
+    }
+
+    #[tokio::test]
+    async fn test_streamed_reasoning_details_are_sent_back_unchanged() {
+        use forge_domain::{BoxStream, ContextMessage, ResultStreamExt};
+
+        let chunk = |delta: serde_json::Value| {
+            let response = serde_json::json!({
+                "id": "gen-1",
+                "choices": [{ "index": 0, "delta": delta, "finish_reason": null }]
+            });
+            ChatCompletionMessage::try_from(serde_json::from_value::<Response>(response).unwrap())
+        };
+        let details = serde_json::json!([
+            { "type": "reasoning.summary", "summary": "plan", "index": 0 },
+            { "type": "reasoning.text", "text": "one", "signature": "S1", "index": 1 },
+            { "type": "reasoning.text", "text": "two", "signature": "S2", "index": 2 },
+            { "type": "reasoning.encrypted", "data": "E1", "id": "rs_1", "index": 3 },
+            { "type": "reasoning.encrypted", "data": "E2", "id": "rs_2", "index": 4 }
+        ]);
+        let fixture: BoxStream<ChatCompletionMessage, anyhow::Error> =
+            Box::pin(tokio_stream::iter(
+                details
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|detail| chunk(serde_json::json!({ "reasoning_details": [detail] })))
+                    .chain([chunk(serde_json::json!({ "content": "answer" }))])
+                    .collect::<Vec<_>>(),
+            ));
+
+        let full = fixture.into_full(false).await.unwrap();
+        let message = ContextMessage::assistant(full.content, None, full.reasoning_details, None);
+        let actual =
+            serde_json::to_value(crate::dto::openai::Message::from(message).reasoning_details)
+                .unwrap();
+
+        let expected = details;
+        assert_eq!(actual, expected);
     }
 }
