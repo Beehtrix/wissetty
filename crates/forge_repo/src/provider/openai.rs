@@ -919,6 +919,7 @@ mod tests {
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
+                reasoning_signature: None,
                 extra_content: None,
             }]);
 
@@ -1012,6 +1013,7 @@ mod tests {
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
+                reasoning_signature: None,
                 extra_content: None,
             }]),
             ..Default::default()
@@ -1060,6 +1062,7 @@ mod tests {
                     reasoning_text: None,
                     reasoning_opaque: None,
                     reasoning_content: None,
+                    reasoning_signature: None,
                     extra_content: None,
                 },
                 Message {
@@ -1072,6 +1075,7 @@ mod tests {
                     reasoning_text: None,
                     reasoning_opaque: None,
                     reasoning_content: None,
+                    reasoning_signature: None,
                     extra_content: None,
                 },
             ]),
@@ -1123,6 +1127,7 @@ mod tests {
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
+                reasoning_signature: None,
                 extra_content: None,
             }]),
             ..Default::default()
@@ -1174,6 +1179,7 @@ mod tests {
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
+                reasoning_signature: None,
                 extra_content: None,
             }]),
             ..Default::default()
@@ -1214,6 +1220,7 @@ mod tests {
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
+                reasoning_signature: None,
                 extra_content: None,
             }]),
             ..Default::default()
@@ -1261,6 +1268,7 @@ mod tests {
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
+                reasoning_signature: None,
                 extra_content: None,
             }]),
             ..Default::default()

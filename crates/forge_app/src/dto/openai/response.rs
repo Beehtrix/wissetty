@@ -160,29 +160,47 @@ pub struct ResponseMessage {
     // GitHub Copilot format (flat fields instead of array)
     pub reasoning_text: Option<String>,
     pub reasoning_opaque: Option<String>,
+    /// The signature of the flat reasoning text, sent by Requesty
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasoning_signature: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extra_content: Option<ExtraContent>,
 }
 
 impl ResponseMessage {
-    /// Returns the reasoning text. When both `reasoning` and
-    /// `reasoning_content` are present, the longer non-empty value is
-    /// returned; otherwise whichever is non-empty is used.
+    /// Returns the reasoning text exactly as received, because a delta can be
+    /// only whitespace and providers need the text back unchanged. When both
+    /// `reasoning` and `reasoning_content` are present, the longer one is
+    /// returned.
     pub fn reasoning(&self) -> Option<&str> {
-        match (self.reasoning.as_deref(), self.reasoning_content.as_deref()) {
-            (Some(a), Some(b)) => {
-                let a = a.trim();
-                let b = b.trim();
-                match (a.is_empty(), b.is_empty()) {
-                    (true, _) => Some(b).filter(|s| !s.is_empty()),
-                    (_, true) => Some(a).filter(|s| !s.is_empty()),
-                    _ => Some(if b.len() > a.len() { b } else { a }),
-                }
-            }
-            (Some(a), None) => Some(a).filter(|s| !s.trim().is_empty()),
-            (None, Some(b)) => Some(b).filter(|s| !s.trim().is_empty()),
-            (None, None) => None,
-        }
+        // Whitespace counts only when there is no other difference.
+        let length = |text: &str| (text.trim().len(), text.len());
+        let reasoning = match (self.reasoning.as_deref(), self.reasoning_content.as_deref()) {
+            (Some(a), Some(b)) if length(b) > length(a) => Some(b),
+            (Some(a), _) => Some(a),
+            (None, b) => b,
+        };
+        reasoning.filter(|text| !text.is_empty())
+    }
+
+    /// Returns a reasoning detail with the flat signature, or `None` when the
+    /// message has no signature.
+    ///
+    /// # Arguments
+    ///
+    /// * `text` - The reasoning text that belongs to the signature, if it is
+    ///   complete
+    fn signed_reasoning(&self, text: Option<&str>) -> Option<forge_domain::ReasoningDetail> {
+        let signature = self
+            .reasoning_signature
+            .clone()
+            .filter(|signature| !signature.is_empty())?;
+        Some(forge_domain::ReasoningDetail {
+            text: text.map(str::to_owned),
+            signature: Some(signature),
+            type_of: Some("reasoning.text".to_string()),
+            ..Default::default()
+        })
     }
 }
 
@@ -386,6 +404,13 @@ impl TryFrom<Response> for ChatCompletionMessage {
                                         .map(GitHubCopilotReasoning::into_reasoning_detail)
                                         .collect(),
                                 ));
+                            } else if let Some(detail) =
+                                message.signed_reasoning(message.reasoning())
+                            {
+                                resp =
+                                    resp.add_reasoning_detail(forge_domain::Reasoning::Full(vec![
+                                        detail,
+                                    ]));
                             }
 
                             if let Some(tool_calls) = &message.tool_calls {
@@ -453,6 +478,11 @@ impl TryFrom<Response> for ChatCompletionMessage {
                                         .map(GitHubCopilotReasoning::into_reasoning_detail)
                                         .collect(),
                                 ));
+                            } else if let Some(detail) = delta.signed_reasoning(None) {
+                                resp =
+                                    resp.add_reasoning_detail(forge_domain::Reasoning::Part(vec![
+                                        detail,
+                                    ]));
                             }
 
                             if let Some(tool_calls) = &delta.tool_calls {
@@ -580,6 +610,7 @@ mod tests {
             reasoning_details: None,
             reasoning_text: None,
             reasoning_opaque: None,
+            reasoning_signature: None,
             extra_content: None,
         }
     }
@@ -618,6 +649,20 @@ mod tests {
     fn test_reasoning_both_empty_returns_none() {
         let fixture = response_message(Some(""), Some(""));
         assert_eq!(fixture.reasoning(), None);
+    }
+
+    #[test]
+    fn test_reasoning_keeps_whitespace() {
+        let fixture = [
+            response_message(None, Some("\n\n")),
+            response_message(Some(" word"), Some(" word")),
+            response_message(Some("  "), Some("a")),
+        ];
+
+        let actual = fixture.each_ref().map(ResponseMessage::reasoning);
+
+        let expected = [Some("\n\n"), Some(" word"), Some("a")];
+        assert_eq!(actual, expected);
     }
 
     #[test]
@@ -664,6 +709,50 @@ mod tests {
     fn test_reasoning_response_event() {
         let event = "{\"id\":\"gen-1751626123-nYRpHzdA0thRXF0LoQi0\",\"provider\":\"Google\",\"model\":\"anthropic/claude-3.7-sonnet:thinking\",\"object\":\"chat.completion.chunk\",\"created\":1751626123,\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning\":\"I need to check\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"I need to check\"}]},\"finish_reason\":null,\"native_finish_reason\":null,\"logprobs\":null}]}";
         assert!(Fixture::test_response_compatibility(event));
+    }
+
+    #[tokio::test]
+    async fn test_streamed_requesty_reasoning_is_sent_back_unchanged() {
+        use forge_domain::{BoxStream, Context, ResultStreamExt};
+
+        let chunk = |delta: serde_json::Value| {
+            let response = serde_json::json!({
+                "id": "req-1",
+                "choices": [{ "index": 0, "delta": delta, "finish_reason": null }]
+            });
+            ChatCompletionMessage::try_from(serde_json::from_value::<Response>(response).unwrap())
+        };
+        let fixture: BoxStream<ChatCompletionMessage, anyhow::Error> =
+            Box::pin(tokio_stream::iter(vec![
+                chunk(serde_json::json!({ "reasoning_content": "one" })),
+                chunk(serde_json::json!({ "reasoning_content": "\n\n" })),
+                chunk(serde_json::json!({ "reasoning_content": "two" })),
+                chunk(serde_json::json!({ "reasoning_signature": "S1" })),
+                chunk(serde_json::json!({ "content": "answer" })),
+            ]));
+
+        let full = fixture.into_full(false).await.unwrap();
+        let context = Context::default().append_message(
+            full.content,
+            None,
+            full.reasoning,
+            full.reasoning_details,
+            full.usage,
+            vec![],
+            None,
+        );
+        let actual = match &**context.messages.first().unwrap() {
+            forge_domain::ContextMessage::Text(message) => message.reasoning_details.clone(),
+            _ => None,
+        };
+
+        let expected = Some(vec![
+            forge_domain::ReasoningFull::default()
+                .type_of("reasoning.text".to_string())
+                .text("one\n\ntwo".to_string())
+                .signature("S1".to_string()),
+        ]);
+        assert_eq!(actual, expected);
     }
 
     #[tokio::test]
@@ -746,6 +835,7 @@ mod tests {
                     reasoning_details: None,
                     reasoning_text: None,
                     reasoning_opaque: None,
+                    reasoning_signature: None,
                     extra_content: None,
                 },
                 error: Some(error_response.clone()),
@@ -784,6 +874,7 @@ mod tests {
                     reasoning_details: None,
                     reasoning_text: None,
                     reasoning_opaque: None,
+                    reasoning_signature: None,
                     extra_content: None,
                 },
                 error: Some(error_response.clone()),
@@ -822,6 +913,7 @@ mod tests {
                     reasoning_details: None,
                     reasoning_text: None,
                     reasoning_opaque: None,
+                    reasoning_signature: None,
                     extra_content: None,
                 },
                 error: None,

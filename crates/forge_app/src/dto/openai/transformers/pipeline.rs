@@ -13,6 +13,7 @@ use super::normalize_tool_schema::{
     EnforceStrictResponseFormatSchema, EnforceStrictToolSchema, NormalizeToolSchema,
 };
 use super::reasoning_content::ReasoningContent;
+use super::requesty_reasoning::RequestyReasoning;
 use super::set_cache::SetCache;
 use super::set_reasoning_effort::SetReasoningEffort;
 use super::strip_thought_signature::StripThoughtSignature;
@@ -75,6 +76,9 @@ impl Transformer for ProviderPipeline<'_> {
         let github_copilot_reasoning =
             GitHubCopilotReasoning.when(move |_| provider.id == ProviderId::GITHUB_COPILOT);
 
+        let requesty_reasoning =
+            RequestyReasoning.when(move |_| provider.id == ProviderId::REQUESTY);
+
         let reasoning_content = ReasoningContent.when(move |request: &Request| {
             provider.id == ProviderId::FIREWORKS_AI
                 || provider.id == ProviderId::FIREWORKS_AI_FIREPASS
@@ -117,6 +121,7 @@ impl Transformer for ProviderPipeline<'_> {
             .pipe(set_reasoning_effort)
             .pipe(open_ai_compat)
             .pipe(github_copilot_reasoning)
+            .pipe(requesty_reasoning)
             .pipe(reasoning_content)
             .pipe(default_reasoning_content)
             .pipe(cerebras_compat)
@@ -434,6 +439,7 @@ mod tests {
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
+                reasoning_signature: None,
                 extra_content: None,
             },
             Message {
@@ -446,6 +452,7 @@ mod tests {
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
+                reasoning_signature: None,
                 extra_content: None,
             },
         ]);
@@ -484,6 +491,7 @@ mod tests {
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
+                reasoning_signature: None,
                 extra_content: None,
             },
             Message {
@@ -496,6 +504,7 @@ mod tests {
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
+                reasoning_signature: None,
                 extra_content: None,
             },
         ]);
@@ -596,6 +605,7 @@ mod tests {
             reasoning_text: None,
             reasoning_opaque: None,
             reasoning_content: None,
+            reasoning_signature: None,
             extra_content: None,
         }]);
 
@@ -627,6 +637,7 @@ mod tests {
             reasoning_text: None,
             reasoning_opaque: None,
             reasoning_content: None,
+            reasoning_signature: None,
             extra_content: None,
         }]);
 
@@ -671,6 +682,7 @@ mod tests {
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
+                reasoning_signature: None,
                 extra_content: Some(ExtraContent {
                     google: Some(GoogleMetadata { thought_signature: Some("sig123".to_string()) }),
                 }),
@@ -712,6 +724,7 @@ mod tests {
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
+                reasoning_signature: None,
                 extra_content: Some(ExtraContent {
                     google: Some(GoogleMetadata { thought_signature: Some("sig123".to_string()) }),
                 }),
@@ -743,6 +756,7 @@ mod tests {
                     reasoning_text: None,
                     reasoning_opaque: None,
                     reasoning_content: None,
+                    reasoning_signature: None,
                     extra_content: None,
                 },
                 Message {
@@ -755,6 +769,7 @@ mod tests {
                     reasoning_text: None,
                     reasoning_opaque: None,
                     reasoning_content: None,
+                    reasoning_signature: None,
                     extra_content: None,
                 },
             ]);
@@ -802,6 +817,7 @@ mod tests {
                     reasoning_text: None,
                     reasoning_opaque: None,
                     reasoning_content: None,
+                    reasoning_signature: None,
                     extra_content: None,
                 },
                 Message {
@@ -814,6 +830,7 @@ mod tests {
                     reasoning_text: None,
                     reasoning_opaque: None,
                     reasoning_content: None,
+                    reasoning_signature: None,
                     extra_content: None,
                 },
             ]);
@@ -860,6 +877,7 @@ mod tests {
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
+                reasoning_signature: None,
                 extra_content: Some(ExtraContent {
                     google: Some(GoogleMetadata { thought_signature: Some("sig123".to_string()) }),
                 }),
@@ -1028,6 +1046,7 @@ mod tests {
             reasoning_text: None,
             reasoning_opaque: None,
             reasoning_content: None,
+            reasoning_signature: None,
             extra_content: None,
         }]);
 
@@ -1061,6 +1080,7 @@ mod tests {
             reasoning_text: None,
             reasoning_opaque: None,
             reasoning_content: None,
+            reasoning_signature: None,
             extra_content: None,
         }]);
 
@@ -1085,6 +1105,7 @@ mod tests {
             reasoning_text: None,
             reasoning_opaque: None,
             reasoning_content: None,
+            reasoning_signature: None,
             extra_content: None,
         }]);
 
@@ -1153,6 +1174,7 @@ mod tests {
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
+                reasoning_signature: None,
                 extra_content: None,
             }]);
 
@@ -1179,6 +1201,7 @@ mod tests {
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
+                reasoning_signature: None,
                 extra_content: None,
             }]);
 
@@ -1232,6 +1255,7 @@ mod tests {
                 reasoning_text: None,
                 reasoning_opaque: None,
                 reasoning_content: None,
+                reasoning_signature: None,
                 extra_content: None,
             }]);
 
@@ -1267,6 +1291,7 @@ mod tests {
             reasoning_text: None,
             reasoning_opaque: None,
             reasoning_content: None,
+            reasoning_signature: None,
             extra_content: None,
         }]);
 
@@ -1291,6 +1316,7 @@ mod tests {
             reasoning_text: None,
             reasoning_opaque: None,
             reasoning_content: None,
+            reasoning_signature: None,
             extra_content: None,
         }]);
 
@@ -1299,6 +1325,30 @@ mod tests {
 
         let message = actual.messages.unwrap().into_iter().next().unwrap();
         assert_eq!(message.reasoning_content, Some(String::new()));
+    }
+
+    #[test]
+    fn test_requesty_provider_sends_the_reasoning_signature() {
+        let provider = requesty("key");
+        let detail = forge_domain::ReasoningFull::default()
+            .type_of("reasoning.text".to_string())
+            .text("thinking".to_string())
+            .signature("S1".to_string());
+        let message =
+            forge_domain::ContextMessage::assistant("answer", None, Some(vec![detail]), None);
+        let fixture = Request::default()
+            .model(forge_domain::ModelId::new("anthropic/claude-opus-5-6"))
+            .messages(vec![crate::dto::openai::Message::from(message)]);
+
+        let actual = ProviderPipeline::new(&provider, false).transform(fixture);
+
+        let expected = serde_json::json!([{
+            "role": "assistant",
+            "content": "answer",
+            "reasoning_content": "thinking",
+            "reasoning_signature": "S1"
+        }]);
+        assert_eq!(serde_json::to_value(actual.messages).unwrap(), expected);
     }
 
     #[test]
