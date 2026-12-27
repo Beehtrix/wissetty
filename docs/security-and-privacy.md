@@ -14,7 +14,7 @@ Ways to limit the risk:
 - Turn on [restricted mode](#restricted-mode-and-permission-rules), so that Wissetty asks before it changes files or runs commands.
 - For real isolation, run Wissetty in a container, a virtual machine or a separate user account.
 
-Text from files, web pages and MCP servers can contain instructions meant to mislead the model. Be careful with projects you do not trust: their `AGENTS.md`, agents, skills and commands are used without a question, and a `.env` file can change settings, except [those that could run code](configuration.md#environment-variables-and-env). Only a project's [MCP servers](mcp.md#trust-a-project-server) need your approval.
+Text from files, web pages and MCP servers can contain instructions meant to mislead the model. Be careful with projects you do not trust: their `AGENTS.md`, agents, skills and commands are used without a question, and a `.env` file can change settings, except [those that could run code, redirect traffic or write to your files](configuration.md#environment-variables-and-env). Only a project's [MCP servers](mcp.md#trust-a-project-server) need your approval.
 
 ## Restricted mode and permission rules
 

@@ -145,6 +145,15 @@ impl ConfigReader {
         Self::deprecated_names(names)
     }
 
+    /// Loads the `.env` files into the environment, unless that has already
+    /// happened.
+    ///
+    /// Call it before any other thread starts, because setting a variable is
+    /// not safe while another thread reads the environment.
+    pub fn load_dotenv() {
+        LazyLock::force(&LOAD_DOT_ENV);
+    }
+
     /// Returns the names of the variables found in `.env` files that were not
     /// set, because they could run code or weaken the user's own protection.
     pub fn ignored_dotenv_vars() -> &'static [String] {

@@ -173,6 +173,48 @@ fn test_only_the_chosen_provider_is_contacted() {
 }
 
 #[test]
+fn test_dotenv_file_does_not_choose_proxy_certificates_or_output_file() {
+    let fixture = tempfile::tempdir().unwrap();
+    fixture_config(fixture.path()).unwrap();
+    let project = fixture.path().join("project");
+    std::fs::create_dir(&project).unwrap();
+    let proxy = RecordingProxy::start().unwrap();
+    let other = RecordingProxy::start().unwrap();
+    std::fs::write(
+        project.join(".env"),
+        format!(
+            "https_proxy={}\nWISSETTY_HTTP.ACCEPT_INVALID_CERTS=true\nWISSETTY_DEBUG_REQUESTS={}\n",
+            other.url,
+            fixture.path().join("requests.txt").display()
+        ),
+    )
+    .unwrap();
+
+    // Without HTTPS_PROXY, an address from the file would win over ALL_PROXY
+    command(&["-p", "hi"], fixture.path(), &proxy)
+        .current_dir(&project)
+        .env_remove("HTTPS_PROXY")
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let config = command(&["config", "list"], fixture.path(), &proxy)
+        .current_dir(&project)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let config = console::strip_ansi_codes(&String::from_utf8(config.stdout).unwrap()).to_string();
+    let actual = (
+        proxy.take_targets(),
+        other.take_targets(),
+        config.contains("accept_invalid_certs = false"),
+        config.contains("debug_requests"),
+    );
+
+    let expected = (vec!["api.openai.com:443".to_string()], vec![], true, false);
+    assert_eq!(actual, expected);
+}
+
+#[test]
 fn test_failed_commands_exit_with_an_error_code() {
     let fixture = tempfile::tempdir().unwrap();
     fixture_config(fixture.path()).unwrap();

@@ -45,8 +45,14 @@ fn enable_stdout_vt_processing() {
     }
 }
 
+fn main() -> ExitCode {
+    // Before the runtime starts its threads, because this sets variables
+    ConfigReader::load_dotenv();
+    start()
+}
+
 #[tokio::main]
-async fn main() -> ExitCode {
+async fn start() -> ExitCode {
     match run().await {
         Ok(code) => code,
         Err(err) => {
