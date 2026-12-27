@@ -25,21 +25,24 @@ This helps everyone who runs long tasks, above all with `:` prompts over SSH.
 
 - [ ] 1. Add the variant `ContextUsage` to `ChatResponse` in `crates/forge_domain/src/chat_response.rs`, with the used tokens (`TokenCount`), the optional compaction limit and the optional context window.
 - [ ] 2. Send it from the loop in `Orchestrator::run` (`crates/forge_app/src/orch.rs`), after the context of the iteration is set and before the request.
-  - Tokens come from `Context::token_count`, the limit from `agent.compact.token_threshold`, the window from `context_length` of the model in `self.models`.
-  - Test in `crates/forge_app/src/orch_spec/orch_spec.rs`: a run with one tool call sends one event per request, with the expected limit and window.
+  - Tokens come from `Context::token_count` of the local `context` that the request uses, the limit from `agent.compact.token_threshold`, the window from `context_length` of the model in `self.models`.
+  - Test in `crates/forge_app/src/orch_spec/orch_spec.rs`: a run with one tool call sends one event per request, with the expected limit and window. The runner in `orch_runner.rs` leaves `models` empty today, so `TestContext` gets a list of models that it passes on.
 - [ ] 3. Ignore the event in `crates/forge_app/src/agent_executor.rs`, so that subagents do not change the numbers of the main agent. The match there has no wildcard, so the compiler requires the arm.
 - [ ] 4. Let the spinner draw an optional second line in `crates/forge_spinner/src/lib.rs`.
   - `SpinnerManager` gets `set_status` with a list of parts in display order. Each part has a text and a rank. The render thread reads the list on every tick, so an update does not restart the spinner. `reset` removes it.
   - Parts with the lowest rank are left out until the line fits the width that `styled_loader_line` uses. If the last part is still too long, it is truncated.
-  - After drawing, the cursor returns to the first row. Clearing erases from there to the end of the screen, which covers both rows.
+  - After drawing, the cursor returns to the first row. Clearing erases from there to the end of the screen, which covers both rows and rows that the terminal wrapped. Nothing is printed below the spinner.
+  - Drawing and clearing share one lock, and the pause and stop flags are checked while it is held. Otherwise a tick can draw after `pause` has cleared the rows.
   - Tests with `RecordingPrinter`: both rows are drawn and cleared, a narrow width drops parts in order, `reset` removes the line, and nothing is written when stderr is not a terminal. Without a status only one row is drawn.
 - [ ] 5. Add `set_status` to `SharedSpinner` in `crates/forge_main/src/stream_renderer.rs`, and build the parts in a new file `crates/forge_main/src/status_line.rs`. Depends on tasks 1 and 4.
-  - Reuse `get_git_branch` from `prompt.rs`, `format_path_for_display` from `info.rs` and `humanize_number` from `utils.rs`.
+  - Reuse `get_git_branch` from `prompt.rs`, which gets the directory as a parameter because `-C` and `--sandbox` do not change the directory of the process. Directory and branch both use `UIState::cwd`.
+  - Escape every value with `escape_control_characters` from `ui.rs`, because names of directories can contain control characters.
+  - Also reuse `format_path_for_display` from `info.rs` and `humanize_number` from `utils.rs`.
   - Order of removal: directory, branch, provider with model, agent, compaction limit, context use.
   - Unknown values are left out. `~` marks `TokenCount::Approx`.
-  - Tests: all values, no window, no branch, exact tokens.
+  - Tests: all values, no window, no branch, exact tokens, a directory with a control character.
 - [ ] 6. Connect it in `crates/forge_main/src/ui.rs`. Depends on task 5.
-  - `on_chat` reads agent, provider and model once, and sets the status before the request starts.
+  - `on_chat` reads agent, provider and model once, and sets the status before the request starts. It removes the status on every exit, also on an error, so that a later spinner does not show it.
   - `handle_chat_response` updates it on `ContextUsage` and reads the branch again, because the agent can switch it.
 - [ ] 7. Describe the line in `docs/usage.md` and add it to `docs/releases/v1.0.0.md`.
 - [ ] 8. Run all checks with the script of `run-quality-check`, and look at the line in a real terminal with 120 and 60 columns.
@@ -53,8 +56,8 @@ This helps everyone who runs long tasks, above all with `:` prompts over SSH.
 ## Decisions
 
 - The percentage refers to the compaction limit, not to the window, because by default the limit is the lower of 100,000 tokens and 70% of the window.
-- The event is sent before each request. The compaction check after the response uses the same context and the same `token_count`, so the line shows the number that decides.
-- During a run with tools this number is an estimate from the messages, without the system prompt and tool definitions. It is shown with `~` instead of the higher number of the provider, which the check does not use.
+- The event is sent before each request. It uses `token_count` like the compaction check after the response, so the percentage shows how close the request is to the limit. A reminder that a hook adds in between is not counted.
+- During a run with tools this number is an estimate from the messages, without the separate tool definitions, and is marked with `~`. When the last message is an answer with usage, it is the number of the provider.
 
 ## Potential Risks and Mitigations
 
