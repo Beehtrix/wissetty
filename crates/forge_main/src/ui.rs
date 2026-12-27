@@ -171,6 +171,16 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         self.spinner.ewrite_ln(title)
     }
 
+    /// Warns that the saved credentials cannot be used. Written to stderr
+    /// because the shell plugin reads lists from stdout.
+    fn warn_credentials(&mut self, error: &anyhow::Error) -> anyhow::Result<()> {
+        self.writeln_to_stderr(
+            TitleFormat::warning(format!("{error:#}"))
+                .display()
+                .to_string(),
+        )
+    }
+
     /// Warns about providers whose models could not be loaded. Written to
     /// stderr because the shell plugin reads the model list from stdout.
     fn warn_provider_failures(
@@ -1281,6 +1291,8 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         &mut self,
         provider_id: Option<&ProviderId>,
     ) -> anyhow::Result<bool> {
+        self.api.check_credentials().await?;
+
         // If provider_id is specified, logout from that specific provider
         if let Some(id) = provider_id {
             let provider = self.api.get_provider(id).await?;
@@ -1450,6 +1462,10 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         porcelain: bool,
         types: Vec<forge_domain::ProviderType>,
     ) -> anyhow::Result<()> {
+        // Without the warning it looks as if the user was signed out
+        if let Err(error) = self.api.check_credentials().await {
+            self.warn_credentials(&error)?;
+        }
         let mut providers = self.api.get_providers().await?;
 
         // Filter by type if specified
@@ -3557,6 +3573,9 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
         provider_id: ProviderId,
         auth_methods: Vec<AuthMethod>,
     ) -> Result<Option<Provider<Url>>> {
+        // Fail before the user enters a key that could not be saved
+        self.api.check_credentials().await?;
+
         // Select auth method (or use the only one available)
         let auth_method = match self
             .select_auth_method(provider_id.clone(), &auth_methods)
@@ -3983,7 +4002,9 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
 
     /// Initialize the state of the UI
     async fn init_state(&mut self, first: bool) -> Result<()> {
-        let _ = self.handle_migrate_credentials().await;
+        if let Err(error) = self.handle_migrate_credentials().await {
+            self.warn_credentials(&error)?;
+        }
 
         // Ensure we have a model selected before proceeding with initialization
         let active_agent = self.api.get_active_agent().await;
@@ -4748,8 +4769,9 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
     async fn handle_migrate_credentials(&mut self) -> Result<()> {
         // Perform the migration
         self.spinner.start(Some("Migrating credentials"))?;
-        let result = self.api.migrate_env_credentials().await?;
+        let result = self.api.migrate_env_credentials().await;
         self.spinner.stop(None)?;
+        let result = result?;
 
         // Display results based on whether migration occurred
         if let Some(result) = result {

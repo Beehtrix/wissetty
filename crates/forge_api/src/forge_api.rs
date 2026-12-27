@@ -332,6 +332,10 @@ impl<
         self.services.remove_credential(provider_id).await
     }
 
+    async fn check_credentials(&self) -> Result<()> {
+        self.services.check_credentials().await
+    }
+
     async fn migrate_env_credentials(&self) -> Result<Option<forge_domain::MigrationResult>> {
         Ok(self.services.migrate_env_credentials().await?)
     }

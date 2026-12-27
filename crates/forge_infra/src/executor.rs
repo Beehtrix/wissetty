@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -15,6 +16,9 @@ use crate::console::StdConsoleWriter;
 /// How long the output is still read after a command has ended. A background
 /// process that the command started can keep the output open for much longer.
 const OUTPUT_GRACE_PERIOD: Duration = Duration::from_secs(1);
+
+/// Most bytes that are kept from each output stream of a command.
+const MAX_CAPTURED_BYTES: usize = 10 * 1024 * 1024;
 
 /// Service for executing shell commands
 #[derive(Clone, Debug)]
@@ -198,6 +202,70 @@ impl Write for OutputPrinterWriter {
     }
 }
 
+/// Output of a command with an upper limit for its size. Keeps the start and
+/// the end and leaves out the middle.
+struct CapturedOutput {
+    half_limit: usize,
+    head: Vec<u8>,
+    tail: VecDeque<u8>,
+    omitted: usize,
+}
+
+impl CapturedOutput {
+    /// Creates an empty output that keeps at most `limit` bytes.
+    fn new(limit: usize) -> Self {
+        Self {
+            half_limit: limit / 2,
+            head: Vec::new(),
+            tail: VecDeque::new(),
+            omitted: 0,
+        }
+    }
+
+    /// Adds the next bytes and drops the oldest ones after the start if the
+    /// limit is exceeded.
+    fn push(&mut self, chunk: &[u8]) {
+        let free = self.half_limit.saturating_sub(self.head.len());
+        let (head, tail) = chunk.split_at(free.min(chunk.len()));
+        self.head.extend_from_slice(head);
+        self.tail.extend(tail);
+
+        let excess = self.tail.len().saturating_sub(self.half_limit);
+        self.tail.drain(..excess);
+        self.omitted = self.omitted.saturating_add(excess);
+    }
+
+    /// Returns the output. If bytes were left out, a line in their place says
+    /// how many. Characters cut in half at that place are left out too.
+    fn into_bytes(mut self) -> Vec<u8> {
+        if self.omitted == 0 {
+            self.head.extend(self.tail);
+            return self.head;
+        }
+
+        let cut_end = ByteSlice::utf8_chunks(self.head.as_slice())
+            .last()
+            .filter(|chunk| chunk.incomplete())
+            .map_or(0, |chunk| chunk.invalid().len());
+        self.head.truncate(self.head.len().saturating_sub(cut_end));
+
+        // A character has at most three continuation bytes (0b10xxxxxx)
+        let cut_start = self
+            .tail
+            .iter()
+            .take(3)
+            .take_while(|byte| **byte & 0b1100_0000 == 0b1000_0000)
+            .count();
+        self.tail.drain(..cut_start);
+
+        let omitted = self.omitted.saturating_add(cut_end + cut_start);
+        self.head
+            .extend_from_slice(format!("\n[... {omitted} bytes omitted ...]\n").as_bytes());
+        self.head.extend(self.tail);
+        self.head
+    }
+}
+
 /// Reads the rest of the output in the background, until its end.
 fn discard_rest<A: AsyncRead + Unpin + Send + 'static>(pipe: Option<A>) {
     if let Some(mut pipe) = pipe {
@@ -206,7 +274,8 @@ fn discard_rest<A: AsyncRead + Unpin + Send + 'static>(pipe: Option<A>) {
 }
 
 /// Reads the output from A and writes it to W. Stops at the end of the output,
-/// or [`OUTPUT_GRACE_PERIOD`] after `ended` became true.
+/// or [`OUTPUT_GRACE_PERIOD`] after `ended` became true. Returns the output
+/// shortened to [`MAX_CAPTURED_BYTES`].
 async fn stream<A: AsyncReadExt + Unpin, W: Write>(
     io: &mut Option<A>,
     mut writer: W,
@@ -218,7 +287,7 @@ async fn stream<A: AsyncReadExt + Unpin, W: Write>(
     };
     tokio::pin!(grace_period_over);
 
-    let mut output = Vec::new();
+    let mut output = CapturedOutput::new(MAX_CAPTURED_BYTES);
     if let Some(io) = io.as_mut() {
         let mut buff = [0; 1024];
         // Carry incomplete trailing UTF-8 codepoint bytes across reads —
@@ -234,7 +303,7 @@ async fn stream<A: AsyncReadExt + Unpin, W: Write>(
                 break;
             }
             let chunk = buff.get(..n).unwrap_or(&[]);
-            output.extend_from_slice(chunk);
+            output.push(chunk);
 
             let mut working = std::mem::take(&mut pending);
             working.extend_from_slice(chunk);
@@ -249,7 +318,7 @@ async fn stream<A: AsyncReadExt + Unpin, W: Write>(
             writer.flush()?;
         }
     }
-    Ok(output)
+    Ok(output.into_bytes())
 }
 
 /// Writes `buf` as valid UTF-8 (invalid bytes → `U+FFFD`) and returns any
@@ -545,6 +614,66 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
         assert!(survived.exists());
+    }
+
+    #[tokio::test]
+    async fn test_stream_limits_captured_output_but_writes_all() {
+        let fixture = vec![b'x'; MAX_CAPTURED_BYTES + 5000];
+        let mut written = Vec::new();
+        let (_running, ended) = watch::channel(false);
+
+        let captured = stream(&mut Some(fixture.as_slice()), &mut written, ended)
+            .await
+            .unwrap();
+
+        let half = "x".repeat(MAX_CAPTURED_BYTES / 2);
+        let expected = format!("{half}\n[... 5000 bytes omitted ...]\n{half}");
+        // Not `assert_eq!`: a difference would print megabytes
+        assert!(captured == expected.as_bytes());
+        assert!(written == fixture);
+    }
+
+    mod captured_output {
+        use pretty_assertions::assert_eq;
+
+        use super::super::CapturedOutput;
+
+        fn run(limit: usize, chunks: &[&[u8]]) -> String {
+            let mut output = CapturedOutput::new(limit);
+            for chunk in chunks {
+                output.push(chunk);
+            }
+            String::from_utf8(output.into_bytes()).unwrap()
+        }
+
+        #[test]
+        fn output_up_to_the_limit_is_unchanged() {
+            let actual = run(8, &[b"abc", b"defgh"]);
+            let expected = "abcdefgh";
+            assert_eq!(actual, expected);
+        }
+
+        #[test]
+        fn start_and_end_are_kept_above_the_limit() {
+            let actual = run(8, &[b"abc", b"defghi", b"jkl"]);
+            let expected = "abcd\n[... 4 bytes omitted ...]\nijkl";
+            assert_eq!(actual, expected);
+        }
+
+        #[test]
+        fn chunk_larger_than_the_limit_is_shortened() {
+            let actual = run(4, &[b"abcdefghij"]);
+            let expected = "ab\n[... 6 bytes omitted ...]\nij";
+            assert_eq!(actual, expected);
+        }
+
+        #[test]
+        fn characters_cut_in_half_are_left_out() {
+            // "é" has two bytes, so both halves of three bytes cut one
+            let actual = run(6, &["ééééé".as_bytes()]);
+            let expected = "é\n[... 6 bytes omitted ...]\né";
+            assert_eq!(actual, expected);
+        }
     }
 
     mod write_lossy_utf8 {

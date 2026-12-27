@@ -198,6 +198,10 @@ impl<
         self.provider_repository.remove_credential(id).await
     }
 
+    async fn check_credentials(&self) -> anyhow::Result<()> {
+        self.provider_repository.check_credentials().await
+    }
+
     async fn migrate_env_credentials(&self) -> anyhow::Result<Option<MigrationResult>> {
         self.provider_repository.migrate_env_to_file().await
     }
