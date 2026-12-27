@@ -27,7 +27,8 @@ impl<T: 'static> SelectBuilder<T> {
         self
     }
 
-    /// Set a function whose text is shown in a side panel as the user navigates items.
+    /// Set a function whose text is shown in a side panel as the user navigates
+    /// items.
     pub fn with_preview(mut self, preview: PreviewFn) -> Self {
         self.preview = Some(preview);
         self

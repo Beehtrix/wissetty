@@ -6,6 +6,7 @@
 use std::path::Path;
 use std::process::Command;
 
+use bstr::ByteSlice;
 use pretty_assertions::assert_eq;
 use tempfile::TempDir;
 
@@ -41,7 +42,7 @@ fn run(home: &TempDir, path: &Path, subcommand: &str) -> (bool, String) {
     let text = [output.stdout, output.stderr].concat();
     (
         output.status.success(),
-        strip_ansi_escapes::strip_str(String::from_utf8_lossy(&text)),
+        strip_ansi_escapes::strip_str(text.to_str_lossy()),
     )
 }
 

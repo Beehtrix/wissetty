@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 
+use bstr::ByteSlice;
 use forge_select::{ForgeWidget, PreviewLayout, PreviewPlacement, SelectRow, preview_output};
 use forge_walker::Walker;
 
@@ -100,7 +101,7 @@ fn list_directory(path: &Path) -> String {
 fn read_start(path: &Path) -> String {
     let mut content = Vec::new();
     match File::open(path).and_then(|file| file.take(64 * 1024).read_to_end(&mut content)) {
-        Ok(_) => String::from_utf8_lossy(&content).into_owned(),
+        Ok(_) => content.to_str_lossy().into_owned(),
         Err(error) => error.to_string(),
     }
 }

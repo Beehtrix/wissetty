@@ -2,6 +2,7 @@
 
 use std::process::Command;
 
+use bstr::ByteSlice;
 use pretty_assertions::assert_eq;
 
 use crate::terminal::{Session, generated, pwsh};
@@ -484,8 +485,7 @@ fn test_plugin_does_nothing_without_interaction() {
         .current_dir(folder.path())
         .output()
         .unwrap();
-    let actual =
-        String::from_utf8(output.stdout).unwrap() + &String::from_utf8_lossy(&output.stderr);
+    let actual = String::from_utf8(output.stdout).unwrap() + &output.stderr.to_str_lossy();
     let expected = "0";
     assert_eq!(actual.trim(), expected);
 }

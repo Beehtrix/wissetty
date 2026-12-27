@@ -6,6 +6,7 @@ use std::process::{Command, Stdio};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+use bstr::ByteSlice;
 use derive_setters::Setters;
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use tempfile::TempDir;
@@ -91,8 +92,8 @@ impl Default for Session {
 }
 
 impl Session {
-    /// Starts PowerShell and waits for its first prompt. Returns nothing without
-    /// PowerShell.
+    /// Starts PowerShell and waits for its first prompt. Returns nothing
+    /// without PowerShell.
     pub fn start(self) -> Option<Terminal> {
         let pwsh = pwsh()?;
         let folder = tempfile::tempdir().unwrap();
@@ -219,7 +220,7 @@ impl Terminal {
         let deadline = Instant::now() + TIME_LIMIT;
         let mut output = self.output.0.lock().unwrap();
         loop {
-            let all = strip_ansi_escapes::strip_str(String::from_utf8_lossy(&output));
+            let all = strip_ansi_escapes::strip_str(output.to_str_lossy());
             let new = all.get(self.seen..).unwrap_or_default();
             if let Some((before, _)) = new.split_once(text) {
                 self.seen += before.len() + text.len();

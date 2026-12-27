@@ -23,6 +23,8 @@ static POWERSHELL_PLUGIN_LIB: Dir<'static> =
 
 /// Shells that Wissetty integrates with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+// PowerShell is a name
+#[allow(clippy::enum_variant_names)]
 pub enum Shell {
     /// Z shell
     #[cfg(not(windows))]

@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result};
+use bstr::ByteSlice;
 
 use super::ShellSpec;
 use super::setup::{SetupOptions, SetupResult, setup_file};
@@ -39,7 +40,7 @@ impl PowerShellInfo {
                 "Failed to run {}{}",
                 spec.command, spec.install_hint
             ))?;
-        Self::parse(&String::from_utf8_lossy(&output.stdout), spec)
+        Self::parse(&output.stdout.to_str_lossy(), spec)
     }
 
     /// Reads the answer of PowerShell.

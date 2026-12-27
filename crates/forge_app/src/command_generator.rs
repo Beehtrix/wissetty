@@ -46,7 +46,8 @@ where
     pub async fn generate(&self, prompt: UserPrompt) -> Result<String> {
         // Get system information for context
         let mut env = self.services.get_environment();
-        // The PowerShell plugin names its shell, because no system variable does
+        // The PowerShell plugin names its shell, because no system variable
+        // does
         let plugin_shell = self.services.get_env_var("_WISSETTY_SUGGEST_SHELL");
         let powershell = plugin_shell.is_some();
         if let Some(shell) = plugin_shell {

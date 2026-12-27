@@ -58,7 +58,8 @@ pub fn generate_ci_workflow() {
         .add_job("build_release_pr", build_release_pr_job)
         .add_job("skill_test", skill_test_job)
         .add_job("bash_test", jobs::bash_test_job())
-        .add_job("bash_test_macos", bash_test_macos_job);
+        .add_job("bash_test_macos", bash_test_macos_job)
+        .add_job("powershell_test", jobs::powershell_test_job());
 
     Generate::new(workflow).name("ci.yml").generate().unwrap();
 }
