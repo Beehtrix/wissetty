@@ -30,4 +30,4 @@
 
 - With a very small `eviction_window`, a very large `retention_window` or one very large group of parallel tool results, the conversation can reach the limit of the model. `/compact` helps with the windows.
 - With a very low limit, such as 20 messages, compactions can still follow each other closely.
-- The system prompt and earlier summaries are never summarised again, so the gaps shrink in very long runs.
+- The gaps shrink while the summary grows, and stay even once it has reached its [size limit](0010-2026-12-27-one-compaction-summary.md).

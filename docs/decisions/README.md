@@ -13,6 +13,7 @@ Decisions that explain why the project is the way it is, in the order in which t
 | 0007 | 2026-12-26 | [Slow MCP servers do not hold up a message](0007-2026-12-26-slow-mcp-servers.md) | in force | [#85](https://github.com/aigent-ist/wissetty/issues/85) |
 | 0008 | 2026-12-27 | [An automatic compaction keeps the recent half and must be worth it](0008-2026-12-27-compaction-windows.md) | in force | [#122](https://github.com/aigent-ist/wissetty/issues/122), [#123](https://github.com/aigent-ist/wissetty/issues/123) |
 | 0009 | 2026-12-27 | [Every shell has its own directory in shell-plugin](0009-2026-12-27-shell-plugin-directories.md) | in force | [#131](https://github.com/aigent-ist/wissetty/issues/131) |
+| 0010 | 2026-12-27 | [A conversation has one summary of limited size](0010-2026-12-27-one-compaction-summary.md) | in force | [#138](https://github.com/aigent-ist/wissetty/issues/138) |
 
 ## Add a record
 
