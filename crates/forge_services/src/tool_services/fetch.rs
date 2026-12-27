@@ -3,7 +3,9 @@ use forge_app::{
     HttpResponse, NetFetchService, ResponseContext, http_client_builder, is_binary_content_type,
 };
 use forge_config::HttpConfig;
-use reqwest::{Client, Url};
+use reqwest::header::LOCATION;
+use reqwest::redirect::Policy;
+use reqwest::{Client, Response, Url};
 
 /// Retrieves content from URLs as markdown or raw text. Enables access to
 /// current online information including websites, APIs and documentation. Use
@@ -26,10 +28,39 @@ impl ForgeFetch {
     pub fn new(http: Option<&HttpConfig>) -> Self {
         Self {
             client: http_client_builder(http)
+                .redirect(same_site_redirects(http))
                 .build()
                 .expect("HTTP client with built-in certificates should build"),
         }
     }
+}
+
+/// Follows redirects only within the same scheme, host and port. The permission
+/// rules were checked for the requested address, so another site needs a new
+/// call.
+fn same_site_redirects(http: Option<&HttpConfig>) -> Policy {
+    let max_redirects = http.map_or_else(
+        || HttpConfig::default().max_redirects,
+        |http| http.max_redirects,
+    );
+    let limited = Policy::limited(max_redirects);
+    Policy::custom(move |attempt| {
+        let next = attempt.url().origin();
+        if attempt.previous().iter().all(|url| url.origin() == next) {
+            limited.redirect(attempt)
+        } else {
+            attempt.stop()
+        }
+    })
+}
+
+/// Returns the address that a response redirects to, if it was not followed.
+fn redirect_target(response: &Response) -> Option<Url> {
+    if !response.status().is_redirection() {
+        return None;
+    }
+    let location = response.headers().get(LOCATION)?.to_str().ok()?;
+    response.url().join(location).ok()
 }
 
 impl ForgeFetch {
@@ -76,6 +107,19 @@ impl ForgeFetch {
             .await
             .map_err(|e| anyhow!("Failed to fetch URL {url}: {e}"))?;
         let code = response.status().as_u16();
+
+        // Not an error, because the agent stops after a few failed tool calls
+        if let Some(target) = redirect_target(&response) {
+            return Ok(HttpResponse {
+                content: format!(
+                    "The page redirects to another site, which was not requested: {target}\n\
+                     To read it, call the fetch tool with this address."
+                ),
+                context: ResponseContext::Raw,
+                code,
+                content_type: "text/plain".to_string(),
+            });
+        }
 
         if !response.status().is_success() {
             return Err(anyhow!(
@@ -163,6 +207,18 @@ mod tests {
 
     use super::*;
 
+    /// Creates the service so that it trusts the certificates of the servers.
+    fn fetch_fixture(servers: &[&TlsServer]) -> anyhow::Result<ForgeFetch> {
+        let file = tempfile::NamedTempFile::new()?;
+        let certificates: String = servers.iter().map(|it| it.authority_pem()).collect();
+        std::fs::write(file.path(), certificates)?;
+        let config = HttpConfig {
+            root_cert_paths: Some(vec![file.path().display().to_string()]),
+            ..HttpConfig::default()
+        };
+        Ok(ForgeFetch::new(Some(&config)))
+    }
+
     #[tokio::test]
     async fn test_fetch_rejects_an_unknown_authority() {
         let server = TlsServer::start("text/plain", "page");
@@ -175,20 +231,44 @@ mod tests {
 
     #[tokio::test]
     async fn test_fetch_trusts_the_configured_certificate() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("company.crt");
         let server = TlsServer::start("text/plain", "page");
-        std::fs::write(&path, server.authority_pem()).unwrap();
-        let config = HttpConfig {
-            root_cert_paths: Some(vec![path.display().to_string()]),
-            ..HttpConfig::default()
-        };
-        let fixture = ForgeFetch::new(Some(&config));
+        let fixture = fetch_fixture(&[&server]).unwrap();
 
         let actual = fixture.fetch(server.url("/"), None).await.unwrap().content;
 
         let expected = "page";
         assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_fetch_returns_a_redirect_to_another_site() {
+        let target = TlsServer::start("text/plain", "page");
+        let server = TlsServer::redirect(&target.url("/next"));
+        let fixture = fetch_fixture(&[&server, &target]).unwrap();
+
+        let actual = fixture.fetch(server.url("/"), None).await.unwrap();
+
+        let actual = (actual.code, actual.content);
+        let expected = (
+            307,
+            format!(
+                "The page redirects to another site, which was not requested: {}\n\
+                 To read it, call the fetch tool with this address.",
+                target.url("/next")
+            ),
+        );
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_fetch_follows_redirects_within_a_site_up_to_the_limit() {
+        // Every page redirects to the next one, so following them never ends
+        let server = TlsServer::redirect("/next");
+        let fixture = fetch_fixture(&[&server]).unwrap();
+
+        let actual = fixture.fetch(server.url("/"), None).await;
+
+        assert!(actual.is_err_and(|error| error.to_string().contains("/next")));
     }
 
     #[test]

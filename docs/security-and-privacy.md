@@ -4,6 +4,8 @@
 
 The agent works with the rights of your user account. It can read and change every file you can, run any command you can, and open web pages. **By default it does this without asking.** There is no built-in sandbox.
 
+The `fetch` tool, which `sage` and `muse` have too, also reaches `localhost`, your local network and the metadata service of a cloud machine (`169.254.169.254`). To rule this out, run Wissetty where these addresses cannot be reached.
+
 Ways to limit the risk:
 
 - Keep your work in Git and review the changes before you commit.
@@ -63,6 +65,8 @@ How file paths are matched:
 
 - A pattern can be relative to the current directory, such as `src/**`, or absolute. How the agent wrote the path makes no difference. Do not use `..` in a pattern, because it never matches.
 - For a symbolic link, the link and the file it leads to are both checked, and the stricter result counts. A link that is replaced between the check and the operation is not noticed.
+
+For a web page, the address that the agent asks for is checked. `fetch` follows redirects only within the same scheme, host and port. For any other target the agent gets the address and has to fetch it with a new call, which is checked again. A redirect within a site is not checked, so a rule for single pages of a site can be bypassed.
 
 How a decision is made:
 
