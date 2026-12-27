@@ -159,7 +159,7 @@ These settings apply to requests to model providers, to signing in with OAuth an
 | `connect_timeout_secs` | `30` | Time to connect |
 | `read_timeout_secs` | `900` | Time without data |
 | `pool_idle_timeout_secs`, `pool_max_idle_per_host` | `90`, `5` | Reuse of connections |
-| `max_redirects` | `10` | Redirects to follow |
+| `max_redirects` | `10` | Redirects to follow. The `fetch` tool follows them only [within the same site](security-and-privacy.md#restricted-mode-and-permission-rules). |
 | `keep_alive_interval_secs`, `keep_alive_timeout_secs`, `keep_alive_while_idle` | `60`, `10`, `true` | HTTP/2 keep-alive |
 | `adaptive_window` | `true` | HTTP/2 flow control |
 | `hickory` | `false` | Use the built-in DNS resolver instead of the system's |
