@@ -200,7 +200,8 @@ fn wrap_tokens(input: &str) -> String {
     result
 }
 
-#[cfg(test)]
+// The tests use paths of Unix and its escapes with a backslash
+#[cfg(all(test, not(windows)))]
 mod tests {
     use pretty_assertions::assert_eq;
 
