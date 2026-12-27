@@ -7,6 +7,7 @@ use forge_domain::{ToolCallContext, ToolCatalog, ToolOutput};
 use crate::fmt::content::FormatContent;
 use crate::operation::{TempContentFiles, ToolOperation};
 use crate::services::{Services, ShellService};
+use crate::truncation::is_shell_output_truncated;
 use crate::{
     AgentRegistry, ConversationService, EnvironmentInfra, FollowUpService, FsPatchService,
     FsReadService, FsRemoveService, FsSearchService, FsUndoService, FsWriteService,
@@ -82,22 +83,24 @@ impl<
             }
             ToolOperation::Shell { output } => {
                 let config = self.services.get_config()?;
-                let stdout_lines = output.output.stdout.lines().count();
-                let stderr_lines = output.output.stderr.lines().count();
-                let stdout_truncated =
-                    stdout_lines > config.max_stdout_prefix_lines + config.max_stdout_suffix_lines;
-                let stderr_truncated =
-                    stderr_lines > config.max_stdout_prefix_lines + config.max_stdout_suffix_lines;
+                let is_truncated = |content: &str| {
+                    is_shell_output_truncated(
+                        content,
+                        config.max_stdout_prefix_lines,
+                        config.max_stdout_suffix_lines,
+                        config.max_stdout_line_chars,
+                    )
+                };
 
                 let mut files = TempContentFiles::default();
 
-                if stdout_truncated {
+                if is_truncated(&output.output.stdout) {
                     files = files.stdout(
                         self.create_temp_file("forge_shell_stdout_", ".txt", &output.output.stdout)
                             .await?,
                     );
                 }
-                if stderr_truncated {
+                if is_truncated(&output.output.stderr) {
                     files = files.stderr(
                         self.create_temp_file("forge_shell_stderr_", ".txt", &output.output.stderr)
                             .await?,

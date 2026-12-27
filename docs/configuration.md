@@ -98,7 +98,7 @@ max_attempts = 5
 | `max_search_result_bytes` | `10240` | Bytes returned by a search |
 | `max_fetch_chars` | `50000` | Characters returned from a web page, and from each text of an [MCP tool](mcp.md#what-the-agent-gets-from-a-tool) |
 | `max_stdout_prefix_lines`, `max_stdout_suffix_lines` | `100`, `100` | Lines kept from the start and end of command output. Of an output above 10 MiB, only the first and last 5 MiB are available, also in the temporary file with the full text |
-| `max_stdout_line_chars` | `500` | Characters per line of command output |
+| `max_stdout_line_chars` | `500` | Characters per line of command output. If lines are left out or cut, the full text is saved to a temporary file for the agent |
 | `max_extensions` | `15` | File types listed in the project overview |
 
 ### Conversations and display
