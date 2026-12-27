@@ -334,6 +334,7 @@ cargo build --package forge_domain --lib 2>&1 | head -50
 ````
 Let me fix the strip_working_dir.rs import and type issues:
 ````
+**Update:** `crates/forge_domain/src/compact/transformers/strip_working_dir.rs` (failed)
 **Update:** `crates/forge_domain/src/compact/transformers/strip_working_dir.rs`
 ````
 Now let me try building again:

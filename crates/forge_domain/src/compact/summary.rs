@@ -41,7 +41,10 @@ pub enum SummaryMessage {
 pub struct SummaryToolCall {
     pub id: Option<ToolCallId>,
     pub tool: SummaryTool,
-    pub is_success: bool,
+    /// Whether the call succeeded, or `None` if the context has no result for
+    /// it
+    #[setters(strip_option = false)]
+    pub is_success: Option<bool>,
 }
 
 impl ContextSummary {
@@ -72,7 +75,7 @@ impl SummaryToolCall {
         Self {
             id: None,
             tool: SummaryTool::FileRead { path: path.into() },
-            is_success: true,
+            is_success: Some(true),
         }
     }
 
@@ -82,7 +85,7 @@ impl SummaryToolCall {
         Self {
             id: None,
             tool: SummaryTool::FileUpdate { path: path.into() },
-            is_success: true,
+            is_success: Some(true),
         }
     }
 
@@ -92,7 +95,7 @@ impl SummaryToolCall {
         Self {
             id: None,
             tool: SummaryTool::FileRemove { path: path.into() },
-            is_success: true,
+            is_success: Some(true),
         }
     }
 
@@ -102,7 +105,7 @@ impl SummaryToolCall {
         Self {
             id: None,
             tool: SummaryTool::Shell { command: command.into() },
-            is_success: true,
+            is_success: Some(true),
         }
     }
 
@@ -112,7 +115,7 @@ impl SummaryToolCall {
         Self {
             id: None,
             tool: SummaryTool::Search { pattern: pattern.into() },
-            is_success: true,
+            is_success: Some(true),
         }
     }
 
@@ -122,7 +125,7 @@ impl SummaryToolCall {
         Self {
             id: None,
             tool: SummaryTool::Undo { path: path.into() },
-            is_success: true,
+            is_success: Some(true),
         }
     }
 
@@ -132,7 +135,7 @@ impl SummaryToolCall {
         Self {
             id: None,
             tool: SummaryTool::Fetch { url: url.into() },
-            is_success: true,
+            is_success: Some(true),
         }
     }
 
@@ -142,7 +145,7 @@ impl SummaryToolCall {
         Self {
             id: None,
             tool: SummaryTool::Followup { question: question.into() },
-            is_success: true,
+            is_success: Some(true),
         }
     }
 
@@ -152,7 +155,7 @@ impl SummaryToolCall {
         Self {
             id: None,
             tool: SummaryTool::Plan { plan_name: plan_name.into() },
-            is_success: true,
+            is_success: Some(true),
         }
     }
 
@@ -162,7 +165,7 @@ impl SummaryToolCall {
         Self {
             id: None,
             tool: SummaryTool::Mcp { name: name.into() },
-            is_success: true,
+            is_success: Some(true),
         }
     }
 }
@@ -283,7 +286,7 @@ impl From<&Context> for ContextSummary {
                     && let Some(call_id) = &tool_data.id
                     && let Some(result) = tool_results.get(call_id)
                 {
-                    tool_data.is_success = !result.is_error();
+                    tool_data.is_success = Some(!result.is_error());
                 }
             });
 
@@ -308,7 +311,7 @@ fn extract_summary_messages(text_msg: &TextMessage, current_todos: &[Todo]) -> V
                 SummaryMessage::ToolCall(SummaryToolCall {
                     id: tool_call.call_id.clone(),
                     tool: call,
-                    is_success: false,
+                    is_success: None,
                 })
             })
         }));
@@ -448,7 +451,7 @@ mod tests {
         let expected = Block::ToolCall(SummaryToolCall {
             id: None,
             tool: SummaryTool::FileRead { path: "/path/to/file.rs".to_string() },
-            is_success: true,
+            is_success: Some(true),
         });
 
         assert_eq!(actual, expected);
@@ -461,7 +464,7 @@ mod tests {
         let expected = Block::ToolCall(SummaryToolCall {
             id: None,
             tool: SummaryTool::FileUpdate { path: "/path/to/file.rs".to_string() },
-            is_success: true,
+            is_success: Some(true),
         });
 
         assert_eq!(actual, expected);
@@ -474,7 +477,7 @@ mod tests {
         let expected = Block::ToolCall(SummaryToolCall {
             id: None,
             tool: SummaryTool::FileRemove { path: "/path/to/file.rs".to_string() },
-            is_success: true,
+            is_success: Some(true),
         });
 
         assert_eq!(actual, expected);
@@ -540,7 +543,7 @@ mod tests {
                 Block::content("Reading file"),
                 SummaryToolCall::read("/test/file.rs")
                     .id("call_1")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
             ],
         )]);
@@ -563,7 +566,7 @@ mod tests {
                 Block::content("Writing file"),
                 SummaryToolCall::update("/test/file.rs")
                     .id("call_1")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
             ],
         )]);
@@ -589,7 +592,7 @@ mod tests {
                 Block::content("Patching file"),
                 SummaryToolCall::update("/test/file.rs")
                     .id("call_1")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
             ],
         )]);
@@ -612,7 +615,7 @@ mod tests {
                 Block::content("Removing file"),
                 SummaryToolCall::remove("/test/file.rs")
                     .id("call_1")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
             ],
         )]);
@@ -635,7 +638,7 @@ mod tests {
                 Block::content("Reading image"),
                 SummaryToolCall::read("/test/image.png")
                     .id("call_1")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
             ],
         )]);
@@ -658,7 +661,7 @@ mod tests {
                 Block::content("Running shell"),
                 SummaryToolCall::shell("ls -la")
                     .id("call_1")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
             ],
         )]);
@@ -685,15 +688,15 @@ mod tests {
                 Block::content("Multiple operations"),
                 SummaryToolCall::read("/test/file1.rs")
                     .id("call_1")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
                 SummaryToolCall::update("/test/file2.rs")
                     .id("call_2")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
                 SummaryToolCall::remove("/test/file3.rs")
                     .id("call_3")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
             ],
         )]);
@@ -803,7 +806,7 @@ mod tests {
                 Block::content("Reading file"),
                 SummaryToolCall::read("/test/file.rs")
                     .id("call_1")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
             ],
         )]);
@@ -904,7 +907,7 @@ mod tests {
         let expected = Block::ToolCall(SummaryToolCall {
             id: None,
             tool: SummaryTool::Shell { command: "cargo build".to_string() },
-            is_success: true,
+            is_success: Some(true),
         });
 
         assert_eq!(actual, expected);
@@ -952,15 +955,15 @@ mod tests {
                 Block::content("Multiple operations"),
                 SummaryToolCall::read("/test/file.rs")
                     .id("call_1")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
                 SummaryToolCall::shell("cargo test")
                     .id("call_2")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
                 SummaryToolCall::update("/test/output.txt")
                     .id("call_3")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
             ],
         )]);
@@ -990,7 +993,7 @@ mod tests {
                 Block::content("Searching"),
                 SummaryToolCall::search("pattern")
                     .id("call_1")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
             ],
         )]);
@@ -1005,7 +1008,7 @@ mod tests {
         let expected = Block::ToolCall(SummaryToolCall {
             id: None,
             tool: SummaryTool::Search { pattern: "/project/src".to_string() },
-            is_success: true,
+            is_success: Some(true),
         });
 
         assert_eq!(actual, expected);
@@ -1026,7 +1029,7 @@ mod tests {
                 Block::content("Searching files"),
                 SummaryToolCall::search("/test/src")
                     .id("call_1")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
             ],
         )]);
@@ -1077,19 +1080,19 @@ mod tests {
                 Block::content("Multiple operations"),
                 SummaryToolCall::read("/test/file.rs")
                     .id("call_1")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
                 SummaryToolCall::shell("cargo test")
                     .id("call_2")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
                 SummaryToolCall::search("/test/src")
                     .id("call_3")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
                 SummaryToolCall::update("/test/output.txt")
                     .id("call_4")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
             ],
         )]);
@@ -1104,7 +1107,7 @@ mod tests {
         let expected = Block::ToolCall(SummaryToolCall {
             id: None,
             tool: SummaryTool::Undo { path: "/test/file.rs".to_string() },
-            is_success: true,
+            is_success: Some(true),
         });
 
         assert_eq!(actual, expected);
@@ -1117,7 +1120,7 @@ mod tests {
         let expected = Block::ToolCall(SummaryToolCall {
             id: None,
             tool: SummaryTool::Fetch { url: "https://example.com".to_string() },
-            is_success: true,
+            is_success: Some(true),
         });
 
         assert_eq!(actual, expected);
@@ -1130,7 +1133,7 @@ mod tests {
         let expected = Block::ToolCall(SummaryToolCall {
             id: None,
             tool: SummaryTool::Followup { question: "What should I do next?".to_string() },
-            is_success: true,
+            is_success: Some(true),
         });
 
         assert_eq!(actual, expected);
@@ -1143,7 +1146,7 @@ mod tests {
         let expected = Block::ToolCall(SummaryToolCall {
             id: None,
             tool: SummaryTool::Plan { plan_name: "feature-implementation".to_string() },
-            is_success: true,
+            is_success: Some(true),
         });
 
         assert_eq!(actual, expected);
@@ -1164,7 +1167,7 @@ mod tests {
                 Block::content("Undoing changes"),
                 SummaryToolCall::undo("/test/file.rs")
                     .id("call_1")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
             ],
         )]);
@@ -1187,7 +1190,7 @@ mod tests {
                 Block::content("Fetching data"),
                 SummaryToolCall::fetch("https://api.example.com")
                     .id("call_1")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
             ],
         )]);
@@ -1210,7 +1213,7 @@ mod tests {
                 Block::content("Asking question"),
                 SummaryToolCall::followup("Should I proceed?")
                     .id("call_1")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
             ],
         )]);
@@ -1233,7 +1236,7 @@ mod tests {
                 Block::content("Creating plan"),
                 SummaryToolCall::plan("feature-plan")
                     .id("call_1")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
             ],
         )]);
@@ -1360,39 +1363,39 @@ mod tests {
                 Block::content("All operations"),
                 SummaryToolCall::read("/test/file.rs")
                     .id("call_1")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
                 SummaryToolCall::update("/test/output.txt")
                     .id("call_2")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
                 SummaryToolCall::remove("/test/old.txt")
                     .id("call_3")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
                 SummaryToolCall::shell("cargo build")
                     .id("call_4")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
                 SummaryToolCall::search("/test/src")
                     .id("call_5")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
                 SummaryToolCall::undo("/test/undo.txt")
                     .id("call_6")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
                 SummaryToolCall::fetch("https://example.com")
                     .id("call_7")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
                 SummaryToolCall::followup("Proceed?")
                     .id("call_8")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
                 SummaryToolCall::plan("implementation")
                     .id("call_9")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
             ],
         )]);
@@ -1407,7 +1410,7 @@ mod tests {
         let expected = Block::ToolCall(SummaryToolCall {
             id: None,
             tool: SummaryTool::Mcp { name: "mcp_github_create_issue".to_string() },
-            is_success: true,
+            is_success: Some(true),
         });
 
         assert_eq!(actual, expected);
@@ -1435,7 +1438,7 @@ mod tests {
                 Block::content("Creating GitHub issue"),
                 SummaryToolCall::mcp("mcp_github_create_issue")
                     .id("call_1")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
             ],
         )]);
@@ -1503,11 +1506,11 @@ mod tests {
                 Block::content("Multiple MCP operations"),
                 SummaryToolCall::mcp("mcp_github_create_issue")
                     .id("call_1")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
                 SummaryToolCall::mcp("mcp_slack_post_message")
                     .id("call_2")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
             ],
         )]);
@@ -1539,15 +1542,15 @@ mod tests {
                 Block::content("Mixed operations"),
                 SummaryToolCall::read("/test/file.rs")
                     .id("call_1")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
                 SummaryToolCall::mcp("mcp_github_create_issue")
                     .id("call_2")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
                 SummaryToolCall::update("/test/output.txt")
                     .id("call_3")
-                    .is_success(false)
+                    .is_success(None)
                     .into(),
             ],
         )]);
