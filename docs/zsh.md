@@ -106,7 +106,7 @@ Agents, models and settings:
 | `:config-edit`, `:ce` | Open the configuration file in your editor |
 | `:login`, `:provider`, `:provider-login` | Sign in to a provider |
 | `:logout` | Sign out of a provider |
-| `:help` | List all commands |
+| `:help` | List all commands with their short aliases |
 
 Commands that open a list use text after them as the search term: `:model sonnet` opens the list filtered by `sonnet`.
 
