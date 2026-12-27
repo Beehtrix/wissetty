@@ -6,7 +6,7 @@
 # - :conversation          - List and switch conversations (with interactive picker)
 # - :conversation <id>     - Switch to specific conversation by ID
 # - :conversation -        - Toggle between current and previous conversation (like cd -)
-# - :conversation-tree     - Show nested conversations spawned by current conversation
+# - :conversation-tree     - Switch to a conversation spawned by current conversation
 # - :clone                 - Clone current or selected conversation
 # - :clone <id>            - Clone specific conversation by ID
 # - :copy                  - Copy last assistant message to OS clipboard as raw markdown
@@ -118,9 +118,25 @@ function _forge_action_conversation() {
 }
 
 
-# Action handler: Show nested conversations spawned by current conversation
+# Action handler: Switch to a conversation spawned by current conversation
 function _forge_action_conversation_tree() {
-    _forge_select conversation --parent "$_WISSETTY_CONVERSATION_ID"
+    echo
+
+    if [[ -z "$_WISSETTY_CONVERSATION_ID" ]]; then
+        _forge_log error "No active conversation. Start a conversation first or use :conversation to see existing ones"
+        return 0
+    fi
+
+    local conversation_id
+    conversation_id=$(_forge_select conversation --parent "$_WISSETTY_CONVERSATION_ID")
+
+    if [[ -n "$conversation_id" ]]; then
+        _forge_switch_conversation "$conversation_id"
+        echo
+        _forge_exec conversation show "$conversation_id"
+        _forge_exec conversation info "$conversation_id"
+        _forge_log success "Switched to conversation \033[1m${conversation_id}\033[0m"
+    fi
 }
 
 # Action handler: Clone conversation

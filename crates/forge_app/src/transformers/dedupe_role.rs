@@ -1,20 +1,22 @@
-use forge_domain::{ContextSummary, Role, SummaryBlock, Transformer};
+use forge_domain::{ContextSummary, Role, Transformer};
 
-/// Keeps only the first message in consecutive sequences of a specific role.
+/// Removes repeated content from the messages of a specific role.
 ///
-/// This transformer processes a context summary and filters out consecutive
-/// messages of the specified role, keeping only the first one in each sequence.
-/// Messages with other roles are preserved as-is.
+/// Consecutive messages of one role share a summary block. Within each block of
+/// the specified role, content that is identical to the content directly before
+/// it is removed. Distinct content is always kept in its original order,
+/// because a later message can correct an earlier one. Blocks of other roles
+/// are preserved as-is.
 pub struct DedupeRole {
     role: Role,
 }
 
 impl DedupeRole {
-    /// Creates a new DedupeConsecutiveRole transformer for the specified role.
+    /// Creates a new DedupeRole transformer for the specified role.
     ///
     /// # Arguments
     ///
-    /// * `role` - The role to deduplicate in consecutive sequences
+    /// * `role` - The role whose repeated content is removed
     pub fn new(role: Role) -> Self {
         Self { role }
     }
@@ -23,185 +25,108 @@ impl DedupeRole {
 impl Transformer for DedupeRole {
     type Value = ContextSummary;
 
-    fn transform(&mut self, summary: Self::Value) -> Self::Value {
-        let mut messages: Vec<SummaryBlock> = Vec::new();
-        let mut last_role = Role::System;
-        for mut message in summary.messages {
-            let role = message.role;
-            if role == self.role {
-                if last_role != self.role {
-                    message.contents.drain(1..);
-                    messages.push(message)
-                }
-            } else {
-                messages.push(message)
+    fn transform(&mut self, mut summary: Self::Value) -> Self::Value {
+        for message in summary.messages.iter_mut() {
+            if message.role == self.role {
+                message.contents.dedup();
             }
-
-            last_role = role;
         }
 
-        ContextSummary { messages }
+        summary
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use forge_domain::{SummaryMessage, SummaryToolCall};
+    use forge_domain::{SummaryBlock, SummaryMessage};
     use pretty_assertions::assert_eq;
 
     use super::*;
 
-    #[test]
-    fn test_keeps_first_user_message_in_sequence() {
-        let block: SummaryMessage = SummaryToolCall::read("test").is_success(false).into();
-        let fixture = ContextSummary::new(vec![
-            SummaryBlock::new(Role::User, vec![block.clone()]),
-            SummaryBlock::new(Role::User, vec![block.clone()]),
-            SummaryBlock::new(Role::User, vec![block.clone()]),
-        ]);
-
-        let mut transformer = DedupeRole::new(Role::User);
-        let actual = transformer.transform(fixture);
-
-        let expected = ContextSummary::new(vec![SummaryBlock::new(Role::User, vec![block])]);
-
-        assert_eq!(actual.messages.len(), expected.messages.len());
+    fn block(role: Role, texts: &[&str]) -> SummaryBlock {
+        SummaryBlock::new(
+            role,
+            texts
+                .iter()
+                .map(|text| SummaryMessage::content(*text))
+                .collect(),
+        )
     }
 
     #[test]
-    fn test_preserves_non_user_messages() {
-        let block: SummaryMessage = SummaryToolCall::read("test").is_success(false).into();
+    fn test_keeps_distinct_messages_in_order() {
+        let fixture = ContextSummary::new(vec![block(
+            Role::User,
+            &["Change file X", "Do not change file X after all"],
+        )]);
+
+        let actual = DedupeRole::new(Role::User).transform(fixture);
+
+        let expected = ContextSummary::new(vec![block(
+            Role::User,
+            &["Change file X", "Do not change file X after all"],
+        )]);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_keeps_identical_consecutive_messages_once() {
+        let fixture = ContextSummary::new(vec![block(
+            Role::User,
+            &["Continue", "Continue", "Continue", "Stop"],
+        )]);
+
+        let actual = DedupeRole::new(Role::User).transform(fixture);
+
+        let expected = ContextSummary::new(vec![block(Role::User, &["Continue", "Stop"])]);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_keeps_message_repeated_after_a_different_one() {
+        let fixture = ContextSummary::new(vec![block(Role::User, &["Use A", "Use B", "Use A"])]);
+
+        let actual = DedupeRole::new(Role::User).transform(fixture);
+
+        let expected = ContextSummary::new(vec![block(Role::User, &["Use A", "Use B", "Use A"])]);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_keeps_identical_messages_in_separate_blocks() {
         let fixture = ContextSummary::new(vec![
-            SummaryBlock::new(Role::System, vec![block.clone()]),
-            SummaryBlock::new(Role::Assistant, vec![block.clone()]),
-            SummaryBlock::new(Role::User, vec![block.clone()]),
+            block(Role::User, &["Continue"]),
+            block(Role::Assistant, &["Done"]),
+            block(Role::User, &["Continue"]),
         ]);
 
-        let mut transformer = DedupeRole::new(Role::User);
-        let actual = transformer.transform(fixture);
+        let actual = DedupeRole::new(Role::User).transform(fixture);
 
         let expected = ContextSummary::new(vec![
-            SummaryBlock::new(Role::System, vec![block.clone()]),
-            SummaryBlock::new(Role::Assistant, vec![block.clone()]),
-            SummaryBlock::new(Role::User, vec![block]),
+            block(Role::User, &["Continue"]),
+            block(Role::Assistant, &["Done"]),
+            block(Role::User, &["Continue"]),
         ]);
-
-        assert_eq!(actual.messages.len(), expected.messages.len());
+        assert_eq!(actual, expected);
     }
 
     #[test]
-    fn test_keeps_first_user_message_per_sequence() {
-        let block: SummaryMessage = SummaryToolCall::read("test").is_success(false).into();
+    fn test_preserves_other_roles() {
+        let fixture = ContextSummary::new(vec![block(Role::Assistant, &["Done", "Done"])]);
 
-        let fixture = ContextSummary::new(vec![
-            SummaryBlock::new(Role::User, vec![block.clone()]),
-            SummaryBlock::new(Role::User, vec![block.clone()]),
-            SummaryBlock::new(Role::Assistant, vec![block.clone()]),
-            SummaryBlock::new(Role::User, vec![block.clone()]),
-            SummaryBlock::new(Role::User, vec![block.clone()]),
-        ]);
+        let actual = DedupeRole::new(Role::User).transform(fixture);
 
-        let mut transformer = DedupeRole::new(Role::User);
-        let actual = transformer.transform(fixture);
-
-        let expected = ContextSummary::new(vec![
-            SummaryBlock::new(Role::User, vec![block.clone()]),
-            SummaryBlock::new(Role::Assistant, vec![block.clone()]),
-            SummaryBlock::new(Role::User, vec![block]),
-        ]);
-
-        assert_eq!(actual.messages.len(), expected.messages.len());
+        let expected = ContextSummary::new(vec![block(Role::Assistant, &["Done", "Done"])]);
+        assert_eq!(actual, expected);
     }
 
     #[test]
-    fn test_handles_empty_messages() {
+    fn test_handles_empty_summary() {
         let fixture = ContextSummary::new(vec![]);
 
-        let mut transformer = DedupeRole::new(Role::User);
-        let actual = transformer.transform(fixture);
+        let actual = DedupeRole::new(Role::User).transform(fixture);
 
         let expected = ContextSummary::new(vec![]);
-
-        assert_eq!(actual.messages.len(), expected.messages.len());
-    }
-
-    #[test]
-    fn test_handles_mixed_roles() {
-        let block: SummaryMessage = SummaryToolCall::read("test").is_success(false).into();
-
-        let fixture = ContextSummary::new(vec![
-            SummaryBlock::new(Role::System, vec![block.clone()]),
-            SummaryBlock::new(Role::User, vec![block.clone()]),
-            SummaryBlock::new(Role::User, vec![block.clone()]),
-            SummaryBlock::new(Role::Assistant, vec![block.clone()]),
-            SummaryBlock::new(Role::Assistant, vec![block.clone()]),
-            SummaryBlock::new(Role::User, vec![block.clone()]),
-        ]);
-
-        let mut transformer = DedupeRole::new(Role::User);
-        let actual = transformer.transform(fixture);
-
-        let expected = ContextSummary::new(vec![
-            SummaryBlock::new(Role::System, vec![block.clone()]),
-            SummaryBlock::new(Role::User, vec![block.clone()]),
-            SummaryBlock::new(Role::Assistant, vec![block.clone()]),
-            SummaryBlock::new(Role::Assistant, vec![block.clone()]),
-            SummaryBlock::new(Role::User, vec![block]),
-        ]);
-
-        assert_eq!(actual.messages.len(), expected.messages.len());
-    }
-
-    #[test]
-    fn test_dedupes_assistant_role() {
-        let block: SummaryMessage = SummaryToolCall::read("test").is_success(false).into();
-
-        let fixture = ContextSummary::new(vec![
-            SummaryBlock::new(Role::User, vec![block.clone()]),
-            SummaryBlock::new(Role::Assistant, vec![block.clone()]),
-            SummaryBlock::new(Role::Assistant, vec![block.clone()]),
-            SummaryBlock::new(Role::Assistant, vec![block.clone()]),
-            SummaryBlock::new(Role::User, vec![block.clone()]),
-        ]);
-
-        let mut transformer = DedupeRole::new(Role::Assistant);
-        let actual = transformer.transform(fixture);
-
-        let expected = ContextSummary::new(vec![
-            SummaryBlock::new(Role::User, vec![block.clone()]),
-            SummaryBlock::new(Role::Assistant, vec![block.clone()]),
-            SummaryBlock::new(Role::User, vec![block]),
-        ]);
-
-        assert_eq!(actual.messages.len(), expected.messages.len());
-    }
-
-    #[test]
-    fn test_drains_all_blocks_except_first_in_deduplicated_messages() {
-        let block: SummaryMessage = SummaryToolCall::read("test").is_success(false).into();
-
-        let fixture = ContextSummary::new(vec![
-            SummaryBlock::new(
-                Role::User,
-                vec![block.clone(), block.clone(), block.clone()],
-            ),
-            SummaryBlock::new(Role::User, vec![block.clone(), block.clone()]),
-            SummaryBlock::new(Role::Assistant, vec![block.clone(), block.clone()]),
-            SummaryBlock::new(
-                Role::User,
-                vec![block.clone(), block.clone(), block.clone(), block.clone()],
-            ),
-        ]);
-
-        let mut transformer = DedupeRole::new(Role::User);
-        let actual = transformer.transform(fixture);
-
-        let expected = ContextSummary::new(vec![
-            SummaryBlock::new(Role::User, vec![block.clone()]),
-            SummaryBlock::new(Role::Assistant, vec![block.clone(), block.clone()]),
-            SummaryBlock::new(Role::User, vec![block]),
-        ]);
-
         assert_eq!(actual, expected);
     }
 }

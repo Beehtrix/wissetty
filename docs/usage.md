@@ -44,7 +44,7 @@ Text you type is sent to the agent. Commands start with `/` or `:`, and `!` runs
 
 | Command | Action |
 | --- | --- |
-| `/new` | Start a new conversation |
+| `/new`, `/n` | Start a new conversation |
 | `/conversation [id]`, `/c` | Open another conversation |
 | `/conversation-tree`, `/ct` | Open a conversation started by a sub-agent |
 | `/retry`, `/r` | Repeat the last request |
@@ -54,7 +54,7 @@ Text you type is sent to the agent. Commands start with `/` or `:`, and `!` runs
 | `/conversation-delete [id]`, `/delete` | Delete a conversation after a question. This cannot be undone. |
 | `/clone [id]` | Copy a conversation and continue in the copy |
 | `/copy` | Copy the last answer to the clipboard |
-| `/conversation-dump [--html]`, `/dump` | Save the conversation as JSON or HTML in the current directory |
+| `/conversation-dump [--html]`, `/dump`, `/d` | Save the conversation as JSON or HTML in the current directory |
 | `/edit`, `/ed` | Write the prompt in your editor |
 | `/agent`, `/a` | Choose an agent |
 | `/wissetty`, `/muse`, `/sage` | Switch to that agent; `/act` and `/plan` are aliases of the first two |
@@ -71,10 +71,10 @@ Text you type is sent to the agent. Commands start with `/` or `:`, and `!` runs
 | `/commit [max-diff]` | Commit with a generated message |
 | `/commit-preview` | Generate the message and put the `git commit` command in the prompt |
 | `/suggest`, `/s` | Turn a description into a shell command |
-| `/info` | Show the session and environment |
+| `/info`, `/i` | Show the session and environment |
 | `/usage` | Show token usage |
 | `/update` | Show how to update |
-| `/help` | List all commands |
+| `/help` | List all commands with their short aliases |
 | `/exit` | Leave |
 
 Your [custom commands](customization.md#create-and-run-a-custom-command) are available by their name.

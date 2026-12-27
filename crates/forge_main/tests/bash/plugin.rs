@@ -926,6 +926,54 @@ fn test_status_needs_promptvars() {
 }
 
 #[test]
+fn test_conversation_tree_needs_an_active_conversation() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session().start().unwrap();
+    let output = fixture.run(":conversation-tree");
+    let calls = fixture.calls();
+    let actual = (
+        output.contains("No active conversation"),
+        calls
+            .iter()
+            .any(|call| call.args.first().is_some_and(|arg| arg == "select")),
+    );
+    let expected = (true, false);
+    assert_eq!(actual, expected, "{output}");
+}
+
+#[test]
+fn test_conversation_tree_switches_to_the_chosen_conversation() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .file("out-select-conversation", "child")
+        .start()
+        .unwrap();
+    fixture.run(": hello");
+    fixture.run(":ct");
+    let select = fixture
+        .calls()
+        .into_iter()
+        .map(|call| call.args)
+        .find(|args| args.first().is_some_and(|arg| arg == "select"))
+        .unwrap();
+    let actual = (
+        select,
+        fixture.value("$_WISSETTY_CONVERSATION_ID $_WISSETTY_PREVIOUS_CONVERSATION_ID"),
+    );
+    let expected = (
+        ["select", "conversation", "--parent", "c1"]
+            .map(String::from)
+            .to_vec(),
+        "child c1".to_string(),
+    );
+    assert_eq!(actual, expected);
+}
+
+#[test]
 fn test_plugin_does_nothing_without_interaction() {
     let dir = tempfile::tempdir().unwrap();
     let plugin = dir.path().join("plugin.bash");

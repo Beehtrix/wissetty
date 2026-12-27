@@ -8,7 +8,7 @@ Findings: `:delete` is listed but has no branch in either dispatcher, so it must
 
 ## Out of Scope
 
-- The alias column of `:help` (#129), and PowerShell, whose plugin is not on `main`.
+- PowerShell, whose plugin is not on `main`.
 - Renaming `:rename`, `:clone` or `:copy`, and the CLI commands `wissetty conversation delete` and `dump`.
 
 ## Status
@@ -20,7 +20,7 @@ Findings: `:delete` is listed but has no branch in either dispatcher, so it must
 ## Implementation Plan
 
 - [x] 1. Create the branch `feat/conversation-command-names` from `main` in its own worktree, so that the uncommitted work on #128 stays untouched. Commit this plan to `plans/` first.
-- [x] 2. In `crates/forge_main/src/model.rs`, name the commands `conversation-delete` and `conversation-dump` in clap and in `name()`, with the aliases `delete` and `dump`. `d` stays a plugin alias; #129 adds it here. Remove the clap `skip` of `Delete` and give it an optional ID. Name the aliases in the usage texts. Tests: old and new names parse to the same command, with and without `--html` or an ID.
+- [x] 2. In `crates/forge_main/src/model.rs`, name the commands `conversation-delete` and `conversation-dump` in clap and in `name()`, with the aliases `delete` and `dump`. `d` came with #129. Remove the clap `skip` of `Delete` and give it an optional ID. Mark the aliases as visible, so that `:help` shows them in the column of #129. Tests: old and new names parse to the same command, with and without `--html` or an ID.
 - [x] 3. In `delete_conversation` of `crates/forge_repo/src/conversation/conversation_repo.rs`, return an error when no row was removed, and keep the workspace filter. Make the existing cross-workspace test use two repositories with different workspace IDs and one pool: the foreign delete fails and the owner still reads the row.
 - [x] 4. In `crates/forge_main/src/ui.rs`, let the interactive command take the ID or open the picker, check that the conversation exists, and ask with `ForgeWidget::confirm`, default no. After the active conversation is deleted, start a new one with `on_new`.
 - [x] 5. In `commands_porcelain` in the same file, add the row `forge` of type agent beside `ask` and `plan`. Check with the built binary.
@@ -39,11 +39,9 @@ Findings: `:delete` is listed but has no branch in either dispatcher, so it must
 
 - `:delete` without an ID opens the picker, like `:clone` and `:conversation-rename`.
 - Deleting always asks, because it cannot be undone.
+- `forge` is a visible alias of `wissetty`, because #130 asks for it; #129 had hidden it.
 - Extra arguments, as in `/conversation-delete a b`, start a request like with every other built-in command. The parser did this before; it is not changed here.
 
 ## Potential Risks and Mitigations
 
-1. **#129 plans to hide `delete` and `forge`**
-   Mitigation: merge this first, then correct tasks 1 and 3 of that plan.
-2. **#128 changes the same conversation files**
-   Mitigation: whoever merges second resolves the small conflicts.
+None left: #128 and #129 are merged into this branch.

@@ -13,7 +13,7 @@ struct CommandRow(ForgeCommand);
 
 impl std::fmt::Display for CommandRow {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{:<30} {}", self.0.name, self.0.description)
+        write!(f, "{:<30} {}", self.0.name, self.0.searchable_description())
     }
 }
 
@@ -48,11 +48,7 @@ impl CommandCompleter {
                 // Only include commands that match what the user has typed so
                 // far.
                 if display_name.starts_with(line) {
-                    Some(CommandRow(ForgeCommand {
-                        name: display_name,
-                        description: cmd.description,
-                        value: cmd.value,
-                    }))
+                    Some(CommandRow(ForgeCommand { name: display_name, ..cmd }))
                 } else {
                     None
                 }
@@ -86,5 +82,23 @@ impl CommandCompleter {
             }
             _ => vec![],
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+    use crate::model::AppCommand;
+
+    #[test]
+    fn test_command_row_can_be_found_by_alias() {
+        let fixture = CommandRow(AppCommand::ConfigModel.to_command());
+
+        let actual = fixture.to_string();
+
+        let expected = "config-model                   Set the global model [alias: cm]";
+        assert_eq!(actual, expected);
     }
 }

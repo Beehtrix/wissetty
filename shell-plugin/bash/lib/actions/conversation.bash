@@ -5,7 +5,7 @@
 # - :conversation          - List and switch conversations (with interactive picker)
 # - :conversation <id>     - Switch to specific conversation by ID
 # - :conversation -        - Toggle between current and previous conversation (like cd -)
-# - :conversation-tree     - Show nested conversations spawned by current conversation
+# - :conversation-tree     - Switch to a conversation spawned by current conversation
 # - :clone [<id>]          - Clone selected or given conversation
 # - :copy                  - Copy last assistant message to OS clipboard as raw markdown
 # - :rename <name>         - Rename the current conversation
@@ -62,9 +62,20 @@ _wissetty_action_conversation() {
     fi
 }
 
-# Action handler: Show nested conversations spawned by current conversation
+# Action handler: Switch to a conversation spawned by current conversation
 _wissetty_action_conversation_tree() {
-    _wissetty_select conversation --parent "$_WISSETTY_CONVERSATION_ID"
+    local conversation_id
+
+    if [[ -z "$_WISSETTY_CONVERSATION_ID" ]]; then
+        _wissetty_log error "No active conversation. Start a conversation first or use :conversation to see existing ones"
+        return 0
+    fi
+
+    conversation_id="$(_wissetty_select conversation --parent "$_WISSETTY_CONVERSATION_ID")"
+    if [[ -n "$conversation_id" ]]; then
+        _wissetty_switch_conversation "$conversation_id"
+        _wissetty_show_switched "$conversation_id"
+    fi
 }
 
 # Action handler: Clone conversation
