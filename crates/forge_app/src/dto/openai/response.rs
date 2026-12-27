@@ -160,6 +160,9 @@ pub struct ResponseMessage {
     // GitHub Copilot format (flat fields instead of array)
     pub reasoning_text: Option<String>,
     pub reasoning_opaque: Option<String>,
+    /// The signature of the flat reasoning text, sent by Requesty
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasoning_signature: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extra_content: Option<ExtraContent>,
 }
@@ -178,6 +181,26 @@ impl ResponseMessage {
             (None, b) => b,
         };
         reasoning.filter(|text| !text.is_empty())
+    }
+
+    /// Returns a reasoning detail with the flat signature, or `None` when the
+    /// message has no signature.
+    ///
+    /// # Arguments
+    ///
+    /// * `text` - The reasoning text that belongs to the signature, if it is
+    ///   complete
+    fn signed_reasoning(&self, text: Option<&str>) -> Option<forge_domain::ReasoningDetail> {
+        let signature = self
+            .reasoning_signature
+            .clone()
+            .filter(|signature| !signature.is_empty())?;
+        Some(forge_domain::ReasoningDetail {
+            text: text.map(str::to_owned),
+            signature: Some(signature),
+            type_of: Some("reasoning.text".to_string()),
+            ..Default::default()
+        })
     }
 }
 
@@ -381,6 +404,13 @@ impl TryFrom<Response> for ChatCompletionMessage {
                                         .map(GitHubCopilotReasoning::into_reasoning_detail)
                                         .collect(),
                                 ));
+                            } else if let Some(detail) =
+                                message.signed_reasoning(message.reasoning())
+                            {
+                                resp =
+                                    resp.add_reasoning_detail(forge_domain::Reasoning::Full(vec![
+                                        detail,
+                                    ]));
                             }
 
                             if let Some(tool_calls) = &message.tool_calls {
@@ -448,6 +478,11 @@ impl TryFrom<Response> for ChatCompletionMessage {
                                         .map(GitHubCopilotReasoning::into_reasoning_detail)
                                         .collect(),
                                 ));
+                            } else if let Some(detail) = delta.signed_reasoning(None) {
+                                resp =
+                                    resp.add_reasoning_detail(forge_domain::Reasoning::Part(vec![
+                                        detail,
+                                    ]));
                             }
 
                             if let Some(tool_calls) = &delta.tool_calls {
@@ -575,6 +610,7 @@ mod tests {
             reasoning_details: None,
             reasoning_text: None,
             reasoning_opaque: None,
+            reasoning_signature: None,
             extra_content: None,
         }
     }
@@ -676,6 +712,50 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_streamed_requesty_reasoning_is_sent_back_unchanged() {
+        use forge_domain::{BoxStream, Context, ResultStreamExt};
+
+        let chunk = |delta: serde_json::Value| {
+            let response = serde_json::json!({
+                "id": "req-1",
+                "choices": [{ "index": 0, "delta": delta, "finish_reason": null }]
+            });
+            ChatCompletionMessage::try_from(serde_json::from_value::<Response>(response).unwrap())
+        };
+        let fixture: BoxStream<ChatCompletionMessage, anyhow::Error> =
+            Box::pin(tokio_stream::iter(vec![
+                chunk(serde_json::json!({ "reasoning_content": "one" })),
+                chunk(serde_json::json!({ "reasoning_content": "\n\n" })),
+                chunk(serde_json::json!({ "reasoning_content": "two" })),
+                chunk(serde_json::json!({ "reasoning_signature": "S1" })),
+                chunk(serde_json::json!({ "content": "answer" })),
+            ]));
+
+        let full = fixture.into_full(false).await.unwrap();
+        let context = Context::default().append_message(
+            full.content,
+            None,
+            full.reasoning,
+            full.reasoning_details,
+            full.usage,
+            vec![],
+            None,
+        );
+        let actual = match &**context.messages.first().unwrap() {
+            forge_domain::ContextMessage::Text(message) => message.reasoning_details.clone(),
+            _ => None,
+        };
+
+        let expected = Some(vec![
+            forge_domain::ReasoningFull::default()
+                .type_of("reasoning.text".to_string())
+                .text("one\n\ntwo".to_string())
+                .signature("S1".to_string()),
+        ]);
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
     async fn test_kimi_k2_both_reasoning_keys_event() {
         // moonshotai/Kimi-K2.5-TEE emits both "reasoning" and
         // "reasoning_content" in the same delta object. This must parse
@@ -755,6 +835,7 @@ mod tests {
                     reasoning_details: None,
                     reasoning_text: None,
                     reasoning_opaque: None,
+                    reasoning_signature: None,
                     extra_content: None,
                 },
                 error: Some(error_response.clone()),
@@ -793,6 +874,7 @@ mod tests {
                     reasoning_details: None,
                     reasoning_text: None,
                     reasoning_opaque: None,
+                    reasoning_signature: None,
                     extra_content: None,
                 },
                 error: Some(error_response.clone()),
@@ -831,6 +913,7 @@ mod tests {
                     reasoning_details: None,
                     reasoning_text: None,
                     reasoning_opaque: None,
+                    reasoning_signature: None,
                     extra_content: None,
                 },
                 error: None,

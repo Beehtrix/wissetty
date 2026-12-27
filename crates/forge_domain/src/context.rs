@@ -599,8 +599,25 @@ impl Context {
         // (with its cryptographic signature), so adding another entry
         // from the raw `reasoning` string would produce a duplicate
         // thinking block with a null signature, which Anthropic rejects.
+        //
+        // Some providers stream the text flat and only the signature as a
+        // detail. The text then belongs to this detail.
         let merged_reasoning_details = match (reasoning, reasoning_details) {
-            (_, Some(details)) => Some(details),
+            (Some(reasoning_text), Some(mut details)) => {
+                let has_text = details
+                    .iter()
+                    .any(|detail| detail.text.as_deref().is_some_and(|t| !t.is_empty()));
+                if !has_text
+                    && let Some(signed) = details.iter_mut().find(|detail| {
+                        detail.type_of.as_deref() == Some("reasoning.text")
+                            && detail.signature.is_some()
+                    })
+                {
+                    signed.text = Some(reasoning_text);
+                }
+                Some(details)
+            }
+            (None, Some(details)) => Some(details),
             (Some(reasoning_text), None) => Some(vec![ReasoningFull {
                 text: Some(reasoning_text),
                 type_of: Some("reasoning.text".to_string()),
@@ -1750,6 +1767,35 @@ mod tests {
     /// null or missing signature, so the stored `reasoning_details` must
     /// contain exactly the structured entries that were passed in — no
     /// extras.
+    #[test]
+    fn test_append_message_adds_flat_reasoning_to_its_signature() {
+        let signed = ReasoningFull::default()
+            .type_of("reasoning.text".to_string())
+            .signature("S1".to_string());
+        let fixture = Context::default();
+
+        let actual = fixture.append_message(
+            "Answer",
+            None,
+            Some("thinking".to_string()),
+            Some(vec![signed.clone()]),
+            Usage::default(),
+            vec![],
+            None,
+        );
+
+        let expected = Context::default().add_entry(
+            MessageEntry::from(ContextMessage::assistant(
+                "Answer",
+                None,
+                Some(vec![signed.text("thinking".to_string())]),
+                Some(vec![]),
+            ))
+            .usage(Usage::default()),
+        );
+        assert_eq!(actual, expected);
+    }
+
     #[test]
     fn test_append_message_does_not_duplicate_reasoning_when_details_present() {
         // Fixture: a structured reasoning detail with a valid signature, as

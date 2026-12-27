@@ -43,6 +43,7 @@ mod tests {
             reasoning_text: None,
             reasoning_opaque: None,
             reasoning_content: None,
+            reasoning_signature: None,
             extra_content: None,
         }]);
 
@@ -65,6 +66,7 @@ mod tests {
             reasoning_text: None,
             reasoning_opaque: None,
             reasoning_content: Some("thinking...".to_string()),
+            reasoning_signature: None,
             extra_content: None,
         }]);
 
@@ -87,6 +89,7 @@ mod tests {
             reasoning_text: None,
             reasoning_opaque: None,
             reasoning_content: Some(String::new()),
+            reasoning_signature: None,
             extra_content: None,
         }]);
 
