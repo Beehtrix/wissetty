@@ -55,7 +55,12 @@ policies:
 | `url` | Web pages. The pattern must match the whole address, for example `https://example.com/*`. |
 | `mcp` | Tools of MCP servers, by name: `mcp_<server>_tool_<tool>`, in lower case with `_` in place of other characters. `mcp_github_tool_*` covers all tools of the server `github`, but also those of a server named `github_tool_enterprise`. |
 
-Add `dir` to a rule to apply it only when the current directory matches. In patterns `*` stands for any text. A pattern such as `git status*` also matches `git status; rm -rf .`, so prefer exact commands.
+Add `dir` to a rule to apply it only when the current directory matches. For a command this is the directory it runs in. In patterns `*` stands for any text. A pattern such as `git status*` also matches `git status; rm -rf .`, so prefer exact commands.
+
+How file paths are matched:
+
+- A pattern can be relative to the current directory, such as `src/**`, or absolute. How the agent wrote the path makes no difference. Do not use `..` in a pattern, because it never matches.
+- For a symbolic link, the link and the file it leads to are both checked, and the stricter result counts. A link that is replaced between the check and the operation is not noticed.
 
 How a decision is made:
 
