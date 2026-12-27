@@ -30,7 +30,7 @@ This helps everyone who runs long tasks, above all with `:` prompts over SSH.
 - [ ] 3. Ignore the event in `crates/forge_app/src/agent_executor.rs`, so that subagents do not change the numbers of the main agent. The match there has no wildcard, so the compiler requires the arm.
 - [ ] 4. Let the spinner draw an optional second line in `crates/forge_spinner/src/lib.rs`.
   - `SpinnerManager` gets `set_status` with a list of parts in display order. Each part has a text and a rank. The render thread reads the list on every tick, so an update does not restart the spinner. `reset` removes it.
-  - Parts with the lowest rank are left out until the line fits the width that `styled_loader_line` uses. If the last part is still too long, it is truncated.
+  - Parts with the lowest rank are left out until the line fits the width that `styled_loader_line` uses. If the last part is still too long, it is truncated. The indented row is always narrower than the terminal.
   - After drawing, the cursor returns to the first row. Clearing erases from there to the end of the screen, which covers both rows and rows that the terminal wrapped. Nothing is printed below the spinner.
   - Drawing and clearing share one lock, and the pause and stop flags are checked while it is held. Otherwise a tick can draw after `pause` has cleared the rows.
   - Tests with `RecordingPrinter`: both rows are drawn and cleared, a narrow width drops parts in order, `reset` removes the line, and nothing is written when stderr is not a terminal. Without a status only one row is drawn.
@@ -39,10 +39,10 @@ This helps everyone who runs long tasks, above all with `:` prompts over SSH.
   - Escape every value with `escape_control_characters` from `ui.rs`, because names of directories can contain control characters.
   - Also reuse `format_path_for_display` from `info.rs` and `humanize_number` from `utils.rs`.
   - Order of removal: directory, branch, provider with model, agent, compaction limit, context use.
-  - Unknown values are left out. `~` marks `TokenCount::Approx`.
+  - Unknown values are left out, and a limit of 0 has no percentage. `~` marks `TokenCount::Approx`.
   - Tests: all values, no window, no branch, exact tokens, a directory with a control character.
 - [ ] 6. Connect it in `crates/forge_main/src/ui.rs`. Depends on task 5.
-  - `on_chat` reads agent, provider and model once, and sets the status before the request starts. It removes the status on every exit, also on an error, so that a later spinner does not show it.
+  - `on_chat` reads agent, provider and model once, and sets the status before the request starts. It removes the status on every exit, also on an error, so that a later spinner does not show it. `TaskComplete` stops the spinner and removes the status before the final message and an automatic dump.
   - `handle_chat_response` updates it on `ContextUsage` and reads the branch again, because the agent can switch it.
 - [ ] 7. Describe the line in `docs/usage.md` and add it to `docs/releases/v1.0.0.md`.
 - [ ] 8. Run all checks with the script of `run-quality-check`, and look at the line in a real terminal with 120 and 60 columns.
@@ -56,7 +56,7 @@ This helps everyone who runs long tasks, above all with `:` prompts over SSH.
 ## Decisions
 
 - The percentage refers to the compaction limit, not to the window, because by default the limit is the lower of 100,000 tokens and 70% of the window.
-- The event is sent before each request. It uses `token_count` like the compaction check after the response, so the percentage shows how close the request is to the limit. A reminder that a hook adds in between is not counted.
+- The event is sent once per iteration of the loop. A retry sends the same context, so the numbers on the screen are still right and no second event is needed. It uses `token_count` like the compaction check after the response, so the percentage shows how close the request is to the limit. The check counts the context of the conversation when it runs, which can contain a reminder from a hook.
 - During a run with tools this number is an estimate from the messages, without the separate tool definitions, and is marked with `~`. When the last message is an answer with usage, it is the number of the provider.
 
 ## Potential Risks and Mitigations
