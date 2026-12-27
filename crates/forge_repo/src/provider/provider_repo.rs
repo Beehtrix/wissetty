@@ -1,8 +1,5 @@
-use std::io::Write;
-use std::path::Path;
 use std::sync::{Arc, LazyLock};
 
-use anyhow::Context as _;
 use forge_app::domain::{ProviderId, ProviderResponse};
 use forge_app::{EnvironmentInfra, FileReaderInfra, HttpInfra};
 use forge_domain::{
@@ -610,7 +607,8 @@ impl<F: EnvironmentInfra<Config = forge_config::ForgeConfig> + FileReaderInfra +
     async fn write_credentials(&self, credentials: &[AuthCredential]) -> anyhow::Result<()> {
         let path = self.infra.get_environment().credentials_path();
         let content = serde_json::to_vec_pretty(credentials)?;
-        tokio::task::spawn_blocking(move || replace_private_file(&path, &content)).await?
+        tokio::task::spawn_blocking(move || forge_infra::replace_private_file(&path, &content))
+            .await?
     }
 }
 
@@ -619,30 +617,6 @@ fn is_not_found(error: &anyhow::Error) -> bool {
     error
         .downcast_ref::<std::io::Error>()
         .is_some_and(|error| error.kind() == std::io::ErrorKind::NotFound)
-}
-
-/// Writes a temporary file next to `path` and renames it to `path`. On Unix
-/// only the owner can read the file (`0o600`), from its creation on.
-///
-/// # Errors
-///
-/// Fails when the file cannot be written or renamed. An existing file is
-/// unchanged then.
-fn replace_private_file(path: &Path, content: &[u8]) -> anyhow::Result<()> {
-    // Keep a link and replace the file it points to
-    let target = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    let dir = target.parent().unwrap_or(Path::new("."));
-    let failed = || format!("Failed to write {}", target.display());
-
-    std::fs::create_dir_all(dir).with_context(failed)?;
-    let mut file = tempfile::Builder::new()
-        .prefix(".credentials.json.")
-        .tempfile_in(dir)
-        .with_context(failed)?;
-    file.write_all(content).with_context(failed)?;
-    file.as_file().sync_all().with_context(failed)?;
-    file.persist(&target).with_context(failed)?;
-    Ok(())
 }
 
 #[async_trait::async_trait]
