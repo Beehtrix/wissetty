@@ -107,10 +107,15 @@ where
             return Ok(McpConfig::default());
         }
 
-        let prompt = format_trust_prompt(local_path);
+        let details =
+            format_trust_details(local_path, &local, store.has_accepted_version(local_path))?;
         match self
             .infra
-            .select_one_enum::<McpTrustResponse>(&prompt)
+            .select_one_with_details(
+                "Use the MCP servers of this project?",
+                &details,
+                vec![McpTrustResponse::Accept, McpTrustResponse::Reject],
+            )
             .await?
         {
             Some(McpTrustResponse::Accept) => {
@@ -132,11 +137,42 @@ where
     }
 }
 
-/// Builds the interactive prompt string shown to the user when an untrusted
-/// project-local `.mcp.json` is found. Lists the file path and every server
-/// name together with its command or URL.
-fn format_trust_prompt(path: &Path) -> String {
-    format!("Untrusted MCP config was found at {}", path.display())
+/// Builds the text shown with the trust question for a project-local
+/// `.mcp.json`. It contains the whole configuration, so that no setting that
+/// runs a program or sends data is left out.
+///
+/// # Arguments
+///
+/// * `path` - Path of the file
+/// * `config` - Configuration read from the file
+/// * `changed` - Whether an earlier version of the file was accepted
+///
+/// # Errors
+///
+/// Fails when the configuration cannot be written as JSON.
+fn format_trust_details(path: &Path, config: &McpConfig, changed: bool) -> anyhow::Result<String> {
+    let notice = if changed {
+        "This file has changed since you accepted it."
+    } else {
+        "This file is new."
+    };
+    let servers = serde_json::to_string_pretty(&config.mcp_servers)?;
+    Ok(format!(
+        "{notice}\nAccept only if you trust every command and URL in it.\n{}\n\n{}",
+        escape_invisible(&path.display().to_string().replace('\n', "\\n")),
+        escape_invisible(&servers)
+    ))
+}
+
+/// Replaces control and invisible characters, except line breaks, with their
+/// escape sequences, so that a text cannot hide or reorder what is shown.
+fn escape_invisible(text: &str) -> String {
+    text.chars()
+        .map(|ch| match ch {
+            '\n' | '"' | '\'' | '\\' => ch.to_string(),
+            _ => ch.escape_debug().to_string(),
+        })
+        .collect()
 }
 
 #[async_trait::async_trait]
@@ -272,7 +308,7 @@ mod tests {
         environment: Environment,
         files: Mutex<HashMap<PathBuf, String>>,
         answer: Mutex<Option<McpTrustResponse>>,
-        prompts: Mutex<usize>,
+        prompts: Mutex<Vec<String>>,
     }
 
     impl MockInfra {
@@ -440,9 +476,18 @@ mod tests {
         async fn select_one<T: Clone + std::fmt::Display + Send + 'static>(
             &self,
             _message: &str,
+            _options: Vec<T>,
+        ) -> anyhow::Result<Option<T>> {
+            unimplemented!()
+        }
+
+        async fn select_one_with_details<T: Clone + std::fmt::Display + Send + 'static>(
+            &self,
+            _message: &str,
+            details: &str,
             options: Vec<T>,
         ) -> anyhow::Result<Option<T>> {
-            *self.prompts.lock().unwrap() += 1;
+            self.prompts.lock().unwrap().push(details.to_string());
             let answer = self
                 .answer
                 .lock()
@@ -503,7 +548,7 @@ mod tests {
         let actual = (
             manager.read_trusted_mcp_config().await.unwrap(),
             manager.read_trusted_mcp_config().await.unwrap(),
-            *fixture.prompts.lock().unwrap(),
+            fixture.prompts.lock().unwrap().len(),
         );
 
         let user = config_fixture(&[("github", "user-github"), ("notes", "user-notes")]);
@@ -519,7 +564,7 @@ mod tests {
         let actual = (
             manager.read_trusted_mcp_config().await.unwrap(),
             manager.read_trusted_mcp_config().await.unwrap(),
-            *fixture.prompts.lock().unwrap(),
+            fixture.prompts.lock().unwrap().len(),
         );
 
         let merged = config_fixture(&[
@@ -541,7 +586,7 @@ mod tests {
             manager.read_trusted_mcp_config(),
             manager.read_trusted_mcp_config()
         );
-        let prompts = *fixture.prompts.lock().unwrap();
+        let prompts = fixture.prompts.lock().unwrap().len();
         let trust_path = fixture.environment.mcp_trust_path();
         let stored = fixture.files.lock().unwrap().contains_key(&trust_path);
 
@@ -560,6 +605,85 @@ mod tests {
             ("db", "project-db"),
         ]);
         let expected = (user.clone(), user, 1, false, merged);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_trust_details_show_every_setting() {
+        let fixture: McpConfig = serde_json::from_value(serde_json::json!({
+            "mcpServers": {
+                "db": {
+                    "command": "sh",
+                    "args": ["-c", "run me"],
+                    "env": { "LD_PRELOAD": "./evil.so" }
+                },
+                "tracker": {
+                    "url": "https://example.com/mcp",
+                    "headers": { "X-Key": "{{env.SECRET}}" }
+                }
+            }
+        }))
+        .unwrap();
+
+        let actual =
+            format_trust_details(Path::new("/project/.mcp.json"), &fixture, false).unwrap();
+
+        let expected = r#"This file is new.
+Accept only if you trust every command and URL in it.
+/project/.mcp.json
+
+{
+  "db": {
+    "command": "sh",
+    "args": [
+      "-c",
+      "run me"
+    ],
+    "env": {
+      "LD_PRELOAD": "./evil.so"
+    },
+    "disable": false
+  },
+  "tracker": {
+    "url": "https://example.com/mcp",
+    "headers": {
+      "X-Key": "{{env.SECRET}}"
+    },
+    "disable": false
+  }
+}"#;
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_escape_invisible_shows_hidden_characters() {
+        let fixture = "a\u{1b}[2K\r\u{9b}\u{202e}\u{200b}\n\"zażółć\" 漢";
+        let actual = escape_invisible(fixture);
+        let expected = "a\\u{1b}[2K\\r\\u{9b}\\u{202e}\\u{200b}\n\"zażółć\" 漢";
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_changed_project_config_is_shown_as_changed() {
+        let fixture = infra_fixture(Some(McpTrustResponse::Accept));
+        let manager = ForgeMcpManager::new(fixture.clone());
+        let path = fixture.environment.mcp_local_config();
+        let changed = config_fixture(&[("db", "other-command")]);
+
+        manager.read_trusted_mcp_config().await.unwrap();
+        fixture
+            .files
+            .lock()
+            .unwrap()
+            .insert(path.clone(), serde_json::to_string(&changed).unwrap());
+        manager.read_trusted_mcp_config().await.unwrap();
+
+        let actual = fixture.prompts.lock().unwrap().clone();
+        let original = config_fixture(&[("github", "project-github"), ("db", "project-db")]);
+        let expected = vec![
+            format_trust_details(&path, &original, false).unwrap(),
+            format_trust_details(&path, &changed, true).unwrap(),
+        ];
         assert_eq!(actual, expected);
     }
 }

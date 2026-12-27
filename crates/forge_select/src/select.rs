@@ -18,6 +18,7 @@ pub struct SelectBuilder<T> {
     pub(crate) header_lines: usize,
     pub(crate) preview: Option<PreviewFn>,
     pub(crate) preview_window: Option<String>,
+    pub(crate) details: Option<String>,
 }
 
 impl<T: 'static> SelectBuilder<T> {
@@ -38,6 +39,15 @@ impl<T: 'static> SelectBuilder<T> {
     pub fn with_preview_window(mut self, layout: impl Into<String>) -> Self {
         self.preview_window = Some(layout.into());
         self
+    }
+
+    /// Set a text shown in a panel below the options, whichever is focused.
+    /// Long lines are wrapped and the panel can be scrolled.
+    pub fn with_details(mut self, details: impl Into<String>) -> Self {
+        self.details = Some(details.into());
+        self.with_preview(|row| row.fields.last().cloned().unwrap_or_default())
+            .with_preview_window("down,60%")
+            .with_help_message("Shift+Up/Down or the mouse wheel scrolls the text below")
     }
 
     /// Set default for confirm prompts using bool options.
@@ -100,7 +110,10 @@ impl<T: 'static> SelectBuilder<T> {
                 if index < self.header_lines {
                     SelectRow::header(display)
                 } else {
-                    SelectRow::new(index.to_string(), display.clone()).search(display)
+                    let mut row =
+                        SelectRow::new(index.to_string(), display.clone()).search(display);
+                    row.fields.extend(self.details.clone());
+                    row
                 }
             })
             .collect::<Vec<_>>();

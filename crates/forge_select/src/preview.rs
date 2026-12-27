@@ -6,6 +6,7 @@ use std::time::Duration;
 use std::{cmp, fmt};
 
 use bstr::ByteSlice;
+use console::measure_text_width;
 use crossterm::cursor::{Hide, MoveTo, MoveToColumn, MoveUp, Show};
 use crossterm::event::{
     self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyEventKind,
@@ -729,9 +730,22 @@ fn max_preview_scroll_offset(
     layout: PreviewLayout,
     reserved_height: u16,
 ) -> usize {
-    preview.lines().count().saturating_sub(
+    let width = terminal::size().map_or(u16::MAX, |(width, _)| width);
+    wrapped_preview_line_count(preview, layout, width).saturating_sub(
         preview_content_height(header_rows, matched_rows, preview, layout, reserved_height).max(1),
     )
+}
+
+/// Counts the lines of the preview as they are drawn, so that the end of a long
+/// wrapped line can be reached by scrolling.
+fn wrapped_preview_line_count(preview: &str, layout: PreviewLayout, width: u16) -> usize {
+    let width = width.max(20);
+    let content_width = match layout.placement {
+        PreviewPlacement::Right => (((width as u32 * layout.percent as u32) / 100) as u16)
+            .clamp(10, width.saturating_sub(10)),
+        PreviewPlacement::Bottom => width.saturating_sub(4),
+    };
+    wrap_preview_lines(preview, content_width as usize).len()
 }
 
 fn bottom_preview_height(height: u16, body_height: u16, percent: u16) -> u16 {
@@ -1209,7 +1223,10 @@ fn wrap_ansi_line(line: &str, max_width: usize) -> Vec<String> {
             max_width
         };
 
-        if visible_width >= current_limit {
+        // Wide characters take two columns. Counted as one, the end of the line
+        // would be drawn outside the pane and overwritten.
+        let char_width = measure_text_width(ch.encode_utf8(&mut [0; 4]));
+        if visible_width > 0 && visible_width.saturating_add(char_width) > current_limit {
             let pushed = if is_continuation {
                 format!("{WRAP_ICON}{current_line}")
             } else {
@@ -1222,7 +1239,7 @@ fn wrap_ansi_line(line: &str, max_width: usize) -> Vec<String> {
         }
 
         current_line.push(ch);
-        visible_width = visible_width.saturating_add(1);
+        visible_width = visible_width.saturating_add(char_width);
     }
 
     if !current_line.is_empty() {
@@ -1356,6 +1373,23 @@ mod tests {
         let fixture = (28, 28, 50);
         let actual = bottom_preview_height(fixture.0, fixture.1, fixture.2);
         let expected = 20;
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_wrapped_preview_line_count_includes_wrapped_lines() {
+        let fixture = format!("first\n{}", "x".repeat(100));
+        let layout = PreviewLayout { placement: PreviewPlacement::Bottom, percent: 60 };
+        let actual = wrapped_preview_line_count(&fixture, layout, 44);
+        let expected = 4;
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_wrap_preview_lines_counts_wide_characters_as_two_columns() {
+        let fixture = "漢字漢字漢";
+        let actual = wrap_preview_lines(fixture, 6);
+        let expected = vec!["漢字漢".to_string(), "↪ 字漢".to_string()];
         assert_eq!(actual, expected);
     }
 }

@@ -261,6 +261,17 @@ impl UserInfra for ForgeInfra {
         self.inquire_service.select_one(message, options).await
     }
 
+    async fn select_one_with_details<T: Clone + std::fmt::Display + Send + 'static>(
+        &self,
+        message: &str,
+        details: &str,
+        options: Vec<T>,
+    ) -> anyhow::Result<Option<T>> {
+        self.inquire_service
+            .select_one_with_details(message, details, options)
+            .await
+    }
+
     async fn select_many<T: std::fmt::Display + Clone + Send + 'static>(
         &self,
         message: &str,

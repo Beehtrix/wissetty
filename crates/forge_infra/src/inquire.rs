@@ -60,6 +60,22 @@ impl UserInfra for ForgeInquire {
             .await
     }
 
+    async fn select_one_with_details<T: Clone + std::fmt::Display + Send + 'static>(
+        &self,
+        message: &str,
+        details: &str,
+        options: Vec<T>,
+    ) -> Result<Option<T>> {
+        let message = message.to_string();
+        let details = details.to_string();
+        self.prompt(move || {
+            ForgeWidget::select(&message, options)
+                .with_details(details)
+                .prompt()
+        })
+        .await
+    }
+
     async fn select_many<T: std::fmt::Display + Clone + Send + 'static>(
         &self,
         message: &str,

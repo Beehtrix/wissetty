@@ -178,6 +178,22 @@ pub trait UserInfra: Send + Sync {
         options: Vec<T>,
     ) -> anyhow::Result<Option<T>>;
 
+    /// Prompts the user to select a single option after reading a longer text
+    /// Returns None if the user interrupts the selection
+    ///
+    /// # Arguments
+    ///
+    /// * `message` - Question in one short line
+    /// * `details` - Text of any length shown with the question. Control
+    ///   characters must be escaped by the caller
+    /// * `options` - Options to choose from
+    async fn select_one_with_details<T: Clone + std::fmt::Display + Send + 'static>(
+        &self,
+        message: &str,
+        details: &str,
+        options: Vec<T>,
+    ) -> anyhow::Result<Option<T>>;
+
     /// Prompts the user to select a single option from an enum that implements
     /// IntoEnumIterator Returns None if the user interrupts the selection
     async fn select_one_enum<T>(&self, message: &str) -> anyhow::Result<Option<T>>
