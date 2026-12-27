@@ -372,10 +372,30 @@ mod tests {
     }
 
     #[test]
-    fn test_default_policies_allow_mcp_tools() {
-        let fixture = PolicyEngine::new(&DEFAULT_POLICIES);
-        let actual = fixture.can_perform(&mcp_fixture("mcp_github_tool_search"));
-        let expected = Permission::Allow;
+    fn test_default_policies_allow_only_reading() {
+        let cwd = PathBuf::from("/test/cwd");
+        let fixture = [
+            read_fixture(cwd.join("src/main.rs"), &cwd),
+            PermissionOperation::Write {
+                path: cwd.join("src/main.rs"),
+                cwd: cwd.clone(),
+                message: "Modify file: src/main.rs".to_string(),
+            },
+            execute_fixture("ls"),
+            fetch_fixture("https://example.com/"),
+            mcp_fixture("mcp_github_tool_search"),
+        ];
+
+        let engine = PolicyEngine::new(&DEFAULT_POLICIES);
+        let actual = fixture.map(|operation| engine.can_perform(&operation));
+
+        let expected = [
+            Permission::Allow,
+            Permission::Confirm,
+            Permission::Confirm,
+            Permission::Confirm,
+            Permission::Confirm,
+        ];
         assert_eq!(actual, expected);
     }
 
