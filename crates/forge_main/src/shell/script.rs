@@ -27,7 +27,8 @@ impl Shell {
     }
 }
 
-/// Executes an embedded script with streaming output
+/// Executes an embedded script with streaming output and, on Unix, without
+/// access to the terminal
 ///
 /// # Arguments
 ///
@@ -46,6 +47,21 @@ fn run_script(spec: &ShellSpec, content: &str, script_name: &str) -> Result<()> 
     // Command::arg() forwards the script without shell interpretation, so
     // embedded quotes are safe
     command.args(spec.script_arguments).arg(&content);
+
+    // The scripts start interactive shells. Those would take over the terminal
+    // and could suspend the program that runs this one, so they get none.
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+
+        // SAFETY: setsid may be called between fork and exec
+        unsafe {
+            command.pre_exec(|| {
+                nix::unistd::setsid()?;
+                Ok(())
+            });
+        }
+    }
 
     let mut child = command
         .stdout(Stdio::piped())
