@@ -44,27 +44,27 @@ Text you type is sent to the agent. Commands start with `/` or `:`, and `!` runs
 
 | Command | Action |
 | --- | --- |
-| `/new`, `/n` | Start a new conversation |
+| `/conversation-new`, `/new`, `/n` | Start a new conversation |
 | `/conversation [id]`, `/c` | Open another conversation |
 | `/conversation-tree`, `/ct` | Open a conversation started by a sub-agent |
 | `/retry`, `/r` | Repeat the last request |
-| `/compact` | Shorten the conversation to free context |
-| `/rename <name>`, `/rn` | Name the current conversation |
-| `/conversation-rename` | Pick a conversation and rename it |
+| `/conversation-compact`, `/compact` | Shorten the conversation to free context |
+| `/conversation-rename <name>`, `/rename`, `/rn` | Name the current conversation |
+| `/conversation-rename <id> <name>` | Name the given conversation. Without text after the command, choose one and type its name. |
 | `/conversation-delete [id]`, `/delete` | Delete a conversation after a question. This cannot be undone. |
-| `/clone [id]` | Copy a conversation and continue in the copy |
+| `/conversation-clone [id]`, `/clone` | Copy a conversation and continue in the copy |
 | `/copy` | Copy the last answer to the clipboard |
-| `/conversation-dump [--html]`, `/dump`, `/d` | Save the conversation as JSON or HTML in the current directory |
+| `/conversation-dump [html]`, `/dump`, `/d` | Save the conversation as JSON or HTML in the current directory |
 | `/edit`, `/ed` | Write the prompt in your editor |
 | `/agent`, `/a` | Choose an agent |
-| `/wissetty`, `/muse`, `/sage` | Switch to that agent; `/act` and `/plan` are aliases of the first two |
+| `/wissetty`, `/muse`, `/sage` | Switch to that agent; `/forge` and `/act` are aliases of `/wissetty`, `/plan` of `/muse` and `/ask` of `/sage` |
 | `/model`, `/m` | Choose the default model |
 | `/reasoning-effort`, `/re` | Choose how much the model reasons |
 | `/config-commit-model`, `/ccm` | Choose the model for commit messages |
 | `/config-suggest-model`, `/csm` | Choose the model for command suggestions |
 | `/config`, `/env`, `/e` | Show the effective configuration |
 | `/config-edit`, `/ce` | Open the configuration file in your editor |
-| `/login`, `/provider` | Sign in to a provider |
+| `/login`, `/provider`, `/provider-login` | Sign in to a provider |
 | `/logout` | Sign out of a provider |
 | `/tools`, `/t` | List the tools of the current agent |
 | `/skill` | List skills |
@@ -95,6 +95,8 @@ Text from a pipe becomes the prompt, or additional context if you also use `-p`:
 echo "What does this project do?" | wissetty
 cargo test 2>&1 | wissetty -p "Explain why these tests fail"
 ```
+
+Wissetty reads the pipe until it is closed. If a script or tool starts `wissetty -p` with an input that stays open, add `</dev/null`. Except for `commit --preview`, subcommands such as `config path` do not wait for input.
 
 To continue the same conversation, choose an ID yourself:
 

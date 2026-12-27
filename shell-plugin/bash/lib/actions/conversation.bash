@@ -6,10 +6,11 @@
 # - :conversation <id>     - Switch to specific conversation by ID
 # - :conversation -        - Toggle between current and previous conversation (like cd -)
 # - :conversation-tree     - Switch to a conversation spawned by current conversation
-# - :clone [<id>]          - Clone selected or given conversation
+# - :conversation-clone [<id>] - Clone selected or given conversation (alias: :clone)
 # - :copy                  - Copy last assistant message to OS clipboard as raw markdown
-# - :rename <name>         - Rename the current conversation
-# - :conversation-rename [<id> <name>] - Rename selected or given conversation
+# - :conversation-rename   - Rename a conversation (interactive picker; aliases: :rename, :rn)
+# - :conversation-rename <name> - Rename the current conversation
+# - :conversation-rename <id> <name> - Rename specific conversation by ID
 # - :conversation-delete [<id>] - Delete selected or given conversation (alias: :delete)
 
 # Switches to a conversation and tracks the previous one (like cd -)
@@ -121,45 +122,42 @@ _wissetty_action_copy() {
     _wissetty_log success "Copied to clipboard $_WISSETTY_GRAY[$((line_count)) lines, $((byte_count)) bytes]"
 }
 
-# Action handler: Rename current conversation
-_wissetty_action_rename() {
-    if [[ -z "$_WISSETTY_CONVERSATION_ID" ]]; then
+# Action handler: Rename the current, a given or a selected conversation
+_wissetty_action_conversation_rename() {
+    local new_name="" conversation_id="$_WISSETTY_CONVERSATION_ID"
+    local pattern='^([0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})([[:space:]]+(.*))?$'
+
+    # Spaces around the text must not hide an ID or become part of the name
+    if [[ "$1" =~ ^[[:space:]]*(.*[^[:space:]]) ]]; then
+        new_name="${BASH_REMATCH[1]}"
+    fi
+
+    if [[ -z "$new_name" ]]; then
+        conversation_id="$(_wissetty_select conversation)"
+        if [[ -z "$conversation_id" ]]; then
+            return 0
+        fi
+        printf 'Enter new name: '
+        # Ctrl+D is no answer, even after typed text
+        read -r new_name </dev/tty || new_name=""
+        if [[ -z "$new_name" ]]; then
+            _wissetty_log error "No name provided, rename cancelled"
+            return 0
+        fi
+    elif [[ "$new_name" =~ $pattern ]]; then
+        # Only a first word in the form of an ID selects another conversation
+        conversation_id="${BASH_REMATCH[1]}"
+        new_name="${BASH_REMATCH[4]}"
+        if [[ -z "$new_name" ]]; then
+            _wissetty_log error "Usage: :conversation-rename [[<id>] <name>]"
+            return 0
+        fi
+    elif [[ -z "$conversation_id" ]]; then
         _wissetty_log error "No active conversation. Start a conversation first or use :conversation to select one"
         return 0
     fi
-    if [[ -z "$1" ]]; then
-        _wissetty_log error "Usage: :rename <name>"
-        return 0
-    fi
-    _wissetty_exec conversation rename "$_WISSETTY_CONVERSATION_ID" "$1"
-}
 
-# Action handler: Rename a conversation (interactive picker or by ID)
-_wissetty_action_conversation_rename() {
-    local input_text="$1" conversation_id new_name
-
-    # If input looks like "<id> <name>", split and rename directly
-    if [[ -n "$input_text" ]]; then
-        conversation_id="${input_text%% *}"
-        new_name="${input_text#* }"
-        if [[ "$conversation_id" == "$new_name" ]]; then
-            _wissetty_log error "Usage: :conversation-rename <id> <name>"
-            return 0
-        fi
-        _wissetty_exec conversation rename "$conversation_id" "$new_name"
-        return 0
-    fi
-
-    conversation_id="$(_wissetty_select conversation)"
-    if [[ -n "$conversation_id" ]]; then
-        printf 'Enter new name: '
-        read -r new_name </dev/tty
-        if [[ -n "$new_name" ]]; then
-            _wissetty_exec conversation rename "$conversation_id" "$new_name"
-        else
-            _wissetty_log error "No name provided, rename cancelled"
-        fi
-    fi
+    _wissetty_exec conversation rename "$conversation_id" "$new_name"
 }
 
 # Action handler: Delete a conversation (interactive picker or by ID)
