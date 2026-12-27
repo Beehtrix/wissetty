@@ -13,8 +13,8 @@ Findings: `:delete` is listed but has no branch in either dispatcher, so it must
 
 ## Status
 
-- Done: issue, analysis, plan (Codex: GO in round 2), tasks 1 to 8, checked in real ZSH, Bash and interactive sessions
-- Next: review of the change by Codex, then the pull request
+- Done: issue, plan, tasks 1 to 8, review by Codex (GO in round 3), all quality checks, real ZSH, Bash and interactive sessions
+- Next: pull request; before the merge remove this plan
 - Open questions: none
 
 ## Implementation Plan
