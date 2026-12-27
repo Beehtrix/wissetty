@@ -96,6 +96,8 @@ echo "What does this project do?" | wissetty
 cargo test 2>&1 | wissetty -p "Explain why these tests fail"
 ```
 
+Wissetty reads the pipe until it is closed. If a script or tool starts `wissetty -p` with an input that stays open, add `</dev/null`. Except for `commit --preview`, subcommands such as `config path` do not wait for input.
+
 To continue the same conversation, choose an ID yourself:
 
 ```bash

@@ -1,6 +1,6 @@
 //! Runs the real binary behind a proxy that records and refuses every request,
-//! to check that it contacts only the provider the user has chosen and that a
-//! failed command is visible to scripts.
+//! to check that it contacts only the provider the user has chosen, that a
+//! failed command is visible to scripts and that only prompts wait for stdin.
 #![cfg(unix)]
 
 use std::collections::BTreeSet;
@@ -9,6 +9,7 @@ use std::net::TcpListener;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use pretty_assertions::assert_eq;
 
@@ -66,10 +67,11 @@ fn fixture_config(dir: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Runs the binary with nothing from the environment of the test and returns
-/// its exit code
-fn run(args: &[&str], dir: &Path, proxy: &RecordingProxy) -> anyhow::Result<Option<i32>> {
-    let output = Command::new(env!("CARGO_BIN_EXE_wissetty"))
+/// Creates a command for the binary with nothing from the environment of the
+/// test
+fn command(args: &[&str], dir: &Path, proxy: &RecordingProxy) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_wissetty"));
+    command
         .args(args)
         .current_dir(dir)
         .env_clear()
@@ -78,10 +80,63 @@ fn run(args: &[&str], dir: &Path, proxy: &RecordingProxy) -> anyhow::Result<Opti
         .env("WISSETTY_CONFIG", dir)
         .env("HTTP_PROXY", &proxy.url)
         .env("HTTPS_PROXY", &proxy.url)
-        .env("ALL_PROXY", &proxy.url)
-        .stdin(Stdio::null())
-        .output()?;
+        .env("ALL_PROXY", &proxy.url);
+    command
+}
+
+/// Runs the binary without input and returns its exit code
+fn run(args: &[&str], dir: &Path, proxy: &RecordingProxy) -> anyhow::Result<Option<i32>> {
+    let output = command(args, dir, proxy).stdin(Stdio::null()).output()?;
     Ok(output.status.code())
+}
+
+/// Runs the binary with a pipe as stdin that stays open and returns its exit
+/// code, or `None` if it had to be stopped after the time limit
+fn run_with_open_stdin(
+    args: &[&str],
+    dir: &Path,
+    proxy: &RecordingProxy,
+) -> anyhow::Result<Option<i32>> {
+    let mut child = command(args, dir, proxy)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    // Holds the pipe open until the end of this function
+    let _stdin = child.stdin.take();
+
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while Instant::now() < deadline {
+        if let Some(status) = child.try_wait()? {
+            return Ok(status.code());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    child.kill()?;
+    child.wait()?;
+    Ok(None)
+}
+
+/// Runs the binary with the text as piped input
+fn run_with_input(
+    args: &[&str],
+    input: &str,
+    dir: &Path,
+    proxy: &RecordingProxy,
+) -> anyhow::Result<()> {
+    let mut child = command(args, dir, proxy)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    // The pipe is closed at the end of the statement
+    child
+        .stdin
+        .take()
+        .expect("stdin should be piped")
+        .write_all(input.as_bytes())?;
+    child.wait()?;
+    Ok(())
 }
 
 #[test]
@@ -141,5 +196,43 @@ fn test_failed_commands_exit_with_an_error_code() {
         ("mcp show missing".to_string(), Some(1)),
         ("-p hi".to_string(), Some(1)),
     ];
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_commands_do_not_wait_for_stdin() {
+    let fixture = tempfile::tempdir().unwrap();
+    fixture_config(fixture.path()).unwrap();
+    let proxy = RecordingProxy::start().unwrap();
+    let commands: &[&[&str]] = &[&["config", "path"], &["list", "agent"], &["info"]];
+
+    let actual: Vec<_> = commands
+        .iter()
+        .map(|args| {
+            (
+                args.join(" "),
+                run_with_open_stdin(args, fixture.path(), &proxy).unwrap(),
+            )
+        })
+        .collect();
+
+    let expected = vec![
+        ("config path".to_string(), Some(0)),
+        ("list agent".to_string(), Some(0)),
+        ("info".to_string(), Some(0)),
+    ];
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_piped_text_is_sent_as_prompt() {
+    let fixture = tempfile::tempdir().unwrap();
+    fixture_config(fixture.path()).unwrap();
+    let proxy = RecordingProxy::start().unwrap();
+
+    run_with_input(&[], "hi", fixture.path(), &proxy).unwrap();
+    let actual = proxy.take_targets();
+
+    let expected = vec!["api.openai.com:443".to_string()];
     assert_eq!(actual, expected);
 }

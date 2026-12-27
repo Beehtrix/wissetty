@@ -8,7 +8,7 @@ use clap::Parser;
 use forge_api::ForgeAPI;
 use forge_config::{ConfigReader, ForgeConfig};
 use forge_domain::TitleFormat;
-use forge_main::{Cli, Sandbox, TitleDisplayExt, TopLevelCommand, UI, migrate_config};
+use forge_main::{Cli, Sandbox, TitleDisplayExt, UI, migrate_config};
 
 /// Enables ENABLE_VIRTUAL_TERMINAL_PROCESSING on the stdout console handle.
 ///
@@ -106,10 +106,9 @@ async fn run() -> Result<ExitCode> {
         return migrate_config().map(|()| ExitCode::SUCCESS);
     }
 
-    // Check if there's piped input, but skip for `wissetty select` since that
-    // command uses stdin for its item list.
-    let is_select = matches!(cli.subcommands, Some(TopLevelCommand::Select(_)));
-    if !is_select && !std::io::stdin().is_terminal() {
+    // Reading waits until the other side closes the pipe, which may never
+    // happen in a script, so only do it for commands that take piped input
+    if cli.accepts_piped_input() && !std::io::stdin().is_terminal() {
         let mut stdin_content = String::new();
         std::io::stdin().read_to_string(&mut stdin_content)?;
         let trimmed_content = stdin_content.trim();

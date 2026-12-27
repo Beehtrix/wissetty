@@ -85,6 +85,17 @@ impl Cli {
         !self.is_interactive() || self.event.is_some()
     }
 
+    /// Returns true if text from a pipe can be used: as the prompt, as context
+    /// for `--prompt`, or as the diff for `commit --preview`. All other
+    /// commands must not wait for stdin.
+    pub fn accepts_piped_input(&self) -> bool {
+        match &self.subcommands {
+            None => self.event.is_none(),
+            Some(TopLevelCommand::Commit(group)) => group.preview,
+            Some(_) => false,
+        }
+    }
+
     /// Returns true for `config migrate`, which has to run before the rest of
     /// the application starts up.
     pub fn is_config_migrate(&self) -> bool {
@@ -1662,6 +1673,23 @@ mod tests {
         let fixture = Cli::parse_from(["wissetty"]);
         let actual = fixture.is_interactive();
         let expected = true;
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_accepts_piped_input() {
+        let actual = [
+            vec!["wissetty"],
+            vec!["wissetty", "-p", "hello"],
+            vec!["wissetty", "commit", "--preview"],
+            vec!["wissetty", "commit"],
+            vec!["wissetty", "--event", "{}"],
+            vec!["wissetty", "config", "path"],
+            vec!["wissetty", "cmd", "execute", "check"],
+            vec!["wissetty", "select", "model"],
+        ]
+        .map(|args| Cli::parse_from(args).accepts_piped_input());
+        let expected = [true, true, true, false, false, false, false, false];
         assert_eq!(actual, expected);
     }
 
