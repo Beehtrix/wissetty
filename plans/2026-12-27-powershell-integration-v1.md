@@ -14,7 +14,7 @@ Issue #87: the `:` commands, completion, prompt status and diagnostics of the ZS
 ## Status
 
 - **Done:** prototype on PowerShell 7.4.22 and 7.7.1 on Linux.
-- **Next:** task 1.
+- **Next:** task 1. Codex approved the plan in the fifth review.
 - **Open questions:** none. Windows is tested only in CI.
 
 ## Implementation Plan
@@ -23,7 +23,7 @@ Issue #87: the `:` commands, completion, prompt status and diagnostics of the ZS
 - [ ] 2. Generate the plugin from `shell-plugin/powershell/`: `using namespace` lines first, then a version check that 5.1 can parse, then one module, replaced when it is loaded again. It does nothing without PSReadLine or when the session was started for a command or script (`-Command`, `-File`, without `-NoExit`). The generator writes the path of the running executable into the plugin, because npm's `.cmd` file would interpret prompts. `WISSETTY_BIN` has priority. Proof: snapshot; tests for `-Command` and `-File` with PSReadLine in the profile, and for loading twice.
 - [ ] 3. Take over `:` lines (`lib/bindings.ps1`). Enter and every key bound to a function that accepts the line get a handler. It stores a matching line, adds it to the history and submits an internal command, which a wrapper around the existing `PSConsoleHostReadLine` returns. For all other lines it calls what the key had before: the function, or the script block of the user, read from PSReadLine's key table. On a `:` line Enter inserts a line break if more keys are queued (private field `_queuedKeys`) or arrive within 50 ms. Proof: terminal tests with quotes, `$`, backticks, `>`, `|`, `;`, non-ASCII text and a multi-line paste, also in delayed parts, in all three edit modes; tests that `prompt`, a wrapper and an Enter script block of the user survive, also with an unmatched quote.
 - [ ] 4. Port all actions (`lib/dispatcher.ps1`, `lib/actions/*.ps1`, `lib/helpers.ps1`) with the behaviour of the Bash files. Output goes straight to the terminal; captured output and pickers use `ProcessStartInfo` with UTF-8, only stdout redirected and `WorkingDirectory` set to the current location. `$PSNativeCommandArgumentPassing` is `Standard` inside the module. Session values reach only child processes. Proof: a test in `shell/mod.rs` compares names, aliases and actions with ZSH, and shared names with `AppCommand`, which replaced `built_in_commands.json`; terminal tests check the received arguments, also with `Legacy` in the profile, and the directory after `Set-Location`.
-- [ ] 5. Place results in the prompt line: `:suggest`, `:edit`, `:commit-preview` through the `PowerShell.OnIdle` event. `:copy` uses `Set-Clipboard`. PowerShell's escape function quotes the commit message. Alt+E works as in Bash. Without a configured editor `notepad.exe` opens. Proof: terminal tests.
+- [ ] 5. Place results in the prompt line: `:suggest`, `:edit`, `:commit-preview` through the `PowerShell.OnIdle` event. `:copy` uses `Set-Clipboard`. PowerShell's escape function quotes the commit message. No Alt keys: `:edit` covers them. Without a configured editor `notepad.exe` opens. Proof: terminal tests.
 - [ ] 6. Completion: Tab opens the picker for `:command`, for `@` words on `:` lines and for a lone `@` elsewhere; otherwise it calls what Tab had, so splatting (`@name`) still completes. The clap generator completes the CLI. Proof: terminal tests.
 - [ ] 7. Context and status: the wrapper records recent commands, exit codes and times, but only commands that PSReadLine's `AddToHistoryHandler` admits to the history file, and none with `HistorySaveStyle` `SaveNothing`; it obeys `WISSETTY_TERM` and `WISSETTY_TERM_MAX_COMMANDS`; the theme puts agent, model and tokens in front of the user's prompt and keeps `$?` and `$LASTEXITCODE`. `PromptStyle` gets a variant with plain ANSI. Proof: unit test for the style; terminal tests for status, context, its settings and both exclusions.
 - [ ] 8. `setup`, `doctor`, `keyboard` for PowerShell (`shell/setup.rs`, `ui.rs`, `shell-plugin/powershell/*.ps1`). `pwsh` reports its version, `$PROFILE` (current user, console host) and the effective execution policy. The existing setup code writes block and backup and now also creates the folder; the questions about fonts and editor, which write `export` lines, are skipped. If the policy is `Restricted` or `AllSigned`, setup prints the command that changes it. The block checks version and PSReadLine and reads the plugin as UTF-8. Without `pwsh`, setup names the required version. Proof: snapshots; tests with the real binary for rerun, backup, policy and missing `pwsh`.
@@ -37,8 +37,8 @@ Issue #87: the `:` commands, completion, prompt status and diagnostics of the ZS
 
 ## Decisions
 
-- The user wants a simple solution that works. Rare cases (signed or downloaded profiles, unloading the plugin) are documented limits.
-- The user split the shells by platform, which narrows the issue.
+- The user wants a simple solution. Rare cases (signed or downloaded profiles, unloading the plugin) are documented limits.
+- The user split the shells by platform.
 - Actions run as a normal command, not in the key handler, where the prototype overwrote output.
 - The plugin must be the last part of the profile: setting `EditMode` later removes key handlers, and a later prompt hides the status.
 
