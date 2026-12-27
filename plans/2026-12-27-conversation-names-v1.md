@@ -12,18 +12,18 @@ Issue #142: all commands for a whole conversation start with `conversation-`, on
 
 ## Status
 
-- Done: nothing yet
-- Next: task 1
+- Done: all tasks
+- Next: review, then remove this plan
 - Open questions: none
 
 ## Implementation Plan
 
-- [ ] 1. In `crates/forge_main/src/model.rs`, name `New`, `Clone` and `Compact` `conversation-new`, `conversation-clone` and `conversation-compact`, with the old names as visible aliases. Give `Sage` the alias `ask`, and make `act` and the aliases of `Login` and `ConfigReload` visible. Remove the special case for `ask` in `for_shell`. Proof: the parser and alias tests in the same file.
-- [ ] 2. In the same file, let `find` accept an alias when no command has that name, so that `/new <text>` does the same as before. Proof: a test that compares the old and the new name with text.
-- [ ] 3. Merge `Rename` into `ConversationRename` with the aliases `rename` and `rn`. A small type next to the enum decides from the words between the picker, the current conversation and a given one. `crates/forge_main/src/ui.rs` uses it in one handler. Proof: a test for all four forms.
-- [ ] 4. Let `Dump` accept `html` besides `--html`. Proof: parser test.
-- [ ] 5. In both `shell-plugin/*/lib/dispatcher.*`, add the names, merge the rename branches and add `act`. In both `actions/conversation.*`, merge the rename actions; in both `actions/core.*`, accept `--html`. Add `act` to the agent rows in `crates/forge_main/src/ui.rs`. Depends on 1 and 3. Proof: the dispatcher tests in `crates/forge_main/src/shell/mod.rs` and terminal tests in `crates/forge_main/tests/bash/plugin.rs`.
-- [ ] 6. Update `docs/zsh.md`, `docs/usage.md` and `docs/releases/v1.0.0.md`.
+- [x] 1. In `crates/forge_main/src/model.rs`, name `New`, `Clone` and `Compact` `conversation-new`, `conversation-clone` and `conversation-compact`, with the old names as visible aliases. Give `Sage` the alias `ask`, and make `act` and the aliases of `Login` and `ConfigReload` visible. Remove the special case for `ask` in `for_shell`. Proof: the parser and alias tests in the same file.
+- [x] 2. In the same file, let `find` accept an alias when no command has that name, so that `/new <text>` does the same as before. Proof: a test that compares the old and the new name with text.
+- [x] 3. Merge `Rename` into `ConversationRename` with the aliases `rename` and `rn`. A small type next to the enum decides from the words between the picker, the current conversation and a given one. `crates/forge_main/src/ui.rs` uses it in one handler. Proof: a test for all four forms.
+- [x] 4. Let `Dump` accept `html` besides `--html`. Proof: parser test.
+- [x] 5. In both `shell-plugin/*/lib/dispatcher.*`, add the names, merge the rename branches and add `act`. In both `actions/conversation.*`, merge the rename actions; in both `actions/core.*`, accept `--html`. Add `act` to the agent rows in `crates/forge_main/src/ui.rs`. Depends on 1 and 3. Proof: the dispatcher tests in `crates/forge_main/src/shell/mod.rs` and terminal tests in `crates/forge_main/tests/bash/plugin.rs`.
+- [x] 6. Update `docs/zsh.md`, `docs/usage.md` and `docs/releases/v1.0.0.md`.
 
 ## Verification Criteria
 

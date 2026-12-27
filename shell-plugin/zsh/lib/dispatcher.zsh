@@ -125,8 +125,8 @@ function forge-accept-line() {
         plan)
             user_action="muse"
         ;;
-        forge)
-            # Name of the default agent before the rename
+        forge|act)
+            # forge is the name of the default agent before the rename
             user_action="wissetty"
         ;;
     esac
@@ -145,7 +145,7 @@ function forge-accept-line() {
     
     # Dispatch to appropriate action handler using pattern matching
     case "$user_action" in
-        new|n)
+        conversation-new|new|n)
             _forge_action_new "$input_text"
         ;;
         info|i)
@@ -154,7 +154,7 @@ function forge-accept-line() {
         conversation-dump|dump|d)
             _forge_action_dump "$input_text"
         ;;
-        compact)
+        conversation-compact|compact)
             _forge_action_compact
         ;;
         retry|r)
@@ -232,13 +232,10 @@ function forge-accept-line() {
             # Note: suggest action intentionally modifies BUFFER and handles its own prompt reset
             return $action_status
         ;;
-        clone)
+        conversation-clone|clone)
             _forge_action_clone "$input_text"
         ;;
-        rename|rn)
-            _forge_action_rename "$input_text"
-        ;;
-        conversation-rename)
+        conversation-rename|rename|rn)
             _forge_action_conversation_rename "$input_text"
         ;;
         conversation-delete|delete)

@@ -89,8 +89,8 @@ _wissetty_dispatch() {
         plan)
             user_action="muse"
         ;;
-        forge)
-            # Name of the default agent before the rename
+        forge|act)
+            # forge is the name of the default agent before the rename
             user_action="wissetty"
         ;;
     esac
@@ -98,7 +98,7 @@ _wissetty_dispatch() {
     # Keep this list in step with shell-plugin/zsh/lib/dispatcher.zsh. A test
     # compares the names and actions of both files.
     case "$user_action" in
-        new|n)
+        conversation-new|new|n)
             _wissetty_action_new "$input_text"
         ;;
         info|i)
@@ -107,7 +107,7 @@ _wissetty_dispatch() {
         conversation-dump|dump|d)
             _wissetty_action_dump "$input_text"
         ;;
-        compact)
+        conversation-compact|compact)
             _wissetty_action_compact
         ;;
         retry|r)
@@ -170,13 +170,10 @@ _wissetty_dispatch() {
         suggest|s)
             _wissetty_action_suggest "$input_text"
         ;;
-        clone)
+        conversation-clone|clone)
             _wissetty_action_clone "$input_text"
         ;;
-        rename|rn)
-            _wissetty_action_rename "$input_text"
-        ;;
-        conversation-rename)
+        conversation-rename|rename|rn)
             _wissetty_action_conversation_rename "$input_text"
         ;;
         conversation-delete|delete)

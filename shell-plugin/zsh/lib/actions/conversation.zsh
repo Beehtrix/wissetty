@@ -7,17 +7,17 @@
 # - :conversation <id>     - Switch to specific conversation by ID
 # - :conversation -        - Toggle between current and previous conversation (like cd -)
 # - :conversation-tree     - Switch to a conversation spawned by current conversation
-# - :clone                 - Clone current or selected conversation
-# - :clone <id>            - Clone specific conversation by ID
+# - :conversation-clone [<id>] - Clone selected or given conversation (alias: :clone)
 # - :copy                  - Copy last assistant message to OS clipboard as raw markdown
-# - :rename <name>         - Rename the current conversation
-# - :conversation-rename   - Rename a conversation (interactive picker)
+# - :conversation-rename   - Rename a conversation (interactive picker; aliases: :rename, :rn)
+# - :conversation-rename <name> - Rename the current conversation
 # - :conversation-rename <id> <name> - Rename specific conversation by ID
 # - :conversation-delete [<id>] - Delete selected or given conversation (alias: :delete)
 #
 # Helper Functions:
 # - _forge_switch_conversation <id>  - Switch to a conversation and track previous
 # - _forge_clear_conversation        - Clear conversation and save as previous
+# - _forge_read_line                 - Read a typed line into REPLY
 
 # Helper function to switch to a conversation and track previous (like cd -)
 function _forge_switch_conversation() {
@@ -42,6 +42,16 @@ function _forge_clear_conversation() {
     
     # Clear the current conversation
     _WISSETTY_CONVERSATION_ID=""
+}
+
+# Helper function to read a line from the terminal into REPLY. Ctrl+D is no
+# answer, even after typed text.
+function _forge_read_line() {
+    # The line editor turned off echo and line editing of the terminal
+    local tty_state=$(stty -g </dev/tty)
+    stty echo icanon icrnl </dev/tty
+    read -r REPLY </dev/tty || REPLY=""
+    stty "$tty_state" </dev/tty
 }
 
 # Action handler: List/switch conversations
@@ -200,63 +210,47 @@ function _forge_action_copy() {
     _forge_log success "Copied to clipboard \033[90m[${line_count} lines, ${byte_count} bytes]\033[0m"
 }
 
-# Action handler: Rename current conversation
-# Usage: :rename <name>
-function _forge_action_rename() {
-    local input_text="$1"
+# Action handler: Rename the current, a given or a selected conversation
+# Usage: :conversation-rename [[<id>] <name>]
+function _forge_action_conversation_rename() {
+    local new_name=""
+    local conversation_id="$_WISSETTY_CONVERSATION_ID"
+    local REPLY
+
+    # Spaces around the text must not hide an ID or become part of the name
+    if [[ "$1" =~ "^[[:space:]]*(.*[^[:space:]])" ]]; then
+        new_name="${match[1]}"
+    fi
 
     echo
 
-    if [[ -z "$_WISSETTY_CONVERSATION_ID" ]]; then
+    if [[ -z "$new_name" ]]; then
+        # Use Rust's built-in conversation picker
+        conversation_id=$(_forge_select conversation)
+        if [[ -z "$conversation_id" ]]; then
+            return 0
+        fi
+        echo -n "Enter new name: "
+        _forge_read_line
+        new_name="$REPLY"
+        if [[ -z "$new_name" ]]; then
+            _forge_log error "No name provided, rename cancelled"
+            return 0
+        fi
+    elif [[ "$new_name" =~ "^([0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})([[:space:]]+(.*))?$" ]]; then
+        # Only a first word in the form of an ID selects another conversation
+        conversation_id="${match[1]}"
+        new_name="${match[4]}"
+        if [[ -z "$new_name" ]]; then
+            _forge_log error "Usage: :conversation-rename [[<id>] <name>]"
+            return 0
+        fi
+    elif [[ -z "$conversation_id" ]]; then
         _forge_log error "No active conversation. Start a conversation first or use :conversation to select one"
         return 0
     fi
 
-    if [[ -z "$input_text" ]]; then
-        _forge_log error "Usage: :rename <name>"
-        return 0
-    fi
-
-    _forge_exec conversation rename "$_WISSETTY_CONVERSATION_ID" $input_text
-}
-
-# Action handler: Rename a conversation (interactive picker or by ID)
-# Usage: :conversation-rename [<id> <name>]
-function _forge_action_conversation_rename() {
-    local input_text="$1"
-
-    echo
-
-    # If input looks like "<id> <name>", split and rename directly
-    if [[ -n "$input_text" ]]; then
-        local conversation_id="${input_text%% *}"
-        local new_name="${input_text#* }"
-
-        if [[ "$conversation_id" == "$new_name" ]]; then
-            # Only one arg provided — not enough
-            _forge_log error "Usage: :conversation-rename <id> <name>"
-            return 0
-        fi
-
-        _forge_exec conversation rename "$conversation_id" $new_name
-        return 0
-    fi
-
-    # No args — use Rust's built-in conversation picker
-    local conversation_id
-    conversation_id=$(_forge_select conversation)
-
-    if [[ -n "$conversation_id" ]]; then
-        # Prompt for new name
-        echo -n "Enter new name: "
-        read -r new_name </dev/tty
-
-        if [[ -n "$new_name" ]]; then
-            _forge_exec conversation rename "$conversation_id" $new_name
-        else
-            _forge_log error "No name provided, rename cancelled"
-        fi
-    fi
+    _forge_exec conversation rename "$conversation_id" "$new_name"
 }
 
 # Action handler: Delete a conversation (interactive picker or by ID)
@@ -264,7 +258,7 @@ function _forge_action_conversation_rename() {
 function _forge_action_conversation_delete() {
     # An ID may be typed in upper case, so compare in lower case
     local conversation_id="${(L)1}"
-    local answer tty_state
+    local REPLY
 
     echo
 
@@ -276,13 +270,8 @@ function _forge_action_conversation_delete() {
     fi
 
     echo -n "Delete conversation $conversation_id permanently? [y/N] "
-    # The line editor turned off echo and line editing of the terminal
-    tty_state=$(stty -g </dev/tty)
-    stty echo icanon icrnl </dev/tty
-    # Ctrl+D is no answer, even after a typed letter
-    read -r answer </dev/tty || answer=""
-    stty "$tty_state" </dev/tty
-    if [[ "$answer" != [yY] && "$answer" != [yY][eE][sS] ]]; then
+    _forge_read_line
+    if [[ "$REPLY" != [yY] && "$REPLY" != [yY][eE][sS] ]]; then
         _forge_log info "Conversation kept"
         return 0
     fi

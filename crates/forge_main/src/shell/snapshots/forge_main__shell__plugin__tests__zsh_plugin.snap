@@ -180,6 +180,12 @@ function _forge_clear_conversation() {
     fi
     _WISSETTY_CONVERSATION_ID=""
 }
+function _forge_read_line() {
+    local tty_state=$(stty -g </dev/tty)
+    stty echo icanon icrnl </dev/tty
+    read -r REPLY </dev/tty || REPLY=""
+    stty "$tty_state" </dev/tty
+}
 function _forge_action_conversation() {
     local input_text="$1"
     echo
@@ -273,47 +279,39 @@ function _forge_action_copy() {
     byte_count=$(echo -n "$content" | wc -c | tr -d ' ')
     _forge_log success "Copied to clipboard \033[90m[${line_count} lines, ${byte_count} bytes]\033[0m"
 }
-function _forge_action_rename() {
-    local input_text="$1"
+function _forge_action_conversation_rename() {
+    local new_name="$1"
+    local conversation_id="$_WISSETTY_CONVERSATION_ID"
+    local REPLY
     echo
-    if [[ -z "$_WISSETTY_CONVERSATION_ID" ]]; then
+    if [[ -z "$new_name" ]]; then
+        conversation_id=$(_forge_select conversation)
+        if [[ -z "$conversation_id" ]]; then
+            return 0
+        fi
+        echo -n "Enter new name: "
+        _forge_read_line
+        new_name="$REPLY"
+        if [[ -z "$new_name" ]]; then
+            _forge_log error "No name provided, rename cancelled"
+            return 0
+        fi
+    elif [[ "$new_name" =~ "^([0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})( +(.*))?$" ]]; then
+        conversation_id="${match[1]}"
+        new_name="${match[4]}"
+        if [[ -z "$new_name" ]]; then
+            _forge_log error "Usage: :conversation-rename [[<id>] <name>]"
+            return 0
+        fi
+    elif [[ -z "$conversation_id" ]]; then
         _forge_log error "No active conversation. Start a conversation first or use :conversation to select one"
         return 0
     fi
-    if [[ -z "$input_text" ]]; then
-        _forge_log error "Usage: :rename <name>"
-        return 0
-    fi
-    _forge_exec conversation rename "$_WISSETTY_CONVERSATION_ID" $input_text
-}
-function _forge_action_conversation_rename() {
-    local input_text="$1"
-    echo
-    if [[ -n "$input_text" ]]; then
-        local conversation_id="${input_text%% *}"
-        local new_name="${input_text#* }"
-        if [[ "$conversation_id" == "$new_name" ]]; then
-            _forge_log error "Usage: :conversation-rename <id> <name>"
-            return 0
-        fi
-        _forge_exec conversation rename "$conversation_id" $new_name
-        return 0
-    fi
-    local conversation_id
-    conversation_id=$(_forge_select conversation)
-    if [[ -n "$conversation_id" ]]; then
-        echo -n "Enter new name: "
-        read -r new_name </dev/tty
-        if [[ -n "$new_name" ]]; then
-            _forge_exec conversation rename "$conversation_id" $new_name
-        else
-            _forge_log error "No name provided, rename cancelled"
-        fi
-    fi
+    _forge_exec conversation rename "$conversation_id" "$new_name"
 }
 function _forge_action_conversation_delete() {
     local conversation_id="${(L)1}"
-    local answer tty_state
+    local REPLY
     echo
     if [[ -z "$conversation_id" ]]; then
         conversation_id=$(_forge_select conversation)
@@ -322,11 +320,8 @@ function _forge_action_conversation_delete() {
         return 0
     fi
     echo -n "Delete conversation $conversation_id permanently? [y/N] "
-    tty_state=$(stty -g </dev/tty)
-    stty echo icanon icrnl </dev/tty
-    read -r answer </dev/tty || answer=""
-    stty "$tty_state" </dev/tty
-    if [[ "$answer" != [yY] && "$answer" != [yY][eE][sS] ]]; then
+    _forge_read_line
+    if [[ "$REPLY" != [yY] && "$REPLY" != [yY][eE][sS] ]]; then
         _forge_log info "Conversation kept"
         return 0
     fi
@@ -386,7 +381,7 @@ function _forge_action_info() {
 }
 function _forge_action_dump() {
     local input_text="$1"
-    if [[ "$input_text" == "html" ]]; then
+    if [[ "$input_text" == "html" || "$input_text" == "--html" ]]; then
         _forge_handle_conversation_command "dump" "--html"
     else
         _forge_handle_conversation_command "dump"
@@ -759,14 +754,14 @@ function forge-accept-line() {
         plan)
             user_action="muse"
         ;;
-        forge)
+        forge|act)
             user_action="wissetty"
         ;;
     esac
     _forge_osc133_emit "B"
     _forge_osc133_emit "C"
     case "$user_action" in
-        new|n)
+        conversation-new|new|n)
             _forge_action_new "$input_text"
         ;;
         info|i)
@@ -775,7 +770,7 @@ function forge-accept-line() {
         conversation-dump|dump|d)
             _forge_action_dump "$input_text"
         ;;
-        compact)
+        conversation-compact|compact)
             _forge_action_compact
         ;;
         retry|r)
@@ -850,13 +845,10 @@ function forge-accept-line() {
             _forge_osc133_emit "A"
             return $action_status
         ;;
-        clone)
+        conversation-clone|clone)
             _forge_action_clone "$input_text"
         ;;
-        rename|rn)
-            _forge_action_rename "$input_text"
-        ;;
-        conversation-rename)
+        conversation-rename|rename|rn)
             _forge_action_conversation_rename "$input_text"
         ;;
         conversation-delete|delete)

@@ -4,7 +4,7 @@ use clap::error::ErrorKind;
 use clap::{CommandFactory, Parser, Subcommand};
 use derive_setters::Setters;
 use forge_api::{AgentInfo, Model, Template};
-use forge_domain::{AgentId, UserCommand};
+use forge_domain::{AgentId, ConversationId, UserCommand};
 use strum::{EnumProperty, IntoEnumIterator};
 use strum_macros::{EnumIter, EnumProperty};
 
@@ -123,14 +123,7 @@ impl ForgeCommandManager {
     /// Creates a manager with the built-in commands of the shell plugins
     /// instead of those of the interactive mode.
     pub fn for_shell() -> Self {
-        let manager = Self::from_commands(AppCommand::iter().filter(AppCommand::is_shell_command));
-        // Only the dispatchers of the plugins know this alias
-        for command in manager.commands.lock().unwrap().iter_mut() {
-            if command.name == AgentId::SAGE.as_str() {
-                command.aliases.push("ask".to_string());
-            }
-        }
-        manager
+        Self::from_commands(AppCommand::iter().filter(AppCommand::is_shell_command))
     }
 
     fn from_commands(commands: impl Iterator<Item = AppCommand>) -> Self {
@@ -159,11 +152,15 @@ impl ForgeCommandManager {
             "agent"
                 | "wissetty"
                 | "forge"
+                | "act"
                 | "muse"
                 | "sage"
+                | "ask"
                 | "help"
                 | "compact"
+                | "conversation-compact"
                 | "new"
+                | "conversation-new"
                 | "info"
                 | "usage"
                 | "exit"
@@ -210,6 +207,7 @@ impl ForgeCommandManager {
                 | "suggest"
                 | "s"
                 | "clone"
+                | "conversation-clone"
                 | "conversation-rename"
                 | "copy"
         )
@@ -283,13 +281,17 @@ impl ForgeCommandManager {
         result
     }
 
-    /// Finds a command by name.
+    /// Finds a command by name, or by alias if no command has that name.
     fn find(&self, command: &str) -> Option<ForgeCommand> {
-        self.commands
-            .lock()
-            .unwrap()
+        let commands = self.commands.lock().unwrap();
+        commands
             .iter()
             .find(|c| c.name == command)
+            .or_else(|| {
+                commands
+                    .iter()
+                    .find(|c| c.aliases.iter().any(|alias| alias == command))
+            })
             .cloned()
     }
 
@@ -404,14 +406,8 @@ impl ForgeCommandManager {
                     AppCommand::Commit { args, max_diff_size } => {
                         *max_diff_size = args.iter().find_map(|p| p.parse::<usize>().ok());
                     }
-                    AppCommand::Rename { name } => {
-                        let n = name.join(" ");
-                        let n = n.trim().to_string();
-                        if n.is_empty() {
-                            return Err(anyhow::anyhow!(
-                                "Usage: :rename <name>. Please provide a name for the conversation."
-                            ));
-                        }
+                    AppCommand::Dump { html, format } => {
+                        *html |= format.take().is_some();
                     }
                     _ => {}
                 }
@@ -422,14 +418,6 @@ impl ForgeCommandManager {
                 // registered custom workflow command before surfacing the
                 // error.
                 let command_name = bare;
-
-                // Give a domain-specific error for rename with no name
-                // argument.
-                if (command_name == "rename" || command_name == "rn") && rest.is_empty() {
-                    return Err(anyhow::anyhow!(
-                        "Usage: :rename <name>. Please provide a name for the conversation."
-                    ));
-                }
 
                 // Check if it's an agent command pattern (agent-*)
                 if let Some(agent_name) = command_name.strip_prefix("agent-") {
@@ -505,7 +493,7 @@ pub enum AppCommand {
     /// This can be triggered with the '/config-reload' command (aliases: cr,
     /// model-reset, mr).
     #[strum(props(usage = "Reset session overrides to global config"))]
-    #[command(name = "config-reload", visible_alias = "cr", aliases = ["model-reset", "mr"])]
+    #[command(name = "config-reload", visible_aliases = ["cr", "model-reset", "mr"])]
     ConfigReload,
 
     /// Set the reasoning effort level.
@@ -573,21 +561,26 @@ pub enum AppCommand {
     },
 
     /// Clone the current or a selected conversation.
-    /// This can be triggered with the '/clone' command.
+    /// This can be triggered with the '/conversation-clone' command (alias:
+    /// clone).
     #[strum(props(usage = "Clone current or selected conversation"))]
+    #[command(name = "conversation-clone", visible_alias = "clone")]
     Clone {
         /// Conversation ID to clone (optional — prompts interactively if
         /// absent)
         id: Option<String>,
     },
 
-    /// Rename any conversation interactively.
-    /// This can be triggered with the '/conversation-rename' command.
-    #[strum(props(usage = "Rename a conversation interactively"))]
-    #[command(name = "conversation-rename")]
+    /// Rename the current, a given or a selected conversation.
+    /// This can be triggered with the '/conversation-rename' command (aliases:
+    /// rename, rn).
+    #[strum(props(
+        usage = "Rename the current conversation, or another one. Format: :conversation-rename [[id] name]"
+    ))]
+    #[command(name = "conversation-rename", visible_aliases = ["rename", "rn"])]
     ConversationRename {
-        /// New name for the conversation (optional — prompts interactively if
-        /// absent)
+        /// New name, after the ID of the conversation if it is not the current
+        /// one (optional — prompts interactively if absent)
         #[arg(trailing_var_arg = true, num_args = 0..)]
         name: Vec<String>,
     },
@@ -598,14 +591,16 @@ pub enum AppCommand {
     Copy,
 
     /// Compact the conversation context. This can be triggered with the
-    /// '/compact' command.
+    /// '/conversation-compact' command (alias: compact).
     #[strum(props(usage = "Compact the conversation context"))]
+    #[command(name = "conversation-compact", visible_alias = "compact")]
     Compact,
 
     /// Start a new conversation while preserving history.
-    /// This can be triggered with the '/new' command (alias: n).
+    /// This can be triggered with the '/conversation-new' command (aliases:
+    /// new, n).
     #[strum(props(usage = "Start a new conversation"))]
-    #[command(visible_alias = "n")]
+    #[command(name = "conversation-new", visible_aliases = ["new", "n"])]
     New,
 
     /// A regular text message from the user to be processed by the chat system.
@@ -633,10 +628,10 @@ pub enum AppCommand {
     Update,
 
     /// Switch to "wissetty" agent.
-    /// This can be triggered with the '/wissetty' command (aliases: act, and
-    /// forge, its name before the rename).
+    /// This can be triggered with the '/wissetty' command (aliases: forge, its
+    /// name before the rename, and act).
     #[strum(props(usage = "Enable implementation mode with code changes"))]
-    #[command(name = "wissetty", visible_alias = "forge", alias = "act")]
+    #[command(name = "wissetty", visible_aliases = ["forge", "act"])]
     Wissetty,
 
     /// Switch to "muse" agent.
@@ -646,10 +641,11 @@ pub enum AppCommand {
     Muse,
 
     /// Switch to "sage" agent.
-    /// This can be triggered with the '/sage' command.
+    /// This can be triggered with the '/sage' command (alias: ask).
     #[strum(props(
         usage = "Enable research mode for systematic codebase exploration and analysis"
     ))]
+    #[command(visible_alias = "ask")]
     Sage,
 
     /// Switch to "help" mode.
@@ -661,14 +657,15 @@ pub enum AppCommand {
     /// Dumps the current conversation into a json file or html file.
     /// This can be triggered with the '/conversation-dump' command (aliases:
     /// dump, d).
-    #[strum(props(
-        usage = "Save conversation as JSON, or as HTML with --html (html in the shell plugin)"
-    ))]
+    #[strum(props(usage = "Save conversation as JSON, or as HTML with html"))]
     #[command(name = "conversation-dump", visible_aliases = ["dump", "d"])]
     Dump {
         /// Output as HTML instead of JSON
         #[arg(long)]
         html: bool,
+        /// The same without hyphens (parse() moves it to `html`)
+        #[arg(value_parser = ["html"])]
+        format: Option<String>,
     },
 
     /// Switch or select the active model
@@ -700,7 +697,7 @@ pub enum AppCommand {
 
     /// Allows you to configure provider
     #[strum(props(usage = "Allows you to configure provider"))]
-    #[command(name = "login", aliases = ["provider", "provider-login"])]
+    #[command(name = "login", visible_aliases = ["provider", "provider-login"])]
     Login,
 
     /// Logs out from the configured provider
@@ -737,15 +734,6 @@ pub enum AppCommand {
         id: Option<String>,
     },
 
-    /// Rename the current conversation
-    #[strum(props(usage = "Rename the current conversation. Usage: :rename <name>"))]
-    #[command(visible_alias = "rn")]
-    Rename {
-        /// New name for the conversation
-        #[arg(trailing_var_arg = true, required = true)]
-        name: Vec<String>,
-    },
-
     /// Switch directly to a specific agent by ID
     #[strum(props(usage = "Switch directly to a specific agent"))]
     #[command(skip)]
@@ -769,11 +757,47 @@ pub enum AppCommand {
     },
 }
 
+/// The conversation that a rename applies to, and its new name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RenameTarget {
+    /// The user selects the conversation and types the name.
+    Selected,
+    /// The current conversation gets this name.
+    Current(String),
+    /// The conversation with this ID gets this name.
+    Given(ConversationId, String),
+}
+
+impl RenameTarget {
+    /// Reads the words after the rename command. The first word is an ID only
+    /// if it is a UUID with hyphens; otherwise it belongs to the name.
+    ///
+    /// # Arguments
+    /// * `words` - The words after the name of the command
+    ///
+    /// # Errors
+    /// Returns the usage if an ID comes without a name.
+    pub fn parse(words: &[String]) -> anyhow::Result<Self> {
+        let Some((first, rest)) = words.split_first() else {
+            return Ok(Self::Selected);
+        };
+        // `ConversationId` also reads 32 digits without hyphens, which may be
+        // a hash in a name
+        match ConversationId::parse(first) {
+            Ok(_) if first.len() == 36 && rest.is_empty() => Err(anyhow::anyhow!(
+                "Usage: :conversation-rename [[<id>] <name>]. Please provide a name for the conversation."
+            )),
+            Ok(id) if first.len() == 36 => Ok(Self::Given(id, rest.join(" "))),
+            _ => Ok(Self::Current(words.join(" "))),
+        }
+    }
+}
+
 impl AppCommand {
     pub fn name(&self) -> &str {
         match self {
-            AppCommand::Compact => "compact",
-            AppCommand::New => "new",
+            AppCommand::Compact => "conversation-compact",
+            AppCommand::New => "conversation-new",
             AppCommand::Message(_) => "message",
             AppCommand::Update => "update",
             AppCommand::Info => "info",
@@ -796,7 +820,6 @@ impl AppCommand {
             AppCommand::Conversations { .. } => "conversation",
             AppCommand::ConversationTree => "conversation-tree",
             AppCommand::Delete { .. } => "conversation-delete",
-            AppCommand::Rename { .. } => "rename",
             AppCommand::AgentSwitch(agent_id) => agent_id,
             AppCommand::Config => "config",
             AppCommand::ConfigModel => "config-model",
@@ -810,7 +833,7 @@ impl AppCommand {
             AppCommand::Edit { .. } => "edit",
             AppCommand::CommitPreview => "commit-preview",
             AppCommand::Suggest { .. } => "suggest",
-            AppCommand::Clone { .. } => "clone",
+            AppCommand::Clone { .. } => "conversation-clone",
             AppCommand::ConversationRename { .. } => "conversation-rename",
             AppCommand::Copy => "copy",
         }
@@ -956,7 +979,15 @@ mod tests {
         let fixture = ForgeCommandManager::default();
 
         let actual = [
+            "/conversation-new",
+            "/new",
             "/n",
+            "/conversation-clone",
+            "/clone",
+            "/conversation-compact",
+            "/compact",
+            "/sage",
+            "/ask",
             "/i",
             "/d",
             "/muse",
@@ -974,8 +1005,16 @@ mod tests {
 
         let expected = [
             AppCommand::New,
+            AppCommand::New,
+            AppCommand::New,
+            AppCommand::Clone { id: None },
+            AppCommand::Clone { id: None },
+            AppCommand::Compact,
+            AppCommand::Compact,
+            AppCommand::Sage,
+            AppCommand::Sage,
             AppCommand::Info,
-            AppCommand::Dump { html: false },
+            AppCommand::Dump { html: false, format: None },
             AppCommand::Muse,
             AppCommand::Muse,
             AppCommand::Login,
@@ -996,6 +1035,7 @@ mod tests {
             AppCommand::Config,
             AppCommand::ConfigReload,
             AppCommand::Copy,
+            AppCommand::New,
         ]
         .map(|command| command.to_command());
 
@@ -1006,11 +1046,15 @@ mod tests {
                 .description("Display effective resolved configuration"),
             ForgeCommand::default()
                 .name("config-reload")
-                .aliases(["cr"].map(String::from))
+                .aliases(["cr", "model-reset", "mr"].map(String::from))
                 .description("Reset session overrides to global config"),
             ForgeCommand::default()
                 .name("copy")
                 .description("Copy last AI response to clipboard"),
+            ForgeCommand::default()
+                .name("conversation-new")
+                .aliases(["new", "n"].map(String::from))
+                .description("Start a new conversation"),
         ];
         assert_eq!(actual, expected);
     }
@@ -1046,7 +1090,7 @@ mod tests {
 
         let expected = vec!["usage", "exit", "update"];
         assert_eq!(actual, expected);
-        assert!(shell.iter().any(|name| name == "rename"));
+        assert!(shell.iter().any(|name| name == "conversation-rename"));
     }
 
     #[test]
@@ -1888,7 +1932,7 @@ mod tests {
         let actual = fixture.parse("/dump").unwrap();
 
         // Verify
-        let expected = AppCommand::Dump { html: false };
+        let expected = AppCommand::Dump { html: false, format: None };
         assert_eq!(actual, expected);
     }
 
@@ -1901,7 +1945,7 @@ mod tests {
         let actual = fixture.parse("/dump --html").unwrap();
 
         // Verify
-        let expected = AppCommand::Dump { html: true };
+        let expected = AppCommand::Dump { html: true, format: None };
         assert_eq!(actual, expected);
     }
 
@@ -1913,9 +1957,12 @@ mod tests {
             "/dump",
             "/conversation-dump --html",
             "/dump --html",
+            "/conversation-dump html",
+            "/dump html",
         ]
         .map(|input| fixture.parse(input).unwrap());
-        let expected = [false, false, true, true].map(|html| AppCommand::Dump { html });
+        let expected = [false, false, true, true, true, true]
+            .map(|html| AppCommand::Dump { html, format: None });
         assert_eq!(actual, expected);
     }
 
@@ -1935,69 +1982,49 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_rename_command() {
+    fn test_parse_all_forms_of_rename() {
+        let id = "0198c9a2-7f5e-7c31-9d4b-2f6a1e8b3c5d";
         let fixture = ForgeCommandManager::default();
-        let actual = fixture.parse("/rename my-session").unwrap();
-        assert_eq!(
-            actual,
-            AppCommand::Rename { name: vec!["my-session".to_string()] }
-        );
+        let target = |input: String| match fixture.parse(&input).unwrap() {
+            AppCommand::ConversationRename { name } => RenameTarget::parse(&name),
+            command => anyhow::bail!("unexpected command {command:?}"),
+        };
+
+        for name in ["conversation-rename", "rename", "rn"] {
+            let actual = [
+                target(format!("/{name}")).unwrap(),
+                target(format!("/{name}   my   title  ")).unwrap(),
+                target(format!("/{name} {id} my title")).unwrap(),
+                // A hash without hyphens is part of the name
+                target(format!("/{name} {} fix", id.replace('-', ""))).unwrap(),
+            ];
+
+            let expected = [
+                RenameTarget::Selected,
+                RenameTarget::Current("my title".to_string()),
+                RenameTarget::Given(ConversationId::parse(id).unwrap(), "my title".to_string()),
+                RenameTarget::Current(format!("{} fix", id.replace('-', ""))),
+            ];
+            assert_eq!(actual, expected);
+            assert!(target(format!("/{name} {id}")).is_err());
+        }
     }
 
     #[test]
-    fn test_parse_rename_command_multi_word() {
+    fn test_parse_text_after_an_alias_as_after_the_name() {
         let fixture = ForgeCommandManager::default();
-        let actual = fixture.parse("/rename auth refactor work").unwrap();
-        assert_eq!(
-            actual,
-            AppCommand::Rename {
-                name: vec![
-                    "auth".to_string(),
-                    "refactor".to_string(),
-                    "work".to_string()
-                ]
-            }
-        );
-    }
 
-    #[test]
-    fn test_parse_rename_command_no_name() {
-        let fixture = ForgeCommandManager::default();
-        let result = fixture.parse("/rename");
-        assert!(result.is_err());
-        assert!(result.unwrap_err().to_string().contains("provide a name"));
-    }
+        let actual = ["/conversation-new hello there", "/new hello there"]
+            .map(|input| fixture.parse(input).unwrap());
 
-    #[test]
-    fn test_parse_rename_alias() {
-        let fixture = ForgeCommandManager::default();
-        let actual = fixture.parse("/rn my-session").unwrap();
-        assert_eq!(
-            actual,
-            AppCommand::Rename { name: vec!["my-session".to_string()] }
-        );
-    }
-
-    #[test]
-    fn test_parse_rename_trims_whitespace() {
-        let fixture = ForgeCommandManager::default();
-        let actual = fixture.parse("/rename   my title   ").unwrap();
-        assert_eq!(
-            actual,
-            AppCommand::Rename { name: vec!["my".to_string(), "title".to_string()] }
-        );
-    }
-
-    #[test]
-    fn test_rename_is_reserved_command() {
-        assert!(ForgeCommandManager::is_reserved_command("rename"));
-        assert!(ForgeCommandManager::is_reserved_command("rn"));
-    }
-
-    #[test]
-    fn test_rename_command_name() {
-        let cmd = AppCommand::Rename { name: vec!["test".to_string()] };
-        assert_eq!(cmd.name(), "rename");
+        let expected = ["hello there"; 2].map(|text| {
+            AppCommand::Custom(UserCommand::new(
+                "conversation-new",
+                Template::new(text),
+                vec!["hello".to_string(), "there".to_string()],
+            ))
+        });
+        assert_eq!(actual, expected);
     }
 
     #[test]
