@@ -523,7 +523,6 @@ function forge-bracketed-paste() {
             CURSOR=${#BUFFER}
         fi
     fi
-    zle redisplay
     zle reset-prompt
 }
 function forge-colon-prefix() {

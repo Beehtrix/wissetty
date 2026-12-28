@@ -153,6 +153,18 @@ mod tests {
         assert_eq!(actual, expected);
     }
 
+    /// `zle redisplay` before `zle reset-prompt` erases the lines above a
+    /// prompt with several lines.
+    #[cfg(not(windows))]
+    #[test]
+    fn test_zsh_plugin_draws_a_paste_once() {
+        let fixture = Shell::Zsh.plugin().unwrap();
+
+        let actual = fixture.contains("zle redisplay");
+        let expected = false;
+        assert_eq!(actual, expected);
+    }
+
     #[cfg(not(windows))]
     #[test]
     fn test_generated_plugin_binds_alt_shortcuts() {

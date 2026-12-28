@@ -28,12 +28,9 @@ function forge-bracketed-paste() {
         fi
     fi
     
-    # Explicitly redisplay the buffer to ensure paste content is visible
-    # This is critical for large or multiline pastes
-    zle redisplay
-    
-    # Reset the prompt to trigger syntax highlighting refresh
-    # The redisplay before reset-prompt ensures the buffer is fully rendered
+    # Draw the prompt and the pasted text again, which also refreshes the syntax
+    # highlighting. A `zle redisplay` before it would erase the lines above a
+    # prompt with several lines.
     zle reset-prompt
 }
 
