@@ -177,6 +177,12 @@ _wissetty_on_paste() {
 _wissetty_bind_keys() {
     local keymap variables
 
+    # With Ctrl+O the terminal of macOS discards all output. Readline switches
+    # this off only for a key that is bound to a function, not to a macro.
+    if [[ "${OSTYPE-}" == darwin* ]]; then
+        command stty discard undef 2>/dev/null </dev/tty
+    fi
+
     _wissetty_bind_function a _wissetty_on_submit
     _wissetty_bind_sequence b accept-line
     _wissetty_bind_function o '_wissetty_on_submit next'
