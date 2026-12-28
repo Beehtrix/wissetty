@@ -64,6 +64,7 @@ impl From<Model> for forge_domain::Model {
             tools_supported: Some(true),
             supports_parallel_tool_calls: None,
             supports_reasoning: None,
+            supports_reasoning_off: false,
             input_modalities,
         }
     }

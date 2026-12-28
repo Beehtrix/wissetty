@@ -44,6 +44,9 @@ pub struct Model {
     pub top_provider: Option<TopProvider>,
     pub per_request_limits: Option<serde_json::Value>,
     pub supported_parameters: Option<Vec<String>>,
+    /// Reasoning details of the model, e.g. from Requesty. Kept as a raw value,
+    /// because its form depends on the provider.
+    pub reasoning: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -141,6 +144,11 @@ impl From<Model> for forge_domain::Model {
         let tools_supported = has_param("tools");
         let supports_parallel_tool_calls = has_param("supports_parallel_tool_calls");
         let supports_reasoning = has_param("reasoning");
+        let supports_reasoning_off = value
+            .reasoning
+            .as_ref()
+            .and_then(|reasoning| reasoning.get("supported_efforts")?.as_array())
+            .is_some_and(|efforts| efforts.iter().any(|effort| effort == "none"));
 
         forge_domain::Model {
             id: value.id,
@@ -150,6 +158,7 @@ impl From<Model> for forge_domain::Model {
             tools_supported,
             supports_parallel_tool_calls,
             supports_reasoning,
+            supports_reasoning_off,
             input_modalities,
         }
     }
@@ -208,6 +217,7 @@ mod tests {
             top_provider: None,
             per_request_limits: None,
             supported_parameters: None,
+            reasoning: None,
         };
 
         assert_eq!(actual.id, expected.id);
@@ -245,6 +255,27 @@ mod tests {
         assert_eq!(actual.id.as_str(), "no-pricing-model");
         assert_eq!(actual.name, Some("No Pricing Model".to_string()));
         assert_eq!(actual.pricing, None);
+    }
+
+    #[test]
+    fn test_reasoning_off_is_read_from_the_supported_efforts() {
+        let fixture = |reasoning: serde_json::Value| {
+            serde_json::from_value::<Model>(
+                serde_json::json!({"id": "openai/gpt-6-luna", "reasoning": reasoning}),
+            )
+            .unwrap()
+        };
+
+        let actual = [
+            fixture(serde_json::json!({"supported_efforts": ["none", "low"]})),
+            fixture(serde_json::json!({"supported_efforts": ["low", "high"]})),
+            fixture(serde_json::json!(true)),
+            fixture(serde_json::json!(null)),
+        ]
+        .map(|model| forge_domain::Model::from(model).supports_reasoning_off);
+
+        let expected = [true, false, false, false];
+        assert_eq!(actual, expected);
     }
 
     #[test]
@@ -413,6 +444,7 @@ mod tests {
             top_provider: None,
             per_request_limits: None,
             supported_parameters: None, // No supported_parameters field
+            reasoning: None,
         };
 
         let domain_model: forge_domain::Model = model.into();
@@ -442,6 +474,7 @@ mod tests {
                 "reasoning".to_string(),
                 // Note: "supports_parallel_tool_calls" is not included
             ]),
+            reasoning: None,
         };
 
         let domain_model: forge_domain::Model = model.into();

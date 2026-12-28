@@ -1,4 +1,4 @@
-use forge_domain::{DefaultTransformation, Effort, Provider, ProviderId, Transformer};
+use forge_domain::{DefaultTransformation, ModelId, Provider, ProviderId, Transformer};
 use url::Url;
 
 use super::default_reasoning_content::DefaultReasoningContent;
@@ -12,11 +12,12 @@ use super::minimax::SetMinimaxParams;
 use super::normalize_tool_schema::{
     EnforceStrictResponseFormatSchema, EnforceStrictToolSchema, NormalizeToolSchema,
 };
+use super::nvidia_reasoning::SetNvidiaThinkingOff;
 use super::reasoning_content::ReasoningContent;
 use super::reasoning_field::ReasoningField;
 use super::requesty_reasoning::RequestyReasoning;
 use super::set_cache::SetCache;
-use super::set_reasoning_effort::SetReasoningEffort;
+use super::set_reasoning_effort::{SetReasoningEffort, is_reasoning_off};
 use super::strip_thought_signature::StripThoughtSignature;
 use super::tool_choice::SetToolChoice;
 use super::trim_tool_call_ids::TrimToolCallIds;
@@ -66,6 +67,13 @@ impl Transformer for ProviderPipeline<'_> {
             StripThoughtSignature.when(move |req: &Request| !keeps_thought_signature(req));
 
         let open_ai_compat = MakeOpenAiCompat.when(move |_| !supports_open_router_params(provider));
+
+        // Must run before SetReasoningEffort, which would send an effort
+        // instead
+        let nvidia_thinking_off = SetNvidiaThinkingOff.when(move |request: &Request| {
+            provider.id == ProviderId::NVIDIA
+                && request.model.as_ref().is_some_and(is_nvidia_switch_model)
+        });
 
         let set_reasoning_effort = SetReasoningEffort.when(move |request: &Request| {
             provider.id == ProviderId::REQUESTY
@@ -127,6 +135,7 @@ impl Transformer for ProviderPipeline<'_> {
         let mut combined = zai_thinking
             .pipe(or_transformers)
             .pipe(strip_thought_signature)
+            .pipe(nvidia_thinking_off)
             .pipe(set_reasoning_effort)
             .pipe(open_ai_compat)
             .pipe(github_copilot_reasoning)
@@ -174,16 +183,43 @@ fn is_deepseek_compatible(provider: &Provider<Url>, request: &Request) -> bool {
 }
 
 /// Checks if the provider has to be told when reasoning is off, because
-/// otherwise the default of the model applies. These are the local servers and
-/// z.ai.
+/// otherwise the default of the model applies.
+///
+/// Only models that are known to accept the setting are told. Requesty lists
+/// the effort `none` for some Claude models, but turns it into a thinking
+/// budget, so Claude is left out there.
 ///
 /// # Arguments
 ///
 /// * `provider_id` - The provider that gets the request
-pub(crate) fn needs_reasoning_off(provider_id: &ProviderId) -> bool {
-    is_local_server(provider_id)
-        || *provider_id == ProviderId::ZAI
-        || *provider_id == ProviderId::ZAI_CODING
+/// * `model_id` - The model that gets the request
+/// * `advertised` - Whether the model list of the provider says that the model
+///   accepts the effort `none`
+pub(crate) fn needs_reasoning_off(
+    provider_id: &ProviderId,
+    model_id: &ModelId,
+    advertised: bool,
+) -> bool {
+    let id = provider_id;
+    is_local_server(id)
+        || *id == ProviderId::ZAI
+        || *id == ProviderId::ZAI_CODING
+        || id.as_ref() == "deepseek"
+        || (*id == ProviderId::OPENCODE_GO && model_id.as_str() == "deepseek-v4-flash")
+        || (*id == ProviderId::NVIDIA && is_nvidia_switch_model(model_id))
+        || (*id == ProviderId::GITHUB_COPILOT && advertised)
+        || (*id == ProviderId::REQUESTY && advertised && !model_id.as_str().contains("claude"))
+}
+
+/// Checks if NVIDIA documents for its hosted endpoint that `enable_thinking`
+/// in `chat_template_kwargs` turns thinking off for the model.
+fn is_nvidia_switch_model(model_id: &ModelId) -> bool {
+    matches!(
+        model_id.as_str(),
+        "nvidia/nemotron-3-ultra-550b-a55b"
+            | "nvidia/nemotron-3.5-super-vl-120b-a12b"
+            | "nvidia/nemotron-3.5-bolt-e4b"
+    )
 }
 
 /// Checks if the provider is a local server.
@@ -202,9 +238,7 @@ fn is_local_server(provider_id: &ProviderId) -> bool {
 fn turns_local_reasoning_off(provider: &Provider<Url>, request: &Request) -> bool {
     is_local_server(&provider.id)
         && !(provider.id.as_ref() == "vllm" && when_model("gpt-oss")(request))
-        && request.reasoning.as_ref().is_some_and(|reasoning| {
-            reasoning.enabled == Some(false) || reasoning.effort == Some(Effort::None)
-        })
+        && is_reasoning_off(request)
 }
 
 /// Checks if provider is Xiaomi MiMo, which requires reasoning to be replayed
@@ -239,7 +273,7 @@ mod tests {
     use std::collections::HashMap;
     use std::str::FromStr;
 
-    use forge_domain::{ModelId, ReasoningConfig};
+    use forge_domain::{Effort, ReasoningConfig};
     use url::Url;
 
     use super::*;
@@ -1226,6 +1260,35 @@ mod tests {
 
         assert_eq!(actual.reasoning_effort, Some("none".to_string()));
         assert_eq!(actual.reasoning, None);
+    }
+
+    #[test]
+    fn test_nvidia_turns_thinking_off_with_the_chat_template() {
+        let provider = Provider { id: ProviderId::NVIDIA, ..vllm("key") };
+        let fixture = |model: &str, effort: Effort| {
+            let request = Request::default()
+                .model(ModelId::new(model))
+                .reasoning(ReasoningConfig::default().effort(effort));
+            let request = ProviderPipeline::new(&provider, false).transform(request);
+            let request = serde_json::to_value(request).unwrap();
+            ["chat_template_kwargs", "reasoning_effort", "reasoning"]
+                .map(|field| request.get(field).cloned())
+        };
+
+        let actual = [
+            fixture("nvidia/nemotron-3-ultra-550b-a55b", Effort::None),
+            fixture("nvidia/nemotron-3-ultra-550b-a55b", Effort::High),
+        ];
+
+        let expected = [
+            [
+                Some(serde_json::json!({"enable_thinking": false})),
+                None,
+                None,
+            ],
+            [None, Some(serde_json::json!("high")), None],
+        ];
+        assert_eq!(actual, expected);
     }
 
     #[test]

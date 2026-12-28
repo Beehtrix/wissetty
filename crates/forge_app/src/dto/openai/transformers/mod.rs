@@ -7,6 +7,7 @@ mod make_openai_compat;
 mod make_xai_compat;
 mod minimax;
 mod normalize_tool_schema;
+mod nvidia_reasoning;
 mod pipeline;
 mod reasoning_content;
 mod reasoning_field;
