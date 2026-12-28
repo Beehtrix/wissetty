@@ -1,7 +1,7 @@
 # 0016: The status line shows the speed while an answer is streamed
 
 - **Date:** 2026-12-28
-- **Status:** in force
+- **Status:** replaced by [0017](0017-2026-12-28-last-known-speed.md)
 - **Source:** [#241](https://github.com/aigent-ist/wissetty/issues/241)
 
 ## Decision

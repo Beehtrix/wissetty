@@ -4379,7 +4379,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                 self.spinner.set_status(status.parts());
             }
             ChatResponse::GenerationSpeed { speed } => {
-                status.speed = speed;
+                status.set_speed(speed);
                 self.spinner.set_status(status.parts());
             }
             ChatResponse::SubagentGenerationSpeed { conversation_id, speed } => {

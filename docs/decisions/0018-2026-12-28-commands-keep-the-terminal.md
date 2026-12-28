@@ -1,4 +1,4 @@
-# 0017: Commands of the agent keep the terminal
+# 0018: Commands of the agent keep the terminal
 
 - **Date:** 2026-12-28
 - **Status:** in force
