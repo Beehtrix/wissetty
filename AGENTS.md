@@ -156,7 +156,7 @@ A change that users can see must update the matching page in `docs/` in the same
 
 ## Issues
 
-- Use the `create-issue` skill to report a bug or propose a feature. If your build or your tool does not have it, follow `crates/forge_repo/src/skills/create-issue/SKILL.md`.
+- Use the `create-issue` skill to report a bug or propose a feature. If your tool does not find it, follow `.wissetty/skills/create-issue/SKILL.md`.
 - Never describe an unfixed vulnerability in a public issue. Follow `SECURITY.md`.
 
 ## Refactoring
