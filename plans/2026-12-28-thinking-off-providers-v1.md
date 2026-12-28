@@ -1,50 +1,51 @@
-# Send "thinking off" to DeepSeek, Requesty, Copilot and NVIDIA
+# Send "thinking off" to DeepSeek, OpenCode Go, Requesty, Copilot and NVIDIA
 
 ## Objective
 
-Issue #182: when the user turns thinking off, the request to some providers says nothing about it, so the model thinks anyway. Pull request #260 fixed z.ai. This plan sends the setting to DeepSeek, Requesty, GitHub Copilot and NVIDIA, but only where the documentation of the provider says that the value is accepted and means "off".
+Issue #182: when the user turns thinking off, the request to some providers says nothing about it, so the model thinks anyway. Pull request #260 fixed z.ai. This plan sends the setting to the other providers of the issue, but only for models where there is evidence that the value is accepted and turns thinking off or down.
 
 ## Out of Scope
 
 - Providers that the issue excludes: the OpenAI Responses API of OpenAI and Codex, and OpenRouter.
 - Changes to effort levels other than "off".
-- DeepSeek models on OpenCode Go: its catalogue lists no `none` for them, and no other switch is confirmed.
+- Known limits: DeepSeek V4 Pro on OpenCode Go, Claude on Requesty, NVIDIA models other than Nemotron 3 and Copilot models that do not advertise `none` get the same request as before.
 
 ## Status
 
-- **Done:** research of the provider documentation.
-- **Next:** review of the plan, then task 1.
+- **Done:** research of the provider documentation, first review.
+- **Next:** second review, then task 1.
 - **Open questions:** none.
 
 ## Implementation Plan
 
-- [ ] 1. In `crates/forge_app/src/dto/openai/transformers/pipeline.rs` add DeepSeek, Requesty and NVIDIA to `needs_reasoning_off`. `SetReasoningEffort` already writes `reasoning_effort: none`, which is right for DeepSeek and for Requesty models other than Claude. Proof: a pipeline test for DeepSeek and one for a Requesty model, and the orchestrator test `test_only_some_providers_are_told_that_reasoning_is_off` with the new providers.
-- [ ] 2. In the same file do not apply `SetReasoningEffort` when thinking is off, the provider is Requesty and the model id contains `claude`. The leftover `reasoning` is already removed later by `MakeOpenAiCompat`. Proof: a pipeline test that such a request has neither field, and that an effort other than off is still sent.
-- [ ] 3. Add an optional `chat_template_kwargs` field to `Request` in `crates/forge_app/src/dto/openai/request.rs`. For NVIDIA with thinking off, a small transformer sends `enable_thinking: false` in it when the model id contains `nemotron-3`, and `SetReasoningEffort` is not applied for any NVIDIA model. Proof: pipeline tests for a Nemotron 3 model, for another NVIDIA model (no field at all) and for an effort other than off (unchanged).
-- [ ] 4. Add a flag to `Model` in `crates/forge_domain/src/model.rs` that says that the model accepts the effort `none`, with a serde default because model lists are cached on disk. Fill it in `crates/forge_app/src/dto/openai/copilot_model.rs` from the effort levels that Copilot advertises. Proof: conversion tests with and without `none` in the list, and a test that an entry without the flag can be read.
-- [ ] 5. In `execute_chat_turn` in `crates/forge_app/src/orch.rs` keep the setting for GitHub Copilot when the current model has the flag, as the effort `none`. The Responses API path reads only the effort, so `enabled: false` alone, or together with an effort, would not turn thinking off. Proof: orchestrator tests for a Copilot model with the flag, with `enabled: false` and an effort of `high`, and for one without the flag.
-- [ ] 6. Update the paragraph on effort in `docs/providers.md`: which providers are told that thinking is off, and the known limits. Proof: compare it with the code of tasks 1 to 5.
+- [ ] 1. In `crates/forge_app/src/dto/openai/transformers/pipeline.rs` give `needs_reasoning_off` the model id as a second argument and add: DeepSeek; OpenCode Go for `deepseek-v4-flash`; Requesty for models without `claude` in the id; NVIDIA for models with `nemotron-3` in the id. For all of them except NVIDIA the existing `SetReasoningEffort` already writes `reasoning_effort: none`. Proof: the orchestrator test `test_only_some_providers_are_told_that_reasoning_is_off` covers each provider with a model that is told and, where there is one, a model that is not.
+- [ ] 2. Add an optional `chat_template_kwargs` field to `Request` in `crates/forge_app/src/dto/openai/request.rs`. When thinking is off for a Nemotron 3 model on NVIDIA, a small transformer writes `enable_thinking: false` there and removes the reasoning setting, so that `SetReasoningEffort` adds nothing. `SetReasoningEffort` stays in place for NVIDIA, so other efforts are sent as today. Proof: pipeline tests with thinking off and with the effort `high`.
+- [ ] 3. Add a flag to `Model` in `crates/forge_domain/src/model.rs` that says that the model accepts the effort `none`, with a serde default because model lists are cached on disk. Fill it in `crates/forge_app/src/dto/openai/copilot_model.rs` from the effort levels that Copilot advertises. Proof: conversion tests with and without `none` in the list, and a test that an entry without the flag can be read.
+- [ ] 4. In `execute_chat_turn` in `crates/forge_app/src/orch.rs` keep the setting for GitHub Copilot when the current model has the flag, as the effort `none`. The Responses API path reads only the effort, so `enabled: false` with the effort `high` would turn thinking on. Proof: orchestrator tests for a Copilot model with the flag, with `enabled: false` and the effort `high`, and for one without the flag.
+- [ ] 5. Update the paragraph on effort in `docs/providers.md`: which providers are told that thinking is off, and the known limits. Proof: compare it with the code of tasks 1 to 4.
 
 ## Verification Criteria
 
-- With thinking off, DeepSeek and Requesty (not Claude) get `reasoning_effort: none`, Nemotron 3 on NVIDIA gets `enable_thinking: false`, and Copilot models that advertise `none` get the effort `none`.
-- With thinking off, all other models of these providers get the same request as before.
+- With thinking off, DeepSeek, DeepSeek V4 Flash on OpenCode Go and Requesty (not Claude) get `reasoning_effort: none`, Nemotron 3 on NVIDIA gets `enable_thinking: false`, and Copilot models that advertise `none` get the effort `none`.
+- With thinking off, the known limits above get the same request as before.
 - With thinking on, no request changes.
 - All checks of `run-quality-check` pass.
 
 ## Decisions
 
 - DeepSeek documents `none` as a value of `reasoning_effort` that disables thinking, so its `thinking` object is not needed.
-- Requesty converts `none` for Claude models into a thinking budget of 1024 tokens, which turns thinking on. Saying nothing is right there.
+- OpenCode Go: a user checked `reasoning_effort: none` for V4 Flash against the live gateway (anomalyco/opencode, issue 27555). There is no such check for V4 Pro.
+- Requesty documents that `none` works with all models and disables reasoning or uses the smallest effort. Where a model cannot stop thinking (128 tokens on Gemini Pro, `low` on an OpenAI model it does not know) this is still the closest to what the user asked for, and less than the default that applies when nothing is sent. Claude is the exception: `none` becomes a budget of 1024 tokens, while thinking is off when nothing is sent.
 - Copilot checks the effort for each model and answers with status 400 when it is not listed. The list that Copilot sends decides, not model names in the code.
-- NVIDIA documents `chat_template_kwargs` with `enable_thinking` for the Nemotron 3 family. For its other models no common switch is documented.
-- No provider was called with a real key. The values come from documentation.
+- `raise_unsupported_gpt6_effort` stays as it is. The GPT-6 models known to advertise `none` are the ones it lets through; for any other the result is `low`, not an error. Skipping it for Copilot would let titles, which do not pass the orchestrator, send `none` to models that reject it.
+- NVIDIA documents `chat_template_kwargs` with `enable_thinking` for the Nemotron 3 models. For its other models no common switch is documented.
+- No provider was called with a real key.
 
 ## Potential Risks and Mitigations
 
-1. **[NVIDIA rejects the new field for a future Nemotron 3 model]**
+1. **A future Nemotron 3 model on NVIDIA rejects the new field**
    Mitigation: it is sent only when the user turns thinking off, and only for this family.
-2. **[A cached Copilot model list has no flag yet]**
+2. **A cached Copilot model list has no flag yet**
    Mitigation: the default is "not accepted", so the request stays as before until the list is loaded again.
 
 ## Alternative Approaches
