@@ -59,16 +59,19 @@ Wissetty runs on:
 | macOS | Apple silicon, Intel |
 | Windows 10 or newer | x86-64, ARM64 |
 
-Build it from source with [Git](https://git-scm.com/) and a [Rust toolchain](https://rustup.rs/). The commands are the same on all three systems, also in PowerShell:
+On Linux and macOS:
 
 ```bash
-git clone https://github.com/aigent-ist/wissetty.git
-cd wissetty
-cargo install --locked --path crates/forge_main
-wissetty --version
+curl -fsSL https://raw.githubusercontent.com/aigent-ist/wissetty/main/scripts/install.sh | sh
 ```
 
-You also need a C compiler: see [what to install on your system](docs/getting-started.md#prepare-your-system). [Getting started](docs/getting-started.md) also covers Nix, updating and removal.
+On Windows, or anywhere with Node.js:
+
+```bash
+npm install -g @wissetty/cli
+```
+
+[Getting started](docs/getting-started.md#install-wissetty) also covers Homebrew, Windows without npm, Android (Termux), building from source, updating and removal.
 
 ## Quickstart
 
