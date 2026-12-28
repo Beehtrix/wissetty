@@ -47,11 +47,14 @@ impl ForgeAPI<ForgeServices<ForgeRepo<ForgeInfra>>, ForgeRepo<ForgeInfra>> {
     /// # Arguments
     /// * `cwd` - The working directory path for environment and file resolution
     /// * `config` - Pre-read application configuration (from startup)
-    pub fn init(cwd: PathBuf, config: ForgeConfig) -> Self {
+    ///
+    /// # Errors
+    /// Returns an error if the conversation database cannot be opened.
+    pub fn init(cwd: PathBuf, config: ForgeConfig) -> Result<Self> {
         let infra = Arc::new(ForgeInfra::new(cwd, config));
-        let repo = Arc::new(ForgeRepo::new(infra.clone()));
+        let repo = Arc::new(ForgeRepo::new(infra.clone())?);
         let app = Arc::new(ForgeServices::new(repo.clone()));
-        ForgeAPI::new(app, repo)
+        Ok(ForgeAPI::new(app, repo))
     }
 }
 

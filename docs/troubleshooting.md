@@ -35,6 +35,8 @@ To see exactly what is sent, set `debug_requests` to a file path, repeat the pro
 
 ## Missing conversations or commands
 
+- **`The database … is damaged`:** `.wissetty.db` in the data directory cannot be read. Close Wissetty and move the file to another directory, together with `.wissetty.db-wal` and `.wissetty.db-shm` if they exist. Wissetty then starts with an empty database. Keep the old files, because they contain your conversations and SQLite tools may be able to recover them.
+- **`Failed to open the database …`:** another process may be using the file, or you may not write to it. Wissetty tries again for more than a minute before it shows this message. Close other Wissetty processes and check the permissions of the file and its directory.
 - **A conversation is missing from the list:** lists show only conversations of the current directory. Change to the directory where you started it, or open it by its ID with `wissetty conversation resume <id>`.
 - **Deleting reports that a conversation does not belong to this directory:** run the command in the directory where you started the conversation.
 - **Your agent, skill or command is missing:** start Wissetty in the root directory of the project, not below it, because only the directories listed in [Discovery and precedence](customization.md#discovery-and-precedence) are read. Then run `wissetty agent list` or `wissetty cmd list --custom`: a warning names every agent or command file that was left out because it is invalid, and the reason.
