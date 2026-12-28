@@ -13,6 +13,7 @@ mod release_draft_pr;
 mod release_publish_job;
 mod sign_off_job;
 mod skill_test_job;
+mod title_check_job;
 
 pub use bash_test_job::*;
 pub use draft_release_update_job::*;
@@ -27,3 +28,4 @@ pub use release_draft_pr::*;
 pub use release_publish_job::*;
 pub use sign_off_job::*;
 pub use skill_test_job::*;
+pub use title_check_job::*;

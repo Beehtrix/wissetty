@@ -12,6 +12,7 @@ mod release_drafter;
 mod release_publish;
 mod sign_off;
 mod stale;
+mod title;
 
 pub use all_targets::*;
 pub use audit::*;
@@ -25,3 +26,4 @@ pub use release_drafter::*;
 pub use release_publish::*;
 pub use sign_off::*;
 pub use stale::*;
+pub use title::*;
