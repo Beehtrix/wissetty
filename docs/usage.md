@@ -147,9 +147,9 @@ While the agent works, a line below the waiting animation shows what it uses, al
   - During an answer it is an estimate over the last 5 seconds, marked with `~` and updated about once per second. It counts characters, so it can be too low, above all for code and when the provider hides the reasoning.
   - After an answer it is exact: the tokens that the provider reported, divided by the time from the first to the last one. It stays until an agent generates again.
   - While several subagents generate, it is their sum and average, for example `~185 tok/s (~62 per agent)`. Agents that wait for a tool, their own subagents or the server do not count.
-  - It is left out when it is not known, for example when an answer arrives in one piece or takes less than half a second.
+  - When it is not known, for example when an answer arrives in one piece, takes less than half a second or stalls, the last known speed stays, also when it is an estimate. Before the first known speed it is left out.
 - At 100% the compaction runs before the next request. It can still wait, if it would free too little.
-- In a narrow terminal parts are left out, first the directory, the branch, the model and the speed, last the subagents. Unknown values are left out too.
+- In a narrow terminal parts are left out, first the directory, the branch, the model, the average per agent and the speed, last the subagents. Unknown values are left out too.
 
 ## Attach files and images
 

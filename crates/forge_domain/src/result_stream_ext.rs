@@ -82,7 +82,7 @@ impl ResultStreamExt<anyhow::Error> for crate::BoxStream<ChatCompletionMessage, 
                 message = self.next() => message,
                 _ = speed_ticks.tick(), if sender.is_some() => {
                     let speed = meter.live(Instant::now());
-                    // An unknown speed only replaces one of this answer. When
+                    // An unknown speed only ends the one of this answer. When
                     // the receiver is busy, the next tick sends a newer value.
                     if (speed.is_some() || is_speed_sent)
                         && let Some(sender) = &sender
