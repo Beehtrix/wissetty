@@ -20,7 +20,7 @@ eval "$(wissetty zsh plugin)"   # the : commands, completion and highlighting
 eval "$(wissetty zsh theme)"    # agent, model and token usage in the right prompt
 ```
 
-Load Wissetty after your other ZSH plugins, so below the line that loads Oh My Zsh or `zsh-autosuggestions`. In the other order the grey suggestion of `zsh-autosuggestions` stays on the screen after you press Enter.
+Load Wissetty after your other ZSH plugins, so below the line that loads Oh My Zsh or `zsh-autosuggestions`. In the other order the grey suggestion of `zsh-autosuggestions` stays on the screen after you press Enter. A plugin that gives Tab another function, such as `fzf-tab`, must also come first; Wissetty then starts it for everything that is not a `:` command or a file after `@`.
 
 Optional: with [`bat`](https://github.com/sharkdp/bat) 0.20 or newer installed as `bat`, file previews have syntax highlighting. `wissetty zsh doctor` also looks for [`fd`](https://github.com/sharkdp/fd), but Wissetty lists files without it.
 
@@ -54,6 +54,7 @@ To attach a file, type `@` and part of its name and press Tab, or write `@[path]
 | --- | --- |
 | Tab after `:` | Choose a command |
 | Tab after `@` | Choose a file |
+| Tab elsewhere | What Tab did before the plugin was loaded, normally the completion of ZSH |
 | Enter | Run the line |
 | Alt+: or Alt+; | Put `:` before the typed text, to send it as a prompt |
 | Alt+E | Open the typed text in your editor, like `:edit`. A command such as `:sage` before the text is kept. |

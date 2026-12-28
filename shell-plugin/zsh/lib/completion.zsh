@@ -43,6 +43,7 @@ function forge-completion() {
         return 0
     fi
     
-    # Fall back to default completion
-    zle expand-or-complete
+    # Everything else goes to the widget that was on Tab before. `-w` lets it act
+    # as if the key had started it.
+    zle "${_WISSETTY_TAB_WIDGET:-expand-or-complete}" -w
 }

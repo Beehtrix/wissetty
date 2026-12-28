@@ -558,7 +558,19 @@ function forge-edit-line() {
     fi
     return $action_status
 }
+typeset -g _WISSETTY_TAB_WIDGET
+function _forge_capture_tab_widget() {
+    [[ -n "$_WISSETTY_TAB_WIDGET" ]] && return 0
+    local binding="$(bindkey '^I')"
+    local widget="${binding#* }"
+    [[ "$widget" == (forge-completion|undefined-key) ]] && return 0
+    if (( ${+widgets[$widget]} )); then
+        _WISSETTY_TAB_WIDGET="$widget"
+    fi
+    return 0
+}
 function _forge_apply_keybindings() {
+    _forge_capture_tab_widget
     zle -N bracketed-paste forge-bracketed-paste
     bindkey '^M' forge-accept-line
     bindkey '^J' forge-accept-line
@@ -599,7 +611,7 @@ function forge-completion() {
         zle reset-prompt
         return 0
     fi
-    zle expand-or-complete
+    zle "${_WISSETTY_TAB_WIDGET:-expand-or-complete}" -w
 }
 typeset -gh _WISSETTY_BIN="${WISSETTY_BIN:-wissetty}"
 if [[ -z "$WISSETTY_BIN" && "${FORGE_BIN:t}" == wissetty* ]]; then

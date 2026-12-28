@@ -82,9 +82,30 @@ function forge-edit-line() {
     return $action_status
 }
 
+# Widget that Tab started before this plugin was loaded, for example fzf-tab
+typeset -g _WISSETTY_TAB_WIDGET
+
+# Remembers the widget on Tab. Only the first one counts: later the key belongs to
+# forge-completion, or to a widget that calls it, and both would start a loop.
+function _forge_capture_tab_widget() {
+    [[ -n "$_WISSETTY_TAB_WIDGET" ]] && return 0
+
+    # bindkey prints: "^I" <widget>
+    local binding="$(bindkey '^I')"
+    local widget="${binding#* }"
+    [[ "$widget" == (forge-completion|undefined-key) ]] && return 0
+
+    # A key can also be bound to a text, which is not a widget
+    if (( ${+widgets[$widget]} )); then
+        _WISSETTY_TAB_WIDGET="$widget"
+    fi
+    return 0
+}
+
 # Re-applied after zsh-vi-mode's `zvm_init` precmd hook, which rebuilds the
 # main/viins/vicmd keymaps and otherwise silently clobbers these bindings.
 function _forge_apply_keybindings() {
+    _forge_capture_tab_widget
     zle -N bracketed-paste forge-bracketed-paste
     bindkey '^M' forge-accept-line
     bindkey '^J' forge-accept-line

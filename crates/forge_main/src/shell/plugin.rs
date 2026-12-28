@@ -210,6 +210,25 @@ mod tests {
         assert_eq!(actual, expected);
     }
 
+    /// The widget must be read before Tab gets its new binding, and never be
+    /// `forge-completion` itself, which would start a loop.
+    #[cfg(not(windows))]
+    #[test]
+    fn test_zsh_plugin_keeps_the_previous_tab_widget() {
+        let fixture = Shell::Zsh.plugin().unwrap();
+
+        let actual = [
+            "function _forge_apply_keybindings() {\n    _forge_capture_tab_widget\n",
+            "[[ -n \"$_WISSETTY_TAB_WIDGET\" ]] && return 0",
+            "[[ \"$widget\" == (forge-completion|undefined-key) ]] && return 0",
+            "zle \"${_WISSETTY_TAB_WIDGET:-expand-or-complete}\" -w\n",
+        ]
+        .map(|part| fixture.contains(part));
+
+        let expected = [true, true, true, true];
+        assert_eq!(actual, expected);
+    }
+
     /// The plugin text without the clap completions, which change with every
     /// CLI option.
     #[cfg(not(windows))]
