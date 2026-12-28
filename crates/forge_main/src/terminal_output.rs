@@ -1,8 +1,10 @@
 //! Reads the last lines of the user's own tmux pane for the shell plugins.
 
 /// Largest number of lines that are sent
+#[cfg(any(unix, test))]
 const MAX_LINES: usize = 100;
 /// Largest size in bytes that is sent
+#[cfg(any(unix, test))]
 const MAX_BYTES: usize = 16 * 1024;
 
 /// Returns the last lines of the tmux pane in which the user typed the prompt.
