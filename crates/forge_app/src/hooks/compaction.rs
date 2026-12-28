@@ -1,15 +1,16 @@
 use async_trait::async_trait;
-use forge_domain::{Agent, Conversation, Environment, EventData, EventHandle, ResponsePayload};
+use forge_domain::{Agent, Conversation, Environment, EventData, EventHandle, RequestPayload};
 use tracing::{debug, info};
 
 use crate::compact::Compactor;
 
 /// Hook handler that performs context compaction when needed
 ///
-/// This handler checks if the conversation context has grown too large
-/// and compacts it according to the agent's compaction configuration.
-/// The handler mutates the conversation's context in-place if compaction
-/// is triggered.
+/// It runs before each request, when the results of the last tool calls are
+/// already part of the context. This handler checks if the conversation context
+/// has grown too large and compacts it according to the agent's compaction
+/// configuration. The handler mutates the conversation's context in-place if
+/// compaction is triggered.
 #[derive(Clone)]
 pub struct CompactionHandler {
     agent: Agent,
@@ -28,10 +29,10 @@ impl CompactionHandler {
 }
 
 #[async_trait]
-impl EventHandle<EventData<ResponsePayload>> for CompactionHandler {
+impl EventHandle<EventData<RequestPayload>> for CompactionHandler {
     async fn handle(
         &self,
-        _event: &EventData<ResponsePayload>,
+        _event: &EventData<RequestPayload>,
         conversation: &mut Conversation,
     ) -> anyhow::Result<()> {
         if let Some(context) = &conversation.context {
@@ -62,9 +63,8 @@ impl EventHandle<EventData<ResponsePayload>> for CompactionHandler {
 mod tests {
     use forge_config::ForgeConfig;
     use forge_domain::{
-        AgentId, ChatCompletionMessageFull, Compact, Context, ContextMessage, FinishReason,
-        MessageEntry, ModelId, ProviderId, Role, TokenCount, ToolCallFull, ToolCallId, ToolResult,
-        Usage,
+        AgentId, Compact, Context, ContextMessage, MessageEntry, ModelId, ProviderId, Role,
+        TextMessage, TokenCount, ToolCallFull, ToolCallId, ToolResult, Usage,
     };
     use pretty_assertions::assert_eq;
     use serde_json::json;
@@ -73,10 +73,11 @@ mod tests {
     use crate::agent::AgentExt;
 
     /// A run of an agent that reads files, with the order of the orchestrator:
-    /// the hook runs before the response and its results are appended
+    /// the hook runs before each request, then the response and its results are
+    /// appended
     struct Run {
         handler: CompactionHandler,
-        event: EventData<ResponsePayload>,
+        event: EventData<RequestPayload>,
         conversation: Conversation,
         /// Number of parallel tool calls in each response
         calls: usize,
@@ -93,16 +94,6 @@ mod tests {
             )
             .compact(compact);
             let environment: Environment = Faker.fake();
-            let response = ChatCompletionMessageFull {
-                content: String::new(),
-                thought_signature: None,
-                reasoning: None,
-                tool_calls: vec![],
-                reasoning_details: None,
-                usage: Usage::default(),
-                finish_reason: Some(FinishReason::ToolCalls),
-                phase: None,
-            };
             let context = Context::default()
                 .add_message(ContextMessage::system("s".repeat(20_000)))
                 .add_message(ContextMessage::user("Do the task", None));
@@ -111,7 +102,7 @@ mod tests {
                 event: EventData::new(
                     agent.clone(),
                     ModelId::new("test-model"),
-                    ResponsePayload::new(response),
+                    RequestPayload::new(0),
                 ),
                 handler: CompactionHandler::new(agent, environment),
                 conversation: Conversation::generate().context(context),
@@ -253,7 +244,8 @@ mod tests {
             actual.push(kept(&before, fixture.messages()));
         }
 
-        let expected = vec![160, 100, 6, 0, 150];
+        // Without a retention window, the last call and its new result stay
+        let expected = vec![160, 100, 6, 2, 150];
         assert_eq!(actual, expected);
     }
 
@@ -262,21 +254,102 @@ mod tests {
         // The estimate of the messages stays far below the limit
         let mut fixture = Run::new(fixture_configured(6, 0.5), 1);
         (0..95).for_each(|_| fixture.append());
-        let context = fixture.conversation.context.as_mut().unwrap();
+        report_usage(&mut fixture, 120_000);
+
+        // The usage from before the compaction must not start another one
+        let actual = [fixture.hook().await, fixture.hook().await];
+
+        let expected = [true, false];
+        assert_eq!(actual, expected);
+    }
+
+    /// Sets the tokens that the provider reported for the last answer
+    fn report_usage(run: &mut Run, tokens: usize) {
+        let context = run.conversation.context.as_mut().unwrap();
         let answer = context
             .messages
             .iter_mut()
             .rfind(|entry| entry.has_role(Role::Assistant))
             .unwrap();
         answer.usage = Some(Usage {
-            total_tokens: TokenCount::Actual(120_000),
+            total_tokens: TokenCount::Actual(tokens),
             ..Default::default()
         });
+    }
 
-        // The usage from before the compaction must not start another one
-        let actual = [fixture.hook().await, fixture.hook().await];
+    #[tokio::test]
+    async fn test_token_limit_goes_beyond_the_eviction_window() {
+        // 60 responses with about 500 tokens each and the system prompt are
+        // estimated as 35,000 tokens
+        let mut actual = vec![];
+        for reported in [110_000, 200_000, 600_000] {
+            let mut fixture = Run::new(fixture_configured(6, 0.2), 1);
+            (0..60).for_each(|_| fixture.append());
+            report_usage(&mut fixture, reported);
+            let before = fixture.messages().to_vec();
 
-        let expected = [true, false];
+            fixture.hook().await;
+
+            assert!(has_complete_tool_calls(fixture.messages()));
+            actual.push(kept(&before, fixture.messages()));
+        }
+
+        // The share of 0.2 would keep 96 messages, but free too little. The
+        // last limit cannot be reached, so only the retention window stays
+        let expected = vec![72, 48, 6];
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_no_eviction_window_turns_the_compaction_off() {
+        let mut fixture = Run::new(fixture_configured(6, 0.0), 1);
+        (0..60).for_each(|_| fixture.append());
+        report_usage(&mut fixture, 200_000);
+
+        let actual = fixture.hook().await;
+
+        let expected = false;
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_unreachable_limit_does_not_compact_before_every_request() {
+        // The provider always reports more than the limit, whatever is
+        // summarized
+        let mut fixture = Run::new(fixture_configured(6, 0.5), 1);
+        let mut actual = vec![];
+        for request in 0..200 {
+            if fixture.hook().await {
+                actual.push(request);
+            }
+            fixture.append();
+            report_usage(&mut fixture, 150_000);
+        }
+
+        // A tenth of the limit are 20 responses
+        assert!(actual.len() > 5);
+        assert!(intervals(&actual).iter().all(|requests| *requests >= 15));
+    }
+
+    #[tokio::test]
+    async fn test_new_attachments_are_kept_until_they_are_answered() {
+        let compact = Compact::new()
+            .retention_window(0_usize)
+            .eviction_window(1.0)
+            .token_threshold(20_000_usize);
+        let mut fixture = Run::new(compact, 1);
+        (0..60).for_each(|_| fixture.append());
+        fixture.prompt();
+        let context = fixture.conversation.context.take().unwrap();
+        let attachment = TextMessage::new(Role::User, "attached file").droppable(true);
+        fixture.conversation.context = Some(context.add_message(ContextMessage::Text(attachment)));
+        let before = fixture.messages().to_vec();
+
+        fixture.hook().await;
+        let actual = kept(&before, fixture.messages());
+
+        // The last call with its result, the prompt and its attachment
+        let expected = 4;
         assert_eq!(actual, expected);
     }
 

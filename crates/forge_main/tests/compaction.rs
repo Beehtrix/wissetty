@@ -268,16 +268,14 @@ fn test_automatic_compactions_are_spaced_and_keep_the_recent_half() {
             continue;
         }
         compactions.push(index);
-        // The compaction runs before the last response is added, so the
-        // messages of `before` are the ones it saw
-        assert!(before.len() >= 40);
-        let kept = before
-            .iter()
-            .filter(|message| message["role"] == "tool" && after.contains(message))
-            .count();
+        // The compaction runs before the request, so it also saw the answer to
+        // `before` and its one or two results
+        let new_results = if index % 3 == 0 { 2 } else { 1 };
+        assert!(before.len() + 1 + new_results >= 40);
         let results = |messages: &[Value]| layout(messages).matches('t').count();
-        assert!(kept * 2 >= results(before), "{}", layout(after));
-        assert!(kept < results(before), "{}", layout(after));
+        let (all, kept) = (results(before) + new_results, results(after));
+        assert!(kept * 2 >= all, "{}", layout(after));
+        assert!(kept < all, "{}", layout(after));
         // The prompt stays, with a single summary behind it
         assert!(layout(after).starts_with("ssuSa"), "{}", layout(after));
     }

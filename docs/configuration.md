@@ -123,8 +123,8 @@ Wissetty builds the summary itself from the messages and tool calls, without ano
 | `token_threshold_percentage` | none | The same as a share of the model's context, 0 to 1. The lower limit applies. |
 | `message_threshold` | `200` | Compact when the conversation reaches this number of messages |
 | `turn_threshold` | none | Compact when the conversation reaches this number of user messages. The summary counts as a user message. |
-| `retention_window` | `6` | Number of recent messages that are not summarised |
-| `eviction_window` | `0.5` | Largest share of the context that an automatic compaction summarises, 0 to 1. It is measured in tokens from the first answer of the agent on, so the system prompt, the first prompt and an earlier summary do not count. `0` turns automatic compaction off. |
+| `retention_window` | `6` | Number of recent messages that are never summarised |
+| `eviction_window` | `0.5` | Usual share of the context that an automatic compaction summarises, 0 to 1. It summarises more if the context would stay above `token_threshold`. It is measured in tokens from the first answer of the agent on, so the system prompt, the first prompt and an earlier summary do not count. `0` turns automatic compaction off. |
 | `on_turn_end` | `false` | Compact at every new prompt |
 
 - A conversation has one summary. Each compaction continues it and keeps it below a quarter of `token_threshold`, or below 25,000 tokens without this limit. Both numbers are estimates.
@@ -132,10 +132,11 @@ Wissetty builds the summary itself from the messages and tool calls, without ano
 - In the summary, a message or answer of yours above 2,000 characters loses its middle and a command is cut to 200 characters.
 - With a `token_threshold` of a few thousand tokens or less, the summary has room for only a few entries.
 - For `token_threshold`, the tokens that the provider counted for the last answer apply, with the system prompt and the tool definitions, plus an estimate of the newer messages. Without a count of the provider, all messages are estimated.
-- An automatic compaction respects both windows; the one that keeps more messages applies. `/compact` uses only `retention_window`.
+- The limits are checked before each request to the model, when the results of the last tool calls are already part of the conversation.
+- An automatic compaction summarises the share of `eviction_window`. If the context would still not be below `token_threshold`, it summarises more old messages, until it is or until only protected messages are left: those of `retention_window` and those that the model has not answered yet, such as new tool results. `/compact` uses only `retention_window`.
 - A tool call always stays together with its results, so a few more messages can be kept.
 - When a limit is reached, Wissetty compacts only if this lowers the number of tokens, messages or turns by at least a tenth of that limit. Otherwise it waits until the conversation has grown, so that a compaction does not follow after every answer.
-- With a very small `eviction_window` or a very large `retention_window`, the conversation can therefore grow far beyond the limits. Use `/compact` in this case.
+- The conversation can still grow beyond `token_threshold`: with a very large `retention_window`, system prompt or first prompt, or when the results of one step are very large. New messages are only estimated until the next answer, so a request can also be somewhat larger than the limit.
 - The token reduction that `/compact` reports is an estimate for the messages only. Each request also contains the tool definitions, which stay the same, so the whole request shrinks by a smaller share.
 - An [agent](customization.md) can set its own values under `compact`. Values that it does not set come from here.
 
