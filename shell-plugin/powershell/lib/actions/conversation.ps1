@@ -93,11 +93,11 @@ function _wissetty_action_conversation_rename([string]$Text) {
     if (-not $name) {
         $id = _wissetty_select conversation
         if (-not $id) { return }
-        $name = Read-Host 'Enter new name'
-        if (-not $name) {
-            _wissetty_log error 'No name provided, rename cancelled'
-            return
-        }
+        # Put the command with the current name into the command line to edit it
+        $lines = (_wissetty_query conversation, stats, $id, --porcelain) -split '\r?\n'
+        $title = @(@($lines) -match '^conversation +title +')[0] -replace '^conversation +title +'
+        $script:Prefill = ":conversation-rename $id $title"
+        return
     } elseif ($name -match '(?s)^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\s+(.*))?$') {
         # Only a first word in the form of an ID selects another conversation
         $id, $name = $Matches[1], $Matches[2]

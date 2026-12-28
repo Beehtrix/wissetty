@@ -150,6 +150,7 @@ function forge-accept-line() {
     _forge_osc133_emit "C"
     _forge_begin_output
     
+    local typed_buffer="$BUFFER"
     # Dispatch to appropriate action handler using pattern matching
     case "$user_action" in
         conversation-new|new|n)
@@ -268,7 +269,8 @@ function forge-accept-line() {
     
     # Clear the command line after all actions complete, so that each action
     # does not have to call _forge_reset
-    # Exceptions: editor, commit-preview, and suggest actions return early as they intentionally modify BUFFER
-    _forge_reset
+    # Exceptions: editor, commit-preview, and suggest actions return early as they intentionally modify BUFFER,
+    # and rename without a name puts a command to edit into it
+    [[ "$BUFFER" != "$typed_buffer" ]] || _forge_reset
     return $action_status
 }

@@ -75,7 +75,7 @@ Conversation:
 | `:conversation-tree`, `:ct` | Switch to a conversation started by a sub-agent of the current one |
 | `:conversation-clone [id]`, `:clone` | Copy a conversation and switch to the copy |
 | `:conversation-rename <name>`, `:rename`, `:rn` | Name the current conversation |
-| `:conversation-rename <id> <name>` | Name the given conversation. Without text after the command, choose one and type its name. |
+| `:conversation-rename <id> <name>` | Name the given conversation. Without text after the command, choose one and edit its name. |
 | `:conversation-delete [id]`, `:delete` | Delete a conversation after a question. This cannot be undone. Run it in the directory the conversation belongs to. |
 | `:retry`, `:r` | Repeat the last request |
 | `:conversation-compact`, `:compact` | Shorten the conversation to free context |

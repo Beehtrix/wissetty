@@ -112,9 +112,10 @@ mod tests {
             && fixture.contains("CURSOR=${#BUFFER}\n    zle -R")
             // The case dispatch follows the buffer redisplay
             && fixture.contains("    case \"$user_action\" in")
-            // D and A markers follow the action, with _forge_reset at the end
+            // D and A markers follow the action. A line that the action did not change is
+            // cleared at the end
             && fixture.contains(
-                "    local action_status=$?\n    _forge_osc133_emit \"D;$action_status\"\n    _forge_osc133_emit \"A\"\n    _forge_reset",
+                "    local action_status=$?\n    _forge_osc133_emit \"D;$action_status\"\n    _forge_osc133_emit \"A\"\n    [[ \"$BUFFER\" != \"$typed_buffer\" ]] || _forge_reset",
             );
         let expected = true;
         assert_eq!(actual, expected);

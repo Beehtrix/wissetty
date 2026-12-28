@@ -2885,7 +2885,11 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                     return Ok(());
                 };
 
-                match ForgeWidget::input("New name").allow_empty(false).prompt()? {
+                let mut input = ForgeWidget::input("New name").allow_empty(false);
+                if let Some(title) = title_line(&conversation) {
+                    input = input.with_default(title);
+                }
+                match input.prompt()? {
                     Some(name) if !name.is_empty() => (conversation.id, name),
                     _ => return Ok(()),
                 }
@@ -4438,6 +4442,11 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
         // Add conversation ID
         info = info.add_key_value("ID", conversation.id.to_string());
 
+        // The shell plugins read the title from the porcelain output
+        if let Some(title) = title_line(&conversation) {
+            info = info.add_key_value("Title", title);
+        }
+
         // Calculate duration
         let created_at = conversation.metadata.created_at;
         let updated_at = conversation.metadata.updated_at.unwrap_or(created_at);
@@ -4858,6 +4867,21 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
     }
 }
 
+/// Returns the title of a conversation as one line of text, or nothing when it
+/// has no title.
+///
+/// # Arguments
+///
+/// * `conversation` - The conversation with the title
+fn title_line(conversation: &Conversation) -> Option<String> {
+    let title = conversation
+        .title
+        .as_deref()?
+        .replace(char::is_control, " ");
+    let title = title.trim();
+    (!title.is_empty()).then(|| title.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -4877,6 +4901,17 @@ mod tests {
         let actual = escape_text_for_terminal(fixture);
 
         let expected = "a\tb\r\n\\u{1b}[2Jc\\rd\n\nend";
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_title_line_is_one_line_of_text() {
+        let fixture = [Some(" fix  the\nbug\u{1b} "), Some(" \n"), None];
+
+        let actual = fixture
+            .map(|title| title_line(&Conversation::generate().title(title.map(str::to_string))));
+
+        let expected = [Some("fix  the bug".to_string()), None, None];
         assert_eq!(actual, expected);
     }
 
