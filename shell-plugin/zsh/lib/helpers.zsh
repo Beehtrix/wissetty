@@ -74,6 +74,8 @@ function _forge_exec_interactive() {
     [[ -n "$_WISSETTY_SESSION_MODEL" ]] && local -x WISSETTY_SESSION__MODEL_ID="$_WISSETTY_SESSION_MODEL"
     [[ -n "$_WISSETTY_SESSION_PROVIDER" ]] && local -x WISSETTY_SESSION__PROVIDER_ID="$_WISSETTY_SESSION_PROVIDER"
     [[ -n "$_WISSETTY_SESSION_REASONING_EFFORT" ]] && local -x WISSETTY_REASONING__EFFORT="$_WISSETTY_SESSION_REASONING_EFFORT"
+    # The program itself reads the tmux pane
+    local -x _WISSETTY_TERM_OUTPUT="$_WISSETTY_TERM_OUTPUT"
     "${cmd[@]}" </dev/tty >/dev/tty
 }
 

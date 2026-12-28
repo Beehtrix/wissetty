@@ -858,6 +858,7 @@ mod tests {
                     droppable: false,
                     phase: None,
                     summary: None,
+                    terminal_output: false,
                 }),
                 usage: Some(Usage {
                     prompt_tokens: forge_domain::TokenCount::Actual(100),

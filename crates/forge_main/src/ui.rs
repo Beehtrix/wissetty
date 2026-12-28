@@ -48,6 +48,7 @@ use crate::shell::{SetupOptions, Shell, ShellRPrompt, ShellSpec};
 use crate::state::UIState;
 use crate::status_line::StatusLine;
 use crate::stream_renderer::{SharedSpinner, StreamingWriter};
+use crate::terminal_output;
 use crate::title_display::TitleDisplayExt;
 use crate::tools_display::format_tools;
 use crate::utils::format_duration;
@@ -2355,7 +2356,13 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
 
             AppCommand::Custom(event) => {
                 self.spinner.start(None)?;
-                self.on_custom_event(event.into()).await?;
+                let mut event = Event::from(event);
+                if self.cli.is_one_shot()
+                    && let Some(output) = terminal_output::capture().await
+                {
+                    event = event.terminal_output(output);
+                }
+                self.on_custom_event(event).await?;
             }
             AppCommand::Model => {
                 self.on_model_selection(None).await?;
@@ -4108,6 +4115,14 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
             && has_explicit_prompt
         {
             event = event.additional_context(piped);
+        }
+
+        // Follow-up requests of the same call have no content
+        if has_content
+            && has_explicit_prompt
+            && let Some(output) = terminal_output::capture().await
+        {
+            event = event.terminal_output(output);
         }
 
         // Create the chat request with the event

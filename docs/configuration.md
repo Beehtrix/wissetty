@@ -208,6 +208,7 @@ A `.env` file can come with a project you did not write, so some variables in it
 - options of package managers, such as the registry: `npm_config_*`, `YARN_*`, `BUN_CONFIG_*`, `PIP_*`, `UV_*`, `CARGO_*`, `GOPROXY`, `GOSUMDB` and `GOFLAGS`
 - `WISSETTY_DEBUG_REQUESTS` and `WISSETTY_CUSTOM_HISTORY_PATH`, also with the `FORGE_` prefix, because they choose a file that is written to
 - `WISSETTY_CONFIG`, `WISSETTY_EDITOR`, `WISSETTY_HTTP__ACCEPT_INVALID_CERTS` and `WISSETTY_HTTP__ROOT_CERT_PATHS`, also with the `FORGE_` prefix, and `SSL_CERT_FILE` and `SSL_CERT_DIR`
+- `TMUX`, `TMUX_PANE`, `TMUX_TMPDIR` and the internal `_WISSETTY_TERM_OUTPUT`, because they choose which [terminal text](zsh.md#terminal-output-in-tmux) is sent
 - `WISSETTY_RESTRICTED`, unless it turns restricted mode on
 
 The list cannot cover every program. A `.env` file can still change other settings, for example the model or the address of a provider (`OPENAI_URL`) when its key is imported, so be careful in projects you do not trust.

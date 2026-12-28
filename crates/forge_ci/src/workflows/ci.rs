@@ -14,6 +14,11 @@ pub fn generate_ci_workflow() {
         .permissions(Permissions::default().contents(Level::Read))
         .add_step(actions::checkout())
         .add_step(actions::stable_toolchain())
+        // Without them the tests of the shell plugins in tmux are skipped
+        .add_step(
+            Step::new("Install tmux and ZSH")
+                .run("sudo apt-get update && sudo apt-get install -y tmux zsh"),
+        )
         .add_step(Step::new("Install cargo-llvm-cov").run("cargo install cargo-llvm-cov --locked"))
         .add_step(
             Step::new("Generate coverage")
