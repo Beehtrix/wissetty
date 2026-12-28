@@ -92,10 +92,10 @@ impl<
             (None, default_ending)
         };
 
-        // SNAPSHOT COORDINATION: Capture snapshot before writing if file exists
-        if file_exists {
-            self.infra.insert_snapshot(path).await?;
-        }
+        // SNAPSHOT COORDINATION: Capture snapshot before writing. For a new
+        // file it records that the file did not exist, so undo removes it
+        // again.
+        self.infra.insert_snapshot(path).await?;
 
         // Normalize line endings to match the target style before writing
         let normalized_content = content
@@ -121,9 +121,133 @@ impl<
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+    use std::sync::Mutex;
+
+    use forge_domain::{FileInfo, Snapshot, SyntaxError};
+    use futures::Stream;
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    /// Records the order of snapshots and writes. No file exists in it.
+    #[derive(Default)]
+    struct MockInfra {
+        calls: Mutex<Vec<&'static str>>,
+    }
+
+    #[async_trait::async_trait]
+    impl FileDirectoryInfra for MockInfra {
+        async fn create_dirs(&self, _path: &Path) -> anyhow::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl FileInfoInfra for MockInfra {
+        async fn is_binary(&self, _path: &Path) -> anyhow::Result<bool> {
+            Ok(false)
+        }
+
+        async fn is_file(&self, _path: &Path) -> anyhow::Result<bool> {
+            Ok(false)
+        }
+
+        async fn exists(&self, _path: &Path) -> anyhow::Result<bool> {
+            Ok(false)
+        }
+
+        async fn file_size(&self, _path: &Path) -> anyhow::Result<u64> {
+            unimplemented!()
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl FileReaderInfra for MockInfra {
+        async fn read_utf8(&self, _path: &Path) -> anyhow::Result<String> {
+            unimplemented!()
+        }
+
+        fn read_batch_utf8(
+            &self,
+            _batch_size: usize,
+            _paths: Vec<PathBuf>,
+        ) -> impl Stream<Item = (PathBuf, anyhow::Result<String>)> + Send {
+            futures::stream::empty()
+        }
+
+        async fn read(&self, _path: &Path) -> anyhow::Result<Vec<u8>> {
+            unimplemented!()
+        }
+
+        async fn range_read_utf8(
+            &self,
+            _path: &Path,
+            _start_line: u64,
+            _end_line: u64,
+        ) -> anyhow::Result<(String, FileInfo)> {
+            unimplemented!()
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl FileWriterInfra for MockInfra {
+        async fn write(&self, _path: &Path, _contents: Bytes) -> anyhow::Result<()> {
+            self.calls.lock().unwrap().push("write");
+            Ok(())
+        }
+
+        async fn append(&self, _path: &Path, _contents: Bytes) -> anyhow::Result<()> {
+            unimplemented!()
+        }
+
+        async fn write_temp(
+            &self,
+            _prefix: &str,
+            _ext: &str,
+            _content: &str,
+        ) -> anyhow::Result<PathBuf> {
+            unimplemented!()
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl SnapshotRepository for MockInfra {
+        async fn insert_snapshot(&self, file_path: &Path) -> anyhow::Result<Snapshot> {
+            self.calls.lock().unwrap().push("snapshot");
+            Snapshot::create(file_path.to_path_buf())
+        }
+
+        async fn undo_snapshot(&self, _file_path: &Path) -> anyhow::Result<()> {
+            unimplemented!()
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl ValidationRepository for MockInfra {
+        async fn validate_file(
+            &self,
+            _path: impl AsRef<Path> + Send,
+            _content: &str,
+        ) -> anyhow::Result<Vec<SyntaxError>> {
+            Ok(vec![])
+        }
+    }
+
+    #[tokio::test]
+    async fn test_write_of_a_new_file_can_be_undone() {
+        let fixture = Arc::new(MockInfra::default());
+        let path = std::env::temp_dir().join("wissetty-new-file.txt");
+
+        ForgeFsWrite::new(fixture.clone())
+            .write(path.display().to_string(), "content".to_string(), false)
+            .await
+            .unwrap();
+
+        let actual = fixture.calls.lock().unwrap().clone();
+        let expected = vec!["snapshot", "write"];
+        assert_eq!(actual, expected);
+    }
 
     #[test]
     fn test_normalize_crlf_to_lf() {
