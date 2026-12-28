@@ -24,11 +24,21 @@ pub struct ListModelResponse {
 pub struct Model {
     pub id: String,
     pub display_name: Option<String>,
+    /// Size of the context window as some compatible APIs report it.
+    pub context_length: Option<u64>,
+    /// Size of the context window as Anthropic reports it.
+    pub max_input_tokens: Option<u64>,
 }
 
 impl From<Model> for forge_domain::Model {
     fn from(value: Model) -> Self {
-        let context_length = get_context_length(&value.id);
+        // The size reported by the API wins over our table. Zero means that the
+        // API does not know it.
+        let context_length = [value.context_length, value.max_input_tokens]
+            .into_iter()
+            .flatten()
+            .find(|tokens| *tokens > 0)
+            .or_else(|| get_context_length(&value.id));
         let input_modalities = if value.id.contains("claude-3")
             || value.id.contains("claude-4")
             || value.id.contains("claude-sonnet")
@@ -845,6 +855,8 @@ mod tests {
         let fixture = Model {
             id: "claude-sonnet-4-5-20250929".to_string(),
             display_name: Some("Claude 3.5 Sonnet (New)".to_string()),
+            context_length: None,
+            max_input_tokens: None,
         };
 
         let actual: forge_domain::Model = fixture.into();
@@ -859,12 +871,41 @@ mod tests {
         let fixture = Model {
             id: "unknown-claude-model".to_string(),
             display_name: Some("Unknown Model".to_string()),
+            context_length: None,
+            max_input_tokens: None,
         };
 
         let actual: forge_domain::Model = fixture.into();
 
         assert_eq!(actual.context_length, None);
         assert_eq!(actual.id.as_str(), "unknown-claude-model");
+    }
+
+    #[test]
+    fn test_model_conversion_prefers_context_length_of_the_api() {
+        let fixture = r#"{"data": [
+            {"id": "claude-sonnet-4-5-20250929", "context_length": 1048576},
+            {"id": "claude-sonnet-4-5-20250929", "max_input_tokens": 1000000},
+            {"id": "claude-future-6-0", "max_input_tokens": 500000},
+            {"id": "claude-sonnet-4-5-20250929", "max_input_tokens": 0},
+            {"id": "claude-sonnet-4-5-20250929", "max_input_tokens": null}
+        ]}"#;
+
+        let actual: Vec<_> = serde_json::from_str::<ListModelResponse>(fixture)
+            .unwrap()
+            .data
+            .into_iter()
+            .map(|model| forge_domain::Model::from(model).context_length)
+            .collect();
+
+        let expected = vec![
+            Some(1_048_576),
+            Some(1_000_000),
+            Some(500_000),
+            Some(200_000),
+            Some(200_000),
+        ];
+        assert_eq!(actual, expected);
     }
 
     #[test]
