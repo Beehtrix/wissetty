@@ -51,7 +51,8 @@ _wissetty_exec() {
 # Like _wissetty_exec but connected to the terminal, for interactive prompts.
 # Do NOT use inside $(...) command substitutions.
 _wissetty_exec_interactive() {
-    _wissetty_exec "$@" </dev/tty >/dev/tty
+    # The program itself reads the tmux pane
+    _WISSETTY_TERM_OUTPUT="$_WISSETTY_TERM_OUTPUT" _wissetty_exec "$@" </dev/tty >/dev/tty
 }
 
 # Opens a picker and prints the selection

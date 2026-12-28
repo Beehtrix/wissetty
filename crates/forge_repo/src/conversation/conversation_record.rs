@@ -349,6 +349,8 @@ pub(super) struct TextMessageRecord {
     summary: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     phase: Option<MessagePhaseRecord>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    terminal_output: bool,
 }
 
 /// Helper function for serde to skip serializing false boolean values
@@ -378,6 +380,7 @@ impl From<&forge_domain::TextMessage> for TextMessageRecord {
                 .as_ref()
                 .and_then(|summary| serde_json::to_value(summary).ok()),
             phase: msg.phase.map(MessagePhaseRecord::from),
+            terminal_output: msg.terminal_output,
         }
     }
 }
@@ -403,6 +406,7 @@ impl TryFrom<TextMessageRecord> for forge_domain::TextMessage {
                 .summary
                 .and_then(|summary| serde_json::from_value(summary).ok()),
             phase: record.phase.map(Into::into),
+            terminal_output: record.terminal_output,
         })
     }
 }
@@ -1079,6 +1083,29 @@ mod tests {
     fn save_and_load(message: &TextMessage) -> anyhow::Result<TextMessage> {
         let json = serde_json::to_string(&TextMessageRecord::from(message))?;
         serde_json::from_str::<TextMessageRecord>(&json)?.try_into()
+    }
+
+    #[test]
+    fn test_text_message_keeps_terminal_output_marker() {
+        let fixture = TextMessage::new(Role::User, "screen").terminal_output(true);
+
+        let actual = save_and_load(&fixture).unwrap();
+
+        let expected = fixture;
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_older_text_message_has_no_terminal_output_marker() {
+        let fixture = r#"{"role":"User","content":"hi"}"#;
+
+        let actual: TextMessage = serde_json::from_str::<TextMessageRecord>(fixture)
+            .unwrap()
+            .try_into()
+            .unwrap();
+
+        let expected = TextMessage::new(Role::User, "hi");
+        assert_eq!(actual, expected);
     }
 
     #[test]

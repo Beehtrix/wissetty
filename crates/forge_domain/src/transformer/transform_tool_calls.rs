@@ -45,6 +45,7 @@ impl Transformer for TransformToolCalls {
                             droppable: text_msg.droppable,
                             phase: text_msg.phase,
                             summary: text_msg.summary.clone(),
+                            terminal_output: text_msg.terminal_output,
                         })
                         .into(),
                     );

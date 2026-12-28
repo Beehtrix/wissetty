@@ -31,6 +31,8 @@ jobs:
       with:
         toolchain: stable
         build-warnings: warn
+    - name: Install tmux and ZSH
+      run: sudo apt-get update && sudo apt-get install -y tmux zsh
     - name: Install cargo-llvm-cov
       run: cargo install cargo-llvm-cov --locked
     - name: Generate coverage

@@ -76,6 +76,7 @@ mod tests {
                 droppable: false,
                 phase: None,
                 summary: None,
+                terminal_output: false,
             }));
 
         // Apply the transformer
@@ -154,6 +155,7 @@ mod tests {
                 droppable: false,
                 phase: None,
                 summary: None,
+                terminal_output: false,
             }));
 
         let mut transformer = NormalizeToolCallArguments::new();

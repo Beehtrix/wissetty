@@ -14,7 +14,7 @@ Ways to limit the risk:
 - Turn on [restricted mode](#restricted-mode-and-permission-rules), so that Wissetty asks before it changes files or runs commands.
 - For real isolation, run Wissetty in a container, a virtual machine or a separate user account.
 
-Text from files, web pages and MCP servers can contain instructions meant to mislead the model. Be careful with projects you do not trust: their `AGENTS.md`, agents, skills and commands are used without a question, and a `.env` file can change settings, except [those that could run code, redirect traffic or write to your files](configuration.md#environment-variables-and-env). Only a project's [MCP servers](mcp.md#trust-a-project-server) need your approval.
+Text from files, web pages, MCP servers and, if you [send it](zsh.md#terminal-output-in-tmux), your terminal can contain instructions meant to mislead the model. Be careful with projects you do not trust: their `AGENTS.md`, agents, skills and commands are used without a question, and a `.env` file can change settings, except [those that could run code, redirect traffic or write to your files](configuration.md#environment-variables-and-env). Only a project's [MCP servers](mcp.md#trust-a-project-server) need your approval.
 
 ## Restricted mode and permission rules
 
@@ -135,6 +135,7 @@ Wissetty has no telemetry and no server of its own. Your prompts go directly to 
 - your operating system, shell, home directory and current directory, the names of the files in it, and statistics of the file types in the Git repository
 - your `AGENTS.md` files, and the names and descriptions of your skills
 - with the shell plugin, your last commands and their exit codes, unless you turn this off in [ZSH](zsh.md#terminal-context), [Bash](bash.md#terminal-context) or [PowerShell](powershell.md#terminal-context)
+- the last lines of your tmux pane, with everything a command printed there, only if you [turn this on](zsh.md#terminal-output-in-tmux) for ZSH or Bash
 
 Separate requests create the title of a conversation, commit messages (the diff, the branch name and recent commit subjects) and command suggestions.
 
@@ -154,7 +155,7 @@ Everything is stored in the data directory, usually `~/.wissetty`. [Find your co
 | --- | --- |
 | `.credentials.json` | API keys and login tokens, not encrypted. On Linux and macOS readable only by you; on Windows the file gets the permissions of the directory |
 | `.mcp-credentials.json` | Tokens for MCP servers, protected in the same way |
-| `.wissetty.db` | Conversations, including file contents and command output the agent saw, and the paths of the directories you worked in |
+| `.wissetty.db` | Conversations, including file contents, command output and terminal text the agent saw, and the paths of the directories you worked in |
 | `.wissetty_history` | Prompts you typed in the interactive mode |
 | `snapshots/` | Earlier versions of files the agent changed, and markers for files it created, used to undo changes |
 | `logs/` | Logs, kept for 7 days |

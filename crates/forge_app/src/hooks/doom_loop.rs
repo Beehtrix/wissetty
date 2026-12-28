@@ -271,6 +271,7 @@ mod tests {
             droppable: false,
             phase: None,
             summary: None,
+            terminal_output: false,
         }
     }
 
@@ -408,6 +409,7 @@ mod tests {
             droppable: false,
             phase: None,
             summary: None,
+            terminal_output: false,
         };
 
         let user_msg = TextMessage {
@@ -421,6 +423,7 @@ mod tests {
             droppable: false,
             phase: None,
             summary: None,
+            terminal_output: false,
         };
 
         let assistant_msg_2 = TextMessage {
@@ -434,6 +437,7 @@ mod tests {
             droppable: false,
             phase: None,
             summary: None,
+            terminal_output: false,
         };
 
         let messages = [

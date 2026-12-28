@@ -83,6 +83,11 @@ const BLOCKED_NAMES: &[&str] = &[
     "SSH_ASKPASS",
     "SUDO_ASKPASS",
     "MANPAGER",
+    // Whether text from the terminal screen is sent, and where it is read
+    "_WISSETTY_TERM_OUTPUT",
+    "TMUX",
+    "TMUX_PANE",
+    "TMUX_TMPDIR",
 ];
 
 /// Beginnings of names a `.env` file must not set.
@@ -242,6 +247,14 @@ mod tests {
             "WISSETTY_DEBUG_REQUESTS",
             "FORGE_CUSTOM_HISTORY_PATH",
         ];
+        let actual = allowed(&fixture);
+        let expected: Vec<&str> = vec![];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_variables_that_read_the_terminal_screen_are_not_allowed() {
+        let fixture = ["_WISSETTY_TERM_OUTPUT", "TMUX", "TMUX_PANE", "TMUX_TMPDIR"];
         let actual = allowed(&fixture);
         let expected: Vec<&str> = vec![];
         assert_eq!(actual, expected);

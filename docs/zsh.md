@@ -126,7 +126,7 @@ Commands that open a list use text after them as the search term: `:model sonnet
 
 By default the plugin remembers the last five commands you ran in the terminal, with their exit codes, and sends them along with `:` prompts and `:suggest`. The output of the commands is not recorded, but the command text is, including anything secret you typed in it.
 
-The agent therefore does not see the error message. It can run the command again to get it; if the command changes something, paste the message into the prompt instead.
+The agent therefore does not see the error message. It can run the command again to get it; if the command changes something, paste the message into the prompt instead. In tmux you can also let the agent [see the screen](#terminal-output-in-tmux).
 
 To stop recording commands, set the variable before the line that loads the plugin in `.zshrc`:
 
@@ -140,6 +140,7 @@ These variables change the plugin:
 | --- | --- | --- |
 | `WISSETTY_TERM` | `true` | Record recent commands |
 | `WISSETTY_TERM_MAX_COMMANDS` | `5` | Number of commands to keep |
+| `WISSETTY_TERM_OUTPUT` | `off` | `tmux` sends the [last lines of the tmux pane](#terminal-output-in-tmux) with `:` prompts |
 | `WISSETTY_TERM_OSC133` | `auto` | Emit OSC 133 prompt markers for terminals that support them: `auto`, `on` or `off` |
 | `WISSETTY_MAX_COMMIT_DIFF` | `100000` | Largest diff, in bytes, sent by `:commit` |
 | `WISSETTY_EDITOR` | `$EDITOR`, then `nano` | Editor for `:edit`, Alt+E and `:config-edit` |
@@ -147,6 +148,24 @@ These variables change the plugin:
 | `NERD_FONT` | on | Set to `0` to show no icons in the prompt |
 
 `:edit` and Alt+E keep the text in `.wissetty/WISSETTY_EDITMSG.md` in the current directory while the editor is open.
+
+### Terminal output in tmux
+
+If you work in tmux, the agent can see the last lines of your terminal, for example the error message of the last command. This is off by default. To turn it on, set the variable before the line that loads the plugin:
+
+```bash
+export WISSETTY_TERM_OUTPUT=tmux
+```
+
+Each `:` prompt and each custom command then sends the end of the tmux pane in which you typed it: at most 100 lines and 16 KiB, without colours and other control characters. `:suggest` does not send it. Other panes are never read. Outside tmux, or if tmux does not answer within half a second, the prompt is sent without this text.
+
+Think about these points before you turn it on:
+
+- **Everything in these lines is sent to the provider and stored with the conversation**, including passwords, keys and private data that a command printed. They are not masked. Run `clear; tmux clear-history` before the prompt to keep earlier text out. Ctrl+L alone is not enough, because tmux keeps the lines in its history.
+- The text can contain instructions meant to mislead the model, for example from a log or a downloaded file. Wissetty marks it as untrusted, which lowers the risk but does not remove it.
+- It is an excerpt of the screen, not the exact output of one command. The start of a long output is missing, and older commands and answers can be included.
+
+To turn it off, remove the variable and open a new shell. `WISSETTY_TERM=false` turns it off too. The next prompt without this text also removes the earlier excerpts from the conversation.
 
 ## Diagnose or remove the integration
 

@@ -52,6 +52,11 @@ pub struct Event {
     /// Contains additional context about the prompt that should typically be
     /// included after the `value` as a user message.
     pub additional_context: Option<String>,
+
+    /// Last lines of the terminal screen of the user, already cleaned and
+    /// limited. They are untrusted and added as a marked message of their own.
+    #[serde(default)]
+    pub terminal_output: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq)]
@@ -153,6 +158,7 @@ impl Event {
             timestamp,
             attachments: Vec::new(),
             additional_context: None,
+            terminal_output: None,
         }
     }
 
@@ -166,6 +172,7 @@ impl Event {
             timestamp,
             attachments: Vec::new(),
             additional_context: None,
+            terminal_output: None,
         }
     }
 }

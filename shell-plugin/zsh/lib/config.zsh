@@ -40,6 +40,9 @@ typeset -gh _WISSETTY_TERM="${WISSETTY_TERM:-${FORGE_TERM:-true}}"
 typeset -gh _WISSETTY_TERM_MAX_COMMANDS="${WISSETTY_TERM_MAX_COMMANDS:-${FORGE_TERM_MAX_COMMANDS:-5}}"
 # OSC 133 semantic prompt marker emission: "auto", "on", or "off"
 typeset -gh _WISSETTY_TERM_OSC133="${WISSETTY_TERM_OSC133:-${FORGE_TERM_OSC133:-auto}}"
+# Whether `:` prompts send the last lines of the tmux pane: "tmux" or "off"
+typeset -gh _WISSETTY_TERM_OUTPUT=off
+[[ "$_WISSETTY_TERM" == "true" && "$WISSETTY_TERM_OUTPUT" == "tmux" ]] && _WISSETTY_TERM_OUTPUT=tmux
 # Ring buffer arrays for context capture. ZSH 5.0 cannot declare and fill an
 # array in one command.
 typeset -gha _WISSETTY_TERM_COMMANDS _WISSETTY_TERM_EXIT_CODES _WISSETTY_TERM_TIMESTAMPS

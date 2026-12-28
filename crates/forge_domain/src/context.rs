@@ -170,6 +170,7 @@ impl ContextMessage {
             droppable: false,
             phase: None,
             summary: None,
+            terminal_output: false,
         }
         .into()
     }
@@ -186,6 +187,7 @@ impl ContextMessage {
             droppable: false,
             phase: None,
             summary: None,
+            terminal_output: false,
         }
         .into()
     }
@@ -208,6 +210,7 @@ impl ContextMessage {
             droppable: false,
             phase: None,
             summary: None,
+            terminal_output: false,
         }
         .into()
     }
@@ -324,6 +327,9 @@ pub struct TextMessage {
     /// next compaction continues from it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<ContextSummary>,
+    /// Indicates that the content is an excerpt of the user's terminal screen
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub terminal_output: bool,
 }
 
 impl TextMessage {
@@ -340,6 +346,7 @@ impl TextMessage {
             droppable: false,
             phase: None,
             summary: None,
+            terminal_output: false,
         }
     }
 
@@ -363,6 +370,7 @@ impl TextMessage {
             droppable: false,
             phase: None,
             summary: None,
+            terminal_output: false,
         }
     }
 }
