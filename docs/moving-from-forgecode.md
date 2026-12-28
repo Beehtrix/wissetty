@@ -44,7 +44,7 @@ Compared with the last state of ForgeCode, commit `a22b49288` of 31 October 2026
 
 ### Skills
 
-- Six [skills](customization.md#built-in-skills) are built in: `create-skill`, `create-agent`, `create-command`, `create-plan`, `execute-plan` and `github-pr-description`.
+- Five [skills](customization.md#built-in-skills) are built in: `create-skill`, `create-agent`, `create-command`, `create-plan` and `execute-plan`.
 
 ### Editing and terminal
 
@@ -135,6 +135,7 @@ These features are no longer available:
 - **Automatic updates:** `wissetty update` only tells you how to update.
 - **Installing the ForgeCode VS Code extension:** the `vscode` command was removed. The extension is a separate product that looks for the `forge` program.
 - **Approximate patch matching:** a patch that does not match the file exactly is rejected and the file stays unchanged.
+- **The skill and command `github-pr-description`:** ask the agent to open a pull request, and put the rules of your project into its `AGENTS.md` or into [a skill of your own](customization.md#create-a-skill).
 - **Settings:** `services_url`, `sem_search_top_k`, `max_sem_search_results`, `auto_install_vscode_extension`, `use_text_patch_fallback`, and `model` and `max_tokens` under `compact`, which had no effect in ForgeCode either. They are ignored if they are still in your configuration file or, for `compact`, in an agent.
 
 ## Roll back

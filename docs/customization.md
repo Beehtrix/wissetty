@@ -161,7 +161,6 @@ Skills that other tools install into `.agents/skills` in the project or `~/.agen
 | `create-command` | Write a new [command](#create-and-run-a-custom-command) |
 | `create-plan` | Write a small plan to `plans/`, check its structure and, if you ask for it, have it reviewed |
 | `execute-plan` | Carry out or continue a plan from `plans/` |
-| `github-pr-description` | Write a pull request description. The built-in command of the same name uses this skill |
 
 A skill of your own with the same name replaces the built-in one.
 
