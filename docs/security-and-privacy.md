@@ -154,7 +154,7 @@ Everything is stored in the data directory, usually `~/.wissetty`. [Find your co
 | `.mcp-credentials.json` | Tokens for MCP servers, protected in the same way |
 | `.wissetty.db` | Conversations, including file contents and command output the agent saw, and the paths of the directories you worked in |
 | `.wissetty_history` | Prompts you typed in the interactive mode |
-| `snapshots/` | Earlier versions of files the agent changed, used to undo changes |
+| `snapshots/` | Earlier versions of files the agent changed, and markers for files it created, used to undo changes |
 | `logs/` | Logs, kept for 7 days |
 | `cache/` | Remembered lists of models and MCP tools |
 | `builtin_skills/` | Scripts and examples of the [built-in skills](customization.md#built-in-skills), written again each time the agent loads such a skill |

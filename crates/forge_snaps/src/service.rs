@@ -19,23 +19,35 @@ impl SnapshotService {
 }
 
 impl SnapshotService {
+    /// Stores the content of a file, or a marker if the file does not exist
+    ///
+    /// # Arguments
+    /// * `path` - Path to the file that is about to change
+    ///
+    /// # Errors
+    /// Returns an error if the file cannot be read or the snapshot cannot be
+    /// written
     pub async fn create_snapshot(&self, path: PathBuf) -> Result<Snapshot> {
         let snapshot = Snapshot::create(path)?;
+        let base = Some(self.snapshots_directory.clone());
+
+        let (snapshot_path, content) = if ForgeFS::exists(&snapshot.path) {
+            let content = ForgeFS::read(&snapshot.path).await?;
+            (snapshot.snapshot_path(base), content)
+        } else {
+            (snapshot.missing_marker_path(base), Vec::new())
+        };
 
         // Create intermediary directories if they don't exist
-        let snapshot_path = snapshot.snapshot_path(Some(self.snapshots_directory.clone()));
-        if let Some(parent) = PathBuf::from(&snapshot_path).parent() {
+        if let Some(parent) = snapshot_path.parent() {
             ForgeFS::create_dir_all(parent).await?;
         }
-
-        let content = ForgeFS::read(&snapshot.path).await?;
-        let path = snapshot.snapshot_path(Some(self.snapshots_directory.clone()));
-        ForgeFS::write(path, content).await?;
+        ForgeFS::write(snapshot_path, content).await?;
         Ok(snapshot)
     }
 
-    /// Find the most recent snapshot for a given path based on filename
-    /// timestamp
+    /// Find the most recent snapshot or marker of a missing file for a given
+    /// path based on filename timestamp
     async fn find_recent_snapshot(snapshot_dir: &PathBuf) -> Result<Option<PathBuf>> {
         let mut latest_path = None;
         let mut latest_filename = None;
@@ -43,7 +55,7 @@ impl SnapshotService {
 
         while let Some(entry) = dir.next_entry().await? {
             let filename = entry.file_name().to_string_lossy().to_string();
-            if filename.ends_with(".snap")
+            if (filename.ends_with(".snap") || filename.ends_with(".missing"))
                 && (latest_filename.is_none() || filename > latest_filename.clone().unwrap())
             {
                 latest_filename = Some(filename);
@@ -54,6 +66,15 @@ impl SnapshotService {
         Ok(latest_path)
     }
 
+    /// Restores the most recent snapshot of a file and uses it up
+    ///
+    /// The file is removed if the snapshot says that it did not exist.
+    ///
+    /// # Arguments
+    /// * `path` - Path to the file to restore
+    ///
+    /// # Errors
+    /// Returns an error if there is no snapshot or the file cannot be changed
     pub async fn undo_snapshot(&self, path: PathBuf) -> Result<()> {
         let snapshot = Snapshot::create(path.clone())?;
 
@@ -71,9 +92,19 @@ impl SnapshotService {
             .await?
             .context(format!("No valid snapshots found for {path:?}"))?;
 
-        // Restore the content
-        let content = ForgeFS::read(&snapshot_path).await?;
-        ForgeFS::write(&path, content).await?;
+        if snapshot_path
+            .extension()
+            .is_some_and(|ext| ext == "missing")
+        {
+            // The file did not exist before the change
+            if ForgeFS::exists(&path) {
+                ForgeFS::remove_file(&path).await?;
+            }
+        } else {
+            // Restore the content
+            let content = ForgeFS::read(&snapshot_path).await?;
+            ForgeFS::write(&path, content).await?;
+        }
 
         // Remove the used snapshot
         ForgeFS::remove_file(&snapshot_path).await?;
@@ -249,6 +280,72 @@ mod tests {
         // Assert
         assert_eq!(ctx.read_content().await?, "Initial content");
 
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_undo_of_a_new_file_removes_it() -> Result<()> {
+        let fixture = TestContext::new().await?;
+        fixture.create_snapshot().await?;
+        fixture.write_content("New file").await?;
+
+        fixture.undo_snapshot().await?;
+
+        let actual = ForgeFS::exists(&fixture.test_file);
+        assert!(!actual);
+        // The marker is used up
+        assert!(fixture.undo_snapshot().await.is_err());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_undo_of_a_file_that_was_empty_keeps_it() -> Result<()> {
+        let fixture = TestContext::new().await?;
+        fixture.write_content("").await?;
+        fixture.create_snapshot().await?;
+        fixture.write_content("Some content").await?;
+
+        fixture.undo_snapshot().await?;
+
+        let actual = fixture.read_content().await?;
+        let expected = "";
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_undo_goes_back_to_before_the_file_was_created() -> Result<()> {
+        let fixture = TestContext::new().await?;
+        fixture.create_snapshot().await?;
+        fixture.write_content("First").await?;
+        fixture.create_snapshot().await?;
+        fixture.write_content("Second").await?;
+
+        fixture.undo_snapshot().await?;
+        let actual_first = fixture.read_content().await?;
+        fixture.undo_snapshot().await?;
+        let actual_exists = ForgeFS::exists(&fixture.test_file);
+
+        assert_eq!(actual_first, "First");
+        assert!(!actual_exists);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_undo_restores_a_snapshot_of_an_earlier_version() -> Result<()> {
+        let fixture = TestContext::new().await?;
+        fixture.write_content("Changed").await?;
+        let dir = fixture
+            ._snapshots_dir
+            .join(Snapshot::create(fixture.test_file.clone())?.path_hash());
+        ForgeFS::create_dir_all(&dir).await?;
+        ForgeFS::write(dir.join("2025-01-02_03-04-05-000000006.snap"), "").await?;
+
+        fixture.undo_snapshot().await?;
+
+        let actual = fixture.read_content().await?;
+        let expected = "";
+        assert_eq!(actual, expected);
         Ok(())
     }
 }

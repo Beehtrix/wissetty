@@ -169,6 +169,10 @@ What is wrong in this screenshot? @[docs/error.png]
 
 You do not have to attach everything. The agent can search and read files on its own.
 
+## Undo file changes
+
+Ask the agent to undo its last change to a file. A changed or deleted file gets its earlier content back, and a file that the agent created is removed. Each further undo goes one change back. Changes made by shell commands cannot be undone this way.
+
 ## Work with Git
 
 ```bash
