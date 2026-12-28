@@ -2303,6 +2303,7 @@ dependencies = [
  "google-cloud-auth",
  "http",
  "libsqlite3-sys",
+ "nix 0.31.2",
  "oauth2",
  "open",
  "pretty_assertions",

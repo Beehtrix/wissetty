@@ -16,6 +16,8 @@ mod kv_storage;
 mod mcp_client;
 mod mcp_server;
 mod private_file;
+#[cfg(unix)]
+mod terminal_guard;
 mod walker;
 
 pub use console::StdConsoleWriter;
