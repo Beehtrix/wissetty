@@ -137,8 +137,13 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> AgentEx
                     })
                     .await?
                 }
+                ChatResponse::GenerationSpeed { speed } => {
+                    ctx.send(ChatResponse::SubagentGenerationSpeed { conversation_id, speed })
+                        .await?
+                }
                 // Subagents can start subagents of their own
                 ChatResponse::SubagentContextUsage { .. }
+                | ChatResponse::SubagentGenerationSpeed { .. }
                 | ChatResponse::SubagentFinished { .. } => ctx.send(message).await?,
                 ChatResponse::ToolCallStart { .. } => ctx.send(message).await?,
                 ChatResponse::ToolCallEnd(_) => ctx.send(message).await?,

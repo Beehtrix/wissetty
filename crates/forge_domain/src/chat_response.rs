@@ -5,7 +5,7 @@ use std::time::Duration;
 use chrono::Local;
 use tokio::sync::Notify;
 
-use crate::{ConversationId, TokenCount, ToolCallFull, ToolName, ToolResult};
+use crate::{ConversationId, GenerationSpeed, TokenCount, ToolCallFull, ToolName, ToolResult};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ChatResponseContent {
@@ -83,6 +83,19 @@ pub enum ChatResponse {
     SubagentFinished {
         /// Conversation of the subagent.
         conversation_id: ConversationId,
+    },
+    /// Speed of the current answer, sent about once per second while it is
+    /// generated and once when it ends, also after an error.
+    GenerationSpeed {
+        /// The speed, `None` when it is not known.
+        speed: Option<GenerationSpeed>,
+    },
+    /// Speed of the current answer of a subagent, sent like `GenerationSpeed`.
+    SubagentGenerationSpeed {
+        /// Conversation of the subagent.
+        conversation_id: ConversationId,
+        /// The speed, `None` when it is not known.
+        speed: Option<GenerationSpeed>,
     },
     ToolCallStart {
         tool_call: ToolCallFull,

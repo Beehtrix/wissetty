@@ -135,16 +135,21 @@ While the agent works, a line below the waiting animation shows what it uses, al
 
 ```text
 ⠹ Researching 1:12m · Ctrl+C to interrupt
-  WISSETTY · anthropic/claude-opus-5-6 · ~/projects/app · main · ctx ~123.8k/1.0M · compact at 185.0k (67%)
+  WISSETTY · anthropic/claude-opus-5-6 · ~/projects/app · main · ctx ~123.8k/1.0M · compact at 185.0k (67%) · 62 tok/s
 ```
 
-- The parts are the agent, the provider and model, the directory, the Git branch, the tokens in the context out of the context window, and the number of tokens at which the automatic compaction starts.
+- The parts are the agent, the provider and model, the directory, the Git branch, the tokens in the context out of the context window, the number of tokens at which the automatic compaction starts, and the generation speed.
 - The percentage is the share of the compaction limit that is used, not of the context window. The limit comes from the [`[compact]` settings](configuration.md#compact-shorten-long-conversations). The line does not show limits for messages or turns.
 - The tokens are those that the provider counted for the last answer. `~` marks a number that contains an estimate, for the messages after this answer. Before the first answer and directly after a compaction, or when the provider reports no usage, everything is estimated from the messages, without the tool definitions, and the number is too low.
-- The numbers change before each request to the model and after its answer.
+- The numbers of the context change before each request to the model and after its answer.
 - While subagents work, the line also shows their number and the largest of their contexts, for example `3 subagents · max ctx ~82.4k/1.0M`. Each subagent has its own context and is compacted on its own.
+- `tok/s` is the number of tokens that the model generates per second: text, reasoning and the arguments of tool calls. The time to the first token and the time of tools do not count.
+  - During an answer it is an estimate over the last 5 seconds, marked with `~` and updated about once per second. It counts characters, so it can be too low, above all for code and when the provider hides the reasoning.
+  - After an answer it is exact: the tokens that the provider reported, divided by the time from the first to the last one. It stays until an agent generates again.
+  - While several subagents generate, it is their sum and average, for example `~185 tok/s (~62 per agent)`. Agents that wait for a tool, their own subagents or the server do not count.
+  - It is left out when it is not known, for example when an answer arrives in one piece or takes less than half a second.
 - At 100% the compaction runs before the next request. It can still wait, if it would free too little.
-- In a narrow terminal parts are left out, first the directory and the branch, last the subagents. Unknown values are left out too.
+- In a narrow terminal parts are left out, first the directory, the branch, the model and the speed, last the subagents. Unknown values are left out too.
 
 ## Attach files and images
 
