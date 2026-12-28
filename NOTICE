@@ -7,8 +7,8 @@ Original work Copyright 2025 Tailcall.
 Licensed under the Apache License, Version 2.0. See the LICENSE file.
 
 The original work has been modified. The changes are recorded in the git
-history after upstream commit a22b49288 and summarized in README.md under
-"What's new".
+history after upstream commit a22b49288 and summarized in
+docs/moving-from-forgecode.md under "What is different from ForgeCode".
 
 "ForgeCode" is used only to describe the origin of this work. Wissetty is an
 independent project and is not endorsed by the original authors.
