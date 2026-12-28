@@ -24,6 +24,7 @@ const CLEAR_ROWS: &str = "\r\x1b[J";
 pub struct StatusPart {
     text: String,
     rank: u8,
+    short: Option<String>,
 }
 
 impl StatusPart {
@@ -35,7 +36,17 @@ impl StatusPart {
     /// * `rank` - The importance; parts with the lowest rank are left out first
     ///   when the terminal is too narrow
     pub fn new(text: impl Into<String>, rank: u8) -> Self {
-        Self { text: text.into(), rank }
+        Self { text: text.into(), rank, short: None }
+    }
+
+    /// Sets a shorter text that replaces the text before the part is left out.
+    ///
+    /// # Arguments
+    ///
+    /// * `text` - The shorter text, without control characters
+    pub fn short(mut self, text: impl Into<String>) -> Self {
+        self.short = Some(text.into());
+        self
     }
 }
 
@@ -77,7 +88,7 @@ fn status_text(parts: &[StatusPart], terminal_width: usize) -> Option<String> {
     let max_width = max_line_width(terminal_width)
         .min(terminal_width.saturating_sub(1))
         .saturating_sub(visible_width(STATUS_INDENT));
-    let mut parts: Vec<_> = parts.iter().collect();
+    let mut parts = parts.to_vec();
 
     loop {
         let texts: Vec<_> = parts.iter().map(|part| part.text.as_str()).collect();
@@ -86,9 +97,14 @@ fn status_text(parts: &[StatusPart], terminal_width: usize) -> Option<String> {
             let text = truncate_to_visible_width(&text, max_width);
             return (!text.is_empty()).then_some(text);
         }
-        let lowest = parts.iter().map(|part| part.rank).min();
-        if let Some(index) = parts.iter().position(|part| Some(part.rank) == lowest) {
-            parts.remove(index);
+        let lowest = parts
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, part)| part.rank)
+            .map(|(index, _)| index)?;
+        let part = parts.remove(lowest);
+        if let Some(short) = part.short {
+            parts.insert(lowest, StatusPart::new(short, part.rank));
         }
     }
 }
@@ -688,6 +704,25 @@ mod tests {
             Some("context".to_string()),
             Some("context".to_string()),
             None,
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_status_text_shortens_a_part_before_leaving_it_out() {
+        let fixture = vec![
+            StatusPart::new("directory", 1),
+            StatusPart::new("speed (average)", 2).short("speed"),
+            StatusPart::new("context", 3),
+        ];
+
+        let actual = [80, 40, 30, 20].map(|width| status_text(&fixture, width));
+
+        let expected = [
+            Some("directory · speed (average) · context".to_string()),
+            Some("speed (average) · context".to_string()),
+            Some("speed · context".to_string()),
+            Some("context".to_string()),
         ];
         assert_eq!(actual, expected);
     }

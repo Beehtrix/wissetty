@@ -29,8 +29,8 @@ pub struct StatusLine {
     pub context_window: Option<u64>,
     /// Tokens in the context and context window of each working subagent.
     pub subagents: HashMap<ConversationId, (TokenCount, Option<u64>)>,
-    /// Speed of the current answer of the main agent, or of the last answer of
-    /// any agent.
+    /// Last known speed: of the main agent, the sum over the generating
+    /// subagents, or of the last subagent that generated.
     pub speed: Option<GenerationSpeed>,
     /// Tokens per second of each subagent that is generating.
     pub generating: HashMap<ConversationId, f64>,
@@ -38,9 +38,10 @@ pub struct StatusLine {
 
 impl StatusLine {
     /// Builds the parts in display order. The rank sets what a narrow terminal
-    /// loses first: directory, branch, model, speed, agent, compaction limit,
-    /// use of the context and at last the subagents, because the use of
-    /// their context is the only one that changes while they work.
+    /// loses first: directory, branch, model, speed (its average before its
+    /// sum), agent, compaction limit, use of the context and at last the
+    /// subagents, because the use of their context is the only one that changes
+    /// while they work.
     pub fn parts(&self) -> Vec<StatusPart> {
         let model = match (&self.provider, &self.model) {
             (Some(provider), Some(model)) => Some(format!("{provider}/{model}")),
@@ -55,42 +56,65 @@ impl StatusLine {
             (self.context(), 7),
             (self.compaction(), 6),
             (self.subagent_context(), 8),
-            (self.generation_speed(), 4),
         ]
         .into_iter()
         .filter_map(|(text, rank)| {
             text.map(|text| StatusPart::new(escape_control_characters(&text), rank))
         })
+        .chain(self.speed_part())
         .collect()
     }
 
-    /// Takes over the speed of a subagent. At the end of its answer it leaves
-    /// the sum, and the speed of the answer stays until an agent generates
-    /// again.
+    /// Takes over the speed of the main agent. An unknown speed keeps the last
+    /// one.
+    ///
+    /// # Arguments
+    ///
+    /// * `speed` - Its speed, `None` when it is not known
+    pub fn set_speed(&mut self, speed: Option<GenerationSpeed>) {
+        self.speed = speed.filter(is_visible).or(self.speed);
+    }
+
+    /// Takes over the speed of a subagent. At the end of its answer, or when
+    /// its speed is not known, it leaves the sum. When no other subagent
+    /// generates, the speed of the answer stays, or else the last one shown.
     ///
     /// # Arguments
     ///
     /// * `id` - Conversation of the subagent
     /// * `speed` - Its speed, `None` when it is not known
     pub fn set_subagent_speed(&mut self, id: ConversationId, speed: Option<GenerationSpeed>) {
-        if let Some(GenerationSpeed::Live(speed)) = speed {
-            self.generating.insert(id, speed);
-        } else {
-            self.generating.remove(&id);
-            self.speed = speed;
+        match speed.filter(is_visible) {
+            Some(GenerationSpeed::Live(speed)) => {
+                self.generating.insert(id, speed);
+            }
+            speed => {
+                self.generating.remove(&id);
+                self.set_speed(speed);
+            }
         }
+        self.update_sum();
     }
 
     /// Removes a subagent that has ended.
     pub fn remove_subagent(&mut self, id: &ConversationId) {
         self.subagents.remove(id);
         self.generating.remove(id);
+        self.update_sum();
     }
 
     /// Removes all subagents.
     pub fn clear_subagents(&mut self) {
         self.subagents.clear();
         self.generating.clear();
+    }
+
+    /// Sets the speed to the sum over the generating subagents. Without any,
+    /// the last speed stays.
+    fn update_sum(&mut self) {
+        if !self.generating.is_empty() {
+            self.speed = Some(GenerationSpeed::Live(self.generating.values().sum()));
+        }
     }
 
     fn context(&self) -> Option<String> {
@@ -108,22 +132,26 @@ impl StatusLine {
         })
     }
 
-    /// Sum over the generating subagents and their average, otherwise the speed
-    /// of the main agent or of the last answer. A speed that rounds to 0 is
-    /// left out.
+    /// The speed; a narrow terminal loses the average before the sum.
+    fn speed_part(&self) -> Option<StatusPart> {
+        let part = StatusPart::new(self.generation_speed()?, 4);
+        Some(match self.generating.len() {
+            0 | 1 => part,
+            _ => part.short(format_speed(self.speed?)),
+        })
+    }
+
+    /// The last known speed, with the average while several subagents generate.
+    /// A speed that rounds to 0 is left out.
     fn generation_speed(&self) -> Option<String> {
-        let count = self.generating.len();
-        let sum: f64 = self.generating.values().sum();
-        let (mark, speed) = match self.speed {
-            _ if count > 0 => ("~", sum),
-            Some(GenerationSpeed::Live(speed)) => ("~", speed),
-            Some(GenerationSpeed::Exact(speed)) => ("", speed),
-            None => return None,
-        };
-        let text = (speed.round() >= 1.0).then(|| format!("{mark}{speed:.0} tok/s"))?;
-        Some(match count {
+        let speed = self.speed.filter(is_visible)?;
+        let text = format_speed(speed);
+        Some(match self.generating.len() {
             0 | 1 => text,
-            count => format!("{text} (~{:.0} per agent)", sum / count as f64),
+            count => {
+                let average = tokens_per_second(&speed) / count as f64;
+                format!("{text} (~{average:.0} per agent)")
+            }
         })
     }
 
@@ -141,6 +169,26 @@ impl StatusLine {
             Some(percentage) => format!("{text} ({percentage}%)"),
             None => text,
         })
+    }
+}
+
+fn tokens_per_second(speed: &GenerationSpeed) -> f64 {
+    match speed {
+        GenerationSpeed::Live(speed) | GenerationSpeed::Exact(speed) => *speed,
+    }
+}
+
+/// Returns whether the speed does not round to 0. Otherwise it counts as
+/// unknown, for example at the end of a stalled stream.
+fn is_visible(speed: &GenerationSpeed) -> bool {
+    tokens_per_second(speed).round() >= 1.0
+}
+
+/// Formats a speed; `~` marks an estimate.
+fn format_speed(speed: GenerationSpeed) -> String {
+    match speed {
+        GenerationSpeed::Live(speed) => format!("~{speed:.0} tok/s"),
+        GenerationSpeed::Exact(speed) => format!("{speed:.0} tok/s"),
     }
 }
 
@@ -300,7 +348,104 @@ mod tests {
         fixture.clear_subagents();
         let actual = [one_left, fixture.generation_speed()];
 
-        let expected = ["~70 tok/s", "90 tok/s"].map(|text| Some(text.to_string()));
+        let expected = ["~70 tok/s", "~70 tok/s"].map(|text| Some(text.to_string()));
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_unknown_speed_of_the_main_agent_keeps_the_last_one() {
+        let mut fixture = StatusLine::default();
+
+        let actual = [
+            None,
+            Some(GenerationSpeed::Live(61.8)),
+            // A stalled stream, first with a speed that rounds to 0
+            Some(GenerationSpeed::Live(0.2)),
+            None,
+            Some(GenerationSpeed::Exact(64.0)),
+            // A short answer
+            None,
+        ]
+        .map(|speed| {
+            fixture.set_speed(speed);
+            fixture.generation_speed()
+        });
+
+        let expected = [
+            None,
+            Some("~62 tok/s".to_string()),
+            Some("~62 tok/s".to_string()),
+            Some("~62 tok/s".to_string()),
+            Some("64 tok/s".to_string()),
+            Some("64 tok/s".to_string()),
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_unknown_speed_of_a_subagent_keeps_the_last_one() {
+        let [first, second] = [(); 2].map(|_| ConversationId::generate());
+        let live = |speed| Some(GenerationSpeed::Live(speed));
+        let mut fixture = StatusLine::default();
+
+        let actual = [
+            (first, None),
+            (first, live(60.0)),
+            (second, live(70.0)),
+            (second, live(0.2)),
+            (first, None),
+            (second, None),
+            (second, live(50.0)),
+            (second, Some(GenerationSpeed::Exact(55.0))),
+            (first, None),
+        ]
+        .map(|(id, speed)| {
+            fixture.set_subagent_speed(id, speed);
+            fixture.generation_speed()
+        });
+
+        let expected = [
+            None,
+            Some("~60 tok/s".to_string()),
+            Some("~130 tok/s (~65 per agent)".to_string()),
+            Some("~60 tok/s".to_string()),
+            Some("~60 tok/s".to_string()),
+            Some("~60 tok/s".to_string()),
+            Some("~50 tok/s".to_string()),
+            Some("55 tok/s".to_string()),
+            Some("55 tok/s".to_string()),
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_speed_stays_when_all_generating_subagents_are_removed() {
+        let live = Some(GenerationSpeed::Live(60.0));
+        let id = ConversationId::generate();
+        let mut removed = StatusLine::default().speed(GenerationSpeed::Exact(90.0));
+        removed.set_subagent_speed(id, live);
+        let mut cleared = removed.clone();
+        cleared.set_subagent_speed(ConversationId::generate(), live);
+
+        removed.remove_subagent(&id);
+        cleared.clear_subagents();
+        let actual = [removed, cleared].map(|status| status.generation_speed());
+
+        let expected = ["~60 tok/s", "~120 tok/s"].map(|text| Some(text.to_string()));
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_parts_shorten_the_speed_of_several_subagents_to_the_sum() {
+        let mut fixture = StatusLine::default();
+        for speed in [60.0, 70.0] {
+            let speed = Some(GenerationSpeed::Live(speed));
+            fixture.set_subagent_speed(ConversationId::generate(), speed);
+        }
+
+        let actual = fixture.parts();
+
+        let expected = vec![StatusPart::new("~130 tok/s (~65 per agent)", 4).short("~130 tok/s")];
         assert_eq!(actual, expected);
     }
 
