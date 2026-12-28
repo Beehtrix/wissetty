@@ -187,18 +187,17 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ForgeAp
         let stream = MpscStream::spawn(
             |tx: tokio::sync::mpsc::Sender<Result<ChatResponse, anyhow::Error>>| {
                 async move {
-                    // Execute dispatch and always save conversation afterwards
                     let mut orch = orch.sender(tx.clone());
-                    let dispatch_result = orch.run().await;
 
-                    // Always save conversation using get_conversation()
-                    let conversation = orch.get_conversation().clone();
-                    let save_result = services.upsert_conversation(conversation).await;
+                    // A successful run has saved the conversation itself.
+                    // Saving it again could overwrite the next turn, which may
+                    // already have started.
+                    if let Err(err) = orch.run().await {
+                        let conversation = orch.get_conversation().clone();
+                        if let Err(e) = services.upsert_conversation(conversation).await {
+                            tracing::error!("Failed to save conversation: {}", e);
+                        }
 
-                    // Send any error to the stream (prioritize dispatch error
-                    // over save error)
-                    #[allow(clippy::collapsible_if)]
-                    if let Some(err) = dispatch_result.err().or(save_result.err()) {
                         if let Err(e) = tx.send(Err(err)).await {
                             tracing::error!("Failed to send error to stream: {}", e);
                         }

@@ -272,6 +272,10 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
 
         let mut request_count = 0;
 
+        // Set when a limit of this turn is reached. The loop must not continue
+        // then, not even for a message of the End hook.
+        let mut interruption = None;
+
         let context_window = self
             .models
             .iter()
@@ -408,13 +412,10 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
             );
 
             if self.error_tracker.limit_reached() {
-                self.send(ChatResponse::Interrupt {
-                    reason: InterruptionReason::MaxToolFailurePerTurnLimitReached {
-                        limit: *self.error_tracker.limit() as u64,
-                        errors: self.error_tracker.errors().clone(),
-                    },
-                })
-                .await?;
+                interruption = Some(InterruptionReason::MaxToolFailurePerTurnLimitReached {
+                    limit: *self.error_tracker.limit() as u64,
+                    errors: self.error_tracker.errors().clone(),
+                });
                 // Should yield if too many errors are produced
                 should_yield = true;
             }
@@ -437,13 +438,9 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
                         max_request_allowed,
                         "Agent has reached the maximum request per turn limit"
                     );
-                    // raise an interrupt event to notify the UI
-                    self.send(ChatResponse::Interrupt {
-                        reason: InterruptionReason::MaxRequestPerTurnLimitReached {
-                            limit: max_request_allowed as u64,
-                        },
-                    })
-                    .await?;
+                    interruption = Some(InterruptionReason::MaxRequestPerTurnLimitReached {
+                        limit: max_request_allowed as u64,
+                    });
                     // force completion
                     should_yield = true;
                 }
@@ -469,21 +466,32 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
                     )
                     .await?;
                 self.services.update(self.conversation.clone()).await?;
-                // Check if End hook added messages - if so, continue the loop
-                if self.conversation.len() > end_count_before {
-                    // End hook added messages, sync context and continue
-                    if let Some(updated_context) = &self.conversation.context {
-                        context = updated_context.clone();
+                // Check if End hook added messages - if so, continue the loop,
+                // unless a limit is reached
+                if interruption.is_none() && self.conversation.len() > end_count_before {
+                    if let Some(limit) = max_requests_per_turn.filter(|max| request_count >= *max) {
+                        interruption = Some(InterruptionReason::MaxRequestPerTurnLimitReached {
+                            limit: limit as u64,
+                        });
+                    } else {
+                        // Sync context and continue
+                        if let Some(updated_context) = &self.conversation.context {
+                            context = updated_context.clone();
+                        }
+                        should_yield = false;
                     }
-                    should_yield = false;
                 }
             }
         }
 
         self.services.update(self.conversation.clone()).await?;
 
-        // Signal Task Completion
-        if is_complete {
+        // Notify the UI only now: it may start the next turn at once, which
+        // loads the saved conversation
+        if let Some(reason) = interruption {
+            self.send(ChatResponse::Interrupt { reason }).await?;
+        } else if is_complete {
+            // Signal Task Completion
             self.send(ChatResponse::TaskComplete).await?;
         }
 

@@ -1,7 +1,7 @@
 use forge_domain::{
-    ChatCompletionMessage, ChatResponse, Compact, Content, EventValue, FinishReason, Model,
-    ProviderId, ReasoningConfig, Role, TokenCount, ToolCallArguments, ToolCallFull, ToolOutput,
-    ToolResult, Usage,
+    ChatCompletionMessage, ChatResponse, Compact, Content, EventValue, FinishReason,
+    InterruptionReason, Model, ProviderId, ReasoningConfig, Role, TokenCount, ToolCallArguments,
+    ToolCallFull, ToolOutput, ToolResult, Usage,
 };
 use pretty_assertions::assert_eq;
 use serde_json::json;
@@ -807,4 +807,96 @@ async fn test_complete_when_empty_todos() {
         has_task_complete,
         "Should have TaskComplete when no todos exist"
     );
+}
+
+/// Creates a context with one open todo and a model that calls a tool
+/// `tool_calls` times, each with the given output, and then stops twice.
+fn turn_limit_fixture(
+    tool_calls: usize,
+    output: fn() -> anyhow::Result<ToolOutput>,
+) -> TestContext {
+    use forge_domain::{Metrics, Todo, TodoStatus};
+
+    let calls = (0..tool_calls)
+        .map(|id| ToolCallFull::new("fs_read").call_id(id.to_string().as_str()))
+        .collect::<Vec<_>>();
+    let stop = ChatCompletionMessage::assistant("Done").finish_reason(FinishReason::Stop);
+    let responses = calls
+        .iter()
+        .map(|call| {
+            ChatCompletionMessage::assistant("Reading").tool_calls(vec![call.clone().into()])
+        })
+        .chain([stop.clone(), stop])
+        .collect::<Vec<_>>();
+    let results = calls
+        .into_iter()
+        .map(|call| {
+            let result = ToolResult::from(call.clone()).output(output());
+            (call, result)
+        })
+        .collect::<Vec<_>>();
+
+    TestContext::default()
+        .mock_assistant_responses(responses)
+        .mock_tool_call_responses(results)
+        .initial_metrics(
+            Metrics::default().todos(vec![Todo::new("Open task").status(TodoStatus::Pending)]),
+        )
+}
+
+/// Returns the number of requests and the limits of all interrupts.
+fn requests_and_interrupts(ctx: &TestContext) -> (usize, Vec<String>) {
+    let interrupts = ctx
+        .output
+        .chat_responses
+        .iter()
+        .flatten()
+        .filter_map(|response| match response {
+            ChatResponse::Interrupt { reason } => Some(match reason {
+                InterruptionReason::MaxRequestPerTurnLimitReached { limit } => {
+                    format!("requests: {limit}")
+                }
+                InterruptionReason::MaxToolFailurePerTurnLimitReached { limit, .. } => {
+                    format!("tool failures: {limit}")
+                }
+            }),
+            _ => None,
+        })
+        .collect();
+    (ctx.output.requests.len(), interrupts)
+}
+
+#[tokio::test]
+async fn test_request_limit_stops_loop_despite_todo_reminder() {
+    let mut fixture = turn_limit_fixture(4, || Ok(ToolOutput::text("content")));
+    fixture.agent = fixture.agent.max_requests_per_turn(2usize);
+
+    fixture.run("Read files").await.unwrap();
+
+    let actual = requests_and_interrupts(&fixture);
+    let expected = (2, vec!["requests: 2".to_string()]);
+    assert_eq!(actual, expected);
+}
+
+#[tokio::test]
+async fn test_todo_reminder_at_request_limit_interrupts() {
+    let mut fixture = turn_limit_fixture(0, || Ok(ToolOutput::text("content")));
+    fixture.agent = fixture.agent.max_requests_per_turn(1usize);
+
+    fixture.run("Finish the task").await.unwrap();
+
+    let actual = requests_and_interrupts(&fixture);
+    let expected = (1, vec!["requests: 1".to_string()]);
+    assert_eq!(actual, expected);
+}
+
+#[tokio::test]
+async fn test_tool_failure_limit_stops_loop_despite_todo_reminder() {
+    let mut fixture = turn_limit_fixture(5, || Err(anyhow::anyhow!("No such file")));
+
+    fixture.run("Read files").await.unwrap();
+
+    let actual = requests_and_interrupts(&fixture);
+    let expected = (3, vec!["tool failures: 3".to_string()]);
+    assert_eq!(actual, expected);
 }
