@@ -10,8 +10,8 @@ wissetty config list      # the settings after files and variables are applied
 wissetty info             # version, paths, provider and model
 ```
 
-- **`command not found`:** add `~/.cargo/bin` (on Windows `%USERPROFILE%\.cargo\bin`) to your `PATH` and open a new terminal.
-- **The build stops with a missing linker or C compiler:** install the tools for [your system](getting-started.md#prepare-your-system).
+- **`command not found`:** add the directory of the program to your `PATH` and open a new terminal. The install script uses `~/.local/bin`, the [Windows download](getting-started.md#windows-without-npm) `%LOCALAPPDATA%\Programs\wissetty`, and a build from source `~/.cargo/bin` (on Windows `%USERPROFILE%\.cargo\bin`).
+- **The build stops with a missing linker or C compiler:** install the tools for [your system](getting-started.md#build-from-source).
 - **`Failed to read the Wissetty configuration`:** the configuration file or a `WISSETTY_*` variable has an invalid value. Compare it with [Configuration](configuration.md#toml-and-schema).
 - **A change in the file has no effect:** an environment variable or a `.env` file sets the same key and wins. `wissetty config list` shows the result. In the shell, a session choice may also apply; `:config-reload` removes it.
 - **Settings or conversations of ForgeCode appear:** Wissetty still uses the ForgeCode directory. See [Moving from ForgeCode](moving-from-forgecode.md).

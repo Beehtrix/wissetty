@@ -61,14 +61,7 @@ Compared with the last state of ForgeCode, commit `a22b49288` of 31 October 2026
 
 ## Install alongside ForgeCode
 
-Build it from a checkout of this repository:
-
-```bash
-cargo install --locked --path crates/forge_main
-wissetty --version
-```
-
-The command is `wissetty`, so it does not replace an installed `forge`. [Getting started](getting-started.md#requirements) lists the requirements.
+[Install Wissetty](getting-started.md#install-wissetty) in any of the ways for your system. The command is `wissetty`, so it does not replace an installed `forge`.
 
 ## Copy settings and data
 
