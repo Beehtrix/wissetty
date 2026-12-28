@@ -37,6 +37,7 @@ impl Console {
                 ReadResult::Exit => return Ok(AppCommand::Exit),
                 ReadResult::Empty => continue,
                 ReadResult::Success(text) => return self.command.parse(&text),
+                ReadResult::Message(text) => return Ok(AppCommand::Message(text)),
             }
         }
     }

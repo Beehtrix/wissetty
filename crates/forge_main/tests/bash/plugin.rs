@@ -856,10 +856,28 @@ fn test_pasted_paths() {
     // Several lines are one prompt
     fixture.send(": \x1b[200~one ~ \rtwo\x1b[201~");
     fixture.run("");
+    // A long text keeps its paths, also when a file is dropped after it
+    let long = format!("{path} {}", "x".repeat(600));
+    fixture.send(&format!(
+        ": \x1b[200~{path}\r{path}\x1b[201~ \x1b[200~{long}\x1b[201~ \x1b[200~{path}\x1b[201~"
+    ));
+    fixture.wait_for("notes.txt]");
+    fixture.run("");
+    // A paste in the middle keeps the text after it, and one after `@[` is not
+    // wrapped again
+    fixture.send(&format!(
+        ": read now\x1b[D\x1b[D\x1b[D\x1b[200~{path}\x1b[201~ @[\x1b[200~{path}\x1b[201~] "
+    ));
+    fixture.run("");
     let actual = (output.contains("@["), fixture.prompts());
     let expected = (
         false,
-        vec![format!("read @[{path}]"), "one ~ \ntwo".to_string()],
+        vec![
+            format!("read @[{path}]"),
+            "one ~ \ntwo".to_string(),
+            format!("{path}\n{path} {long} @[{path}]"),
+            format!("read @[{path}] @[{path}] now"),
+        ],
     );
     assert_eq!(actual, expected);
 }

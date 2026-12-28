@@ -23,17 +23,23 @@ fi
 # Path detection and wrapping is delegated to `wissetty zsh format` (Rust) so
 # that all parsing logic lives in one well-tested place.
 function forge-bracketed-paste() {
+    local left="$LBUFFER" pasted formatted
+
     # Call the built-in bracketed-paste widget first
     zle .$WIDGET "$@"
     
     # Only auto-wrap when the line is a wissetty command (starts with ':').
     # This avoids mangling paths pasted into normal shell commands like
     # 'vim /some/path' or 'cat /some/path'.
-    if [[ "$BUFFER" == :* ]]; then
-        local formatted=$("$_WISSETTY_BIN" zsh format --buffer "$BUFFER")
-        if [[ -n "$formatted" && "$formatted" != "$BUFFER" ]]; then
-            BUFFER="$formatted"
-            CURSOR=${#BUFFER}
+    # Only the pasted text is sent, because a long one keeps its paths. A paste
+    # directly after other text, such as "@[", is a part of that word.
+    if [[ "$BUFFER" == :* && "$LBUFFER" == "$left"?* && ( -z "$left" || "$left" == *[[:space:]\]] ) ]]; then
+        pasted="${LBUFFER#"$left"}"
+        formatted="$("$_WISSETTY_BIN" zsh format --buffer="$pasted" 2>/dev/null </dev/null)"
+        if [[ -n "$formatted" ]]; then
+            # The substitution drops line breaks at the end
+            [[ -z "$RBUFFER" ]] || formatted+="${pasted##*[^$'\n']}"
+            LBUFFER="$left$formatted"
         fi
     fi
     

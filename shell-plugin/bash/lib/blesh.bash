@@ -59,7 +59,9 @@ _wissetty_blesh_init() {
         ble/function#push ble/widget/edit-and-execute-command.impl \
             '_wissetty_blesh_edit "$1" || ble/function#push/call-top "$@"'
         ble/function#push ble/widget/batch-insert \
-            'ble/function#push/call-top "$@"; _wissetty_blesh_format "${FUNCNAME[*]}"'
+            'local _wissetty_left="${_ble_edit_str:0:_ble_edit_ind}"
+            ble/function#push/call-top "$@"
+            _wissetty_blesh_format "${FUNCNAME[*]}" "$_wissetty_left"'
         # The file with the completion replaces its function when it is read
         blehook/eval-after-load complete _wissetty_blesh_extend_complete
     fi
@@ -209,13 +211,18 @@ _wissetty_blesh_pick() {
 
 # Wraps dropped file paths in @[] after a paste on a line for wissetty.
 # $1 names the calling functions, because other input is inserted in the same way.
+# $2 is the text that was before the cursor.
 _wissetty_blesh_format() {
-    local formatted
-    [[ "$1" == *bracketed-paste.proc* && "$_ble_edit_str" == :* ]] || return 0
-    formatted="$(command "$_WISSETTY_BIN" bash format --buffer "$_ble_edit_str" 2>/dev/null </dev/null)"
-    if [[ -n "$formatted" && "$formatted" != "$_ble_edit_str" ]]; then
-        ble-edit/content/reset-and-check-dirty "$formatted"
-        _ble_edit_ind=${#formatted}
+    local left="${_ble_edit_str:0:_ble_edit_ind}" right="${_ble_edit_str:_ble_edit_ind}" text formatted
+    [[ "$1" == *bracketed-paste.proc* && "$_ble_edit_str" == :* && "$left" == "$2"?* ]] || return 0
+    text="${left#"$2"}"
+    formatted="$(_wissetty_format_paste "$2" "$text")"
+    [[ -n "$formatted" ]] || return 0
+    # The substitution drops line breaks at the end
+    [[ -z "$right" ]] || formatted+="${text##*[!$'\n']}"
+    if [[ "$formatted" != "$text" ]]; then
+        ble-edit/content/reset-and-check-dirty "$2$formatted$right"
+        _ble_edit_ind=$((${#2} + ${#formatted}))
     fi
 }
 

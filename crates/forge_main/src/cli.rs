@@ -465,12 +465,13 @@ pub enum ShellCommandGroup {
     /// Show keyboard shortcuts for the line editor
     Keyboard,
 
-    /// Format buffer text by wrapping file paths in @[...] syntax.
+    /// Format pasted text by wrapping file paths in @[...] syntax. A long text
+    /// stays as it is.
     ///
     /// Used by the shell plugin to delegate path detection and wrapping to
     /// Rust where the logic is well-tested across all terminal environments.
     Format {
-        /// The text buffer to format.
+        /// The pasted text, without the line around it.
         #[arg(long)]
         buffer: String,
     },
