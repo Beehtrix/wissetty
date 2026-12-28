@@ -156,6 +156,7 @@ Skills that other tools install into `.agents/skills` in the project or `~/.agen
 | `create-skill` | Write a new skill |
 | `create-agent` | Write a new [agent](#define-an-agent) |
 | `create-command` | Write a new [command](#create-and-run-a-custom-command) |
+| `create-issue` | Write a GitHub issue for a bug or a feature from the templates of the repository. It looks for similar issues and is told to ask before it publishes; needs the [GitHub CLI](https://cli.github.com/) |
 | `create-plan` | Write a small plan to `plans/`, check its structure and, if you ask for it, have it reviewed |
 | `execute-plan` | Carry out or continue a plan from `plans/` |
 | `github-pr-description` | Write a pull request description. The built-in command of the same name uses this skill |

@@ -432,6 +432,7 @@ mod tests {
         let expected: Vec<_> = [
             "create-agent",
             "create-command",
+            "create-issue",
             "create-plan",
             "create-skill",
             "execute-plan",
@@ -450,6 +451,7 @@ mod tests {
                 "Guide for creating effective",
                 "Skill Creator",
             ),
+            ("create-issue", "GitHub issue", "Create Issue"),
             ("create-plan", "plan", "validate-plan.sh"),
             (
                 "execute-plan",
