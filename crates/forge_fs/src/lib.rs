@@ -8,16 +8,15 @@
 //! the format "Failed to [operation] [path]", ensuring uniform error reporting
 //! throughout the application while preserving the original error cause.
 
-mod binary_detection;
+mod binary;
 mod error;
 mod file_size;
-mod is_binary;
 mod meta;
 mod read;
 mod read_range;
 mod write;
 
-pub use crate::binary_detection::is_binary;
+pub use crate::binary::has_text_extension;
 pub use crate::error::Error;
 
 /// ForgeFS provides a standardized interface for file system operations

@@ -33,17 +33,11 @@ impl crate::ForgeFS {
             return Err(Error::StartGreaterThanEnd { start: start_line, end: end_line }.into());
         }
 
-        // Open and check if file is binary
-        let mut file = tokio::fs::File::open(path_ref)
-            .await
-            .with_context(|| format!("Failed to open file {}", path_ref.display()))?;
-
         if start_line == 0 || end_line == 0 {
             return Err(Error::IndexStartingWithZero { start: start_line, end: end_line }.into());
         }
 
-        let (is_text, file_type) = Self::is_binary(&mut file).await?;
-        if !is_text {
+        if let Some(file_type) = Self::binary_type(path_ref).await? {
             return Err(Error::BinaryFileNotSupported(file_type).into());
         }
 
@@ -182,6 +176,31 @@ mod test {
                 .is_err()
         );
 
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_read_range_utf8_rejects_pdf_but_not_source_code() -> Result<()> {
+        let content = "const magic = '%PDF-1.4'";
+        let directory = tempfile::TempDir::new()?;
+        let source = directory.path().join("kind.ts");
+        let pdf = directory.path().join("report.pdf");
+        fs::write(&source, content).await?;
+        fs::write(&pdf, "%PDF-1.4").await?;
+
+        let actual = (
+            crate::ForgeFS::read_range_utf8(&source, 1, 10).await?.0,
+            crate::ForgeFS::read_range_utf8(&pdf, 1, 10)
+                .await
+                .unwrap_err()
+                .to_string(),
+        );
+
+        let expected = (
+            content.to_string(),
+            "Binary files are not supported. File detected as application/pdf".to_string(),
+        );
+        assert_eq!(actual, expected);
         Ok(())
     }
 
