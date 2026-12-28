@@ -1,11 +1,18 @@
+use std::time::Duration;
+
 use anyhow::Context as _;
+use tokio::time::{Instant, MissedTickBehavior, interval};
 use tokio_stream::StreamExt;
 
+use crate::generation_speed::SpeedMeter;
 use crate::reasoning::{Reasoning, ReasoningFull};
 use crate::{
     ArcSender, ChatCompletionMessage, ChatCompletionMessageFull, ChatResponse, ChatResponseContent,
     FinishReason, LEGACY_TOOL_CALL_TAG, TOOL_CALL_TAG, ToolCallFull, ToolCallPart, Usage,
 };
+
+/// Time between two events with the speed of an answer.
+const SPEED_INTERVAL: Duration = Duration::from_secs(1);
 
 /// Extension trait for ResultStream to provide additional functionality
 #[async_trait::async_trait]
@@ -26,7 +33,8 @@ pub trait ResultStreamExt<E> {
     ) -> Result<ChatCompletionMessageFull, E>;
 
     /// Collects all messages from the stream into a single
-    /// ChatCompletionMessageFull while streaming content deltas to the sender.
+    /// ChatCompletionMessageFull while streaming content deltas and the
+    /// generation speed to the sender.
     ///
     /// # Arguments
     /// * `should_interrupt_for_xml` - Whether to interrupt the stream when XML
@@ -64,7 +72,32 @@ impl ResultStreamExt<anyhow::Error> for crate::BoxStream<ChatCompletionMessage, 
         let mut xml_tool_calls = None;
         let mut tool_interrupted = false;
 
-        while let Some(message) = self.next().await {
+        let mut meter = SpeedMeter::default();
+        let mut is_speed_sent = false;
+        let mut speed_ticks = interval(SPEED_INTERVAL);
+        speed_ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
+
+        loop {
+            let message = tokio::select! {
+                message = self.next() => message,
+                _ = speed_ticks.tick(), if sender.is_some() => {
+                    let speed = meter.live(Instant::now());
+                    // An unknown speed only replaces one of this answer. When
+                    // the receiver is busy, the next tick sends a newer value.
+                    if (speed.is_some() || is_speed_sent)
+                        && let Some(sender) = &sender
+                        && sender.try_send(Ok(ChatResponse::GenerationSpeed { speed })).is_ok()
+                    {
+                        is_speed_sent = speed.is_some();
+                    }
+                    continue;
+                }
+            };
+            let Some(message) = message else { break };
+            match &message {
+                Ok(message) => meter.record(message, Instant::now()),
+                Err(_) => send_final_speed(&meter, 0, sender.as_ref()).await,
+            }
             let message =
                 anyhow::Ok(message?).with_context(|| "Failed to process message stream")?;
             // Process usage information
@@ -174,6 +207,8 @@ impl ResultStreamExt<anyhow::Error> for crate::BoxStream<ChatCompletionMessage, 
                 }
             }
         }
+
+        send_final_speed(&meter, *usage.completion_tokens, sender.as_ref()).await;
 
         // Get the full content from all messages
         let mut content = messages
@@ -306,14 +341,26 @@ impl ResultStreamExt<anyhow::Error> for crate::BoxStream<ChatCompletionMessage, 
     }
 }
 
+/// Reports that the answer has ended, with its exact speed if it is known. An
+/// answer that has not started keeps the speed of the one before.
+async fn send_final_speed(meter: &SpeedMeter, tokens: usize, sender: Option<&ArcSender>) {
+    if let Some(sender) = sender.filter(|_| meter.has_started()) {
+        let speed = meter.exact(tokens);
+        // Ignore send errors - the receiver may have been dropped
+        let _ = sender
+            .send(Ok(ChatResponse::GenerationSpeed { speed }))
+            .await;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
     use crate::{
-        BoxStream, Content, FinishReason, TokenCount, ToolCall, ToolCallArguments, ToolCallId,
-        ToolName,
+        BoxStream, Content, FinishReason, GenerationSpeed, TokenCount, ToolCall, ToolCallArguments,
+        ToolCallId, ToolName,
     };
 
     #[tokio::test]
@@ -661,10 +708,13 @@ mod tests {
             .await
             .unwrap();
 
-        // Collect all deltas
+        // Collect all deltas, without the speed
         let mut deltas = Vec::new();
         while let Ok(msg) = rx.try_recv() {
-            deltas.push(msg.unwrap());
+            let msg = msg.unwrap();
+            if !matches!(msg, ChatResponse::GenerationSpeed { .. }) {
+                deltas.push(msg);
+            }
         }
 
         // Expected: Two deltas were sent as TaskMessage with Markdown content
@@ -680,6 +730,107 @@ mod tests {
 
         // Expected: Full content is still correct
         assert_eq!(actual.content, "Hello world!");
+    }
+
+    /// Waits, then streams tool call arguments with 60 estimated tokens per
+    /// second for the given time.
+    fn fixture_tool_call_stream(
+        wait: Duration,
+        time: Duration,
+        end: anyhow::Result<ChatCompletionMessage>,
+    ) -> BoxStream<ChatCompletionMessage, anyhow::Error> {
+        let pause = Duration::from_millis(100);
+        let count = time.div_duration_f64(pause) as usize;
+        let name = ToolCallPart::default()
+            .call_id(ToolCallId::new("call_1"))
+            .name(ToolName::new("fs_write"));
+        let parts = std::iter::once(name.arguments_part("{\"a\":\""))
+            .chain((1..count).map(|_| ToolCallPart::default().arguments_part("x".repeat(24))))
+            .chain([ToolCallPart::default().arguments_part("\"}")])
+            .enumerate()
+            .map(move |(index, part)| {
+                let message = ChatCompletionMessage::default().add_tool_call(part);
+                (if index == 0 { wait } else { pause }, Ok(message))
+            })
+            .chain([(Duration::ZERO, end)]);
+        Box::pin(
+            tokio_stream::iter(parts).then(|(pause, message)| async move {
+                tokio::time::sleep(pause).await;
+                message
+            }),
+        )
+    }
+
+    async fn collect_speeds(
+        stream: BoxStream<ChatCompletionMessage, anyhow::Error>,
+    ) -> Vec<Option<GenerationSpeed>> {
+        let (tx, mut rx) = tokio::sync::mpsc::channel(100);
+        let _ = stream.into_full_streaming(false, Some(tx)).await;
+        let mut speeds = Vec::new();
+        while let Ok(message) = rx.try_recv() {
+            if let ChatResponse::GenerationSpeed { speed } = message.unwrap() {
+                speeds.push(speed);
+            }
+        }
+        speeds
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn test_speed_of_tool_arguments_without_the_time_to_the_first_token() {
+        let usage = Usage {
+            completion_tokens: TokenCount::Actual(300),
+            ..Default::default()
+        };
+        let fixture = fixture_tool_call_stream(
+            Duration::from_millis(9_950),
+            Duration::from_secs(3),
+            Ok(ChatCompletionMessage::default().usage(usage)),
+        );
+
+        let actual: Vec<_> = collect_speeds(fixture)
+            .await
+            .into_iter()
+            .flatten()
+            .map(|speed| match speed {
+                GenerationSpeed::Live(speed) => ("live", speed.round()),
+                GenerationSpeed::Exact(speed) => ("exact", speed.round()),
+            })
+            .collect();
+
+        // One event per second and the end of the answer: 300 tokens in 3 s
+        let expected = vec![("live", 57.0), ("live", 59.0), ("exact", 100.0)];
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn test_speed_ends_with_a_failed_stream() {
+        let fixture = fixture_tool_call_stream(
+            Duration::ZERO,
+            Duration::from_secs(2),
+            Err(anyhow::anyhow!("connection lost")),
+        );
+
+        let actual = collect_speeds(fixture).await.pop();
+
+        let expected = Some(None);
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn test_speed_is_unknown_for_an_answer_in_one_piece() {
+        let usage = Usage {
+            completion_tokens: TokenCount::Actual(300),
+            ..Default::default()
+        };
+        let message = ChatCompletionMessage::default()
+            .content(Content::part("x".repeat(1_200)))
+            .usage(usage);
+        let fixture = Box::pin(tokio_stream::iter([Ok(message)]));
+
+        let actual = collect_speeds(fixture).await;
+
+        let expected = vec![None];
+        assert_eq!(actual, expected);
     }
 
     #[tokio::test]

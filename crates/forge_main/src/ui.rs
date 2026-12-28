@@ -4363,7 +4363,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                 status.context_window = context_window;
                 // The agent asks the model again only after all its subagents
                 // have ended.
-                status.subagents.clear();
+                status.clear_subagents();
                 // The agent can switch the branch while it works.
                 status.branch = get_git_branch(&self.state.cwd);
                 self.spinner.set_status(status.parts());
@@ -4375,7 +4375,15 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                 self.spinner.set_status(status.parts());
             }
             ChatResponse::SubagentFinished { conversation_id } => {
-                status.subagents.remove(&conversation_id);
+                status.remove_subagent(&conversation_id);
+                self.spinner.set_status(status.parts());
+            }
+            ChatResponse::GenerationSpeed { speed } => {
+                status.speed = speed;
+                self.spinner.set_status(status.parts());
+            }
+            ChatResponse::SubagentGenerationSpeed { conversation_id, speed } => {
+                status.set_subagent_speed(conversation_id, speed);
                 self.spinner.set_status(status.parts());
             }
             ChatResponse::TaskComplete => {
