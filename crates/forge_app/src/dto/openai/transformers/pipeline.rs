@@ -173,13 +173,21 @@ fn is_deepseek_compatible(provider: &Provider<Url>, request: &Request) -> bool {
     false
 }
 
-/// Checks if the provider is a local server that has to be told when reasoning
-/// is off, because otherwise the default of the model applies.
+/// Checks if the provider has to be told when reasoning is off, because
+/// otherwise the default of the model applies. These are the local servers and
+/// z.ai.
 ///
 /// # Arguments
 ///
 /// * `provider_id` - The provider that gets the request
 pub(crate) fn needs_reasoning_off(provider_id: &ProviderId) -> bool {
+    is_local_server(provider_id)
+        || *provider_id == ProviderId::ZAI
+        || *provider_id == ProviderId::ZAI_CODING
+}
+
+/// Checks if the provider is a local server.
+fn is_local_server(provider_id: &ProviderId) -> bool {
     matches!(
         &***provider_id,
         "vllm" | "ollama" | "llama_cpp" | "jan_ai" | "lm_studio"
@@ -192,7 +200,7 @@ pub(crate) fn needs_reasoning_off(provider_id: &ProviderId) -> bool {
 /// accepts depend on the model. gpt-oss on vLLM is left out: vLLM rejects
 /// `none` for it.
 fn turns_local_reasoning_off(provider: &Provider<Url>, request: &Request) -> bool {
-    needs_reasoning_off(&provider.id)
+    is_local_server(&provider.id)
         && !(provider.id.as_ref() == "vllm" && when_model("gpt-oss")(request))
         && request.reasoning.as_ref().is_some_and(|reasoning| {
             reasoning.enabled == Some(false) || reasoning.effort == Some(Effort::None)
@@ -568,6 +576,24 @@ mod tests {
         assert!(!is_zai_provider(&openai("openai")));
         assert!(!is_zai_provider(&anthropic("claude")));
         assert!(!is_zai_provider(&open_router("open-router")));
+    }
+
+    #[test]
+    fn test_zai_providers_get_only_thinking_when_reasoning_is_off() {
+        let fixture = forge_domain::Context::default()
+            .add_message(forge_domain::ContextMessage::user("Hi", None))
+            .reasoning(forge_domain::ReasoningConfig::default().effort(Effort::None));
+
+        let actual = [zai("zai"), zai_coding("zai-coding")].map(|provider| {
+            let request = Request::from(fixture.clone()).model(ModelId::new("glm-5"));
+            let request = ProviderPipeline::new(&provider, false).transform(request);
+            let request = serde_json::to_value(request).unwrap();
+            ["thinking", "reasoning", "reasoning_effort"].map(|field| request.get(field).cloned())
+        });
+
+        let thinking = Some(serde_json::json!({"type": "disabled"}));
+        let expected = [[thinking.clone(), None, None], [thinking, None, None]];
+        assert_eq!(actual, expected);
     }
 
     #[test]

@@ -1,4 +1,4 @@
-use forge_domain::Transformer;
+use forge_domain::{Effort, Transformer};
 
 use crate::dto::openai::{Request, ThinkingConfig, ThinkingType};
 
@@ -13,23 +13,42 @@ use crate::dto::openai::{Request, ThinkingConfig, ThinkingType};
 ///
 /// - If `reasoning.enabled == Some(true)` → `thinking = {"type": "enabled"}`
 /// - If `reasoning.enabled == Some(false)` → `thinking = {"type": "disabled"}`
+/// - If `reasoning.effort == Some(Effort::None)` → `thinking = {"type":
+///   "disabled"}`, also when `enabled` is set, because the effort `none` always
+///   turns reasoning off
 /// - If `reasoning` is None or `enabled` is None → no `thinking` field added
+/// - GLM-4-32B cannot think and never gets the `thinking` field
+/// - GLM-5.3 and GLM-5.4 always think and never get `disabled`, because z.ai
+///   answers it with an error (<https://docs.z.ai/guides/capabilities/thinking>)
 /// - Original `reasoning` field is removed after transformation
 ///
 /// # Note
 ///
 /// Z.ai only supports enabled/disabled state. Other ReasoningConfig fields
-/// (`max_tokens`, `effort`, `exclude`) are ignored as they are not supported by
-/// z.ai's API.
+/// (`max_tokens`, other values of `effort`, `exclude`) are ignored as they are
+/// not supported by z.ai's API.
 pub struct SetZaiThinking;
 
 impl Transformer for SetZaiThinking {
     type Value = Request;
 
     fn transform(&mut self, mut request: Self::Value) -> Self::Value {
-        // Check if reasoning config exists and has enabled field set
+        let is_model = |names: &[&str]| {
+            request
+                .model
+                .as_ref()
+                .is_some_and(|model| names.iter().any(|name| model.as_str().starts_with(name)))
+        };
+        let cannot_think = is_model(&["glm-4-32b"]);
+        let always_thinks = is_model(&["glm-5.3", "glm-5.4"]);
+
         if let Some(reasoning) = request.reasoning.take()
-            && let Some(enabled) = reasoning.enabled
+            && let Some(enabled) = match reasoning.effort {
+                Some(Effort::None) => Some(false),
+                _ => reasoning.enabled,
+            }
+            && !cannot_think
+            && (enabled || !always_thinks)
         {
             request.thinking = Some(ThinkingConfig {
                 r#type: if enabled {
@@ -49,6 +68,74 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn test_effort_none_converts_to_thinking_disabled() {
+        let fixture = [None, Some(true), Some(false)].map(|enabled| {
+            Request::default().reasoning(forge_domain::ReasoningConfig {
+                enabled,
+                effort: Some(forge_domain::Effort::None),
+                max_tokens: None,
+                exclude: None,
+            })
+        });
+
+        let actual = fixture.map(|request| SetZaiThinking.transform(request).thinking);
+
+        let expected = [
+            Some(ThinkingConfig { r#type: ThinkingType::Disabled }),
+            Some(ThinkingConfig { r#type: ThinkingType::Disabled }),
+            Some(ThinkingConfig { r#type: ThinkingType::Disabled }),
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_other_effort_doesnt_add_thinking() {
+        let fixture = Request::default()
+            .reasoning(forge_domain::ReasoningConfig::default().effort(forge_domain::Effort::High));
+
+        let actual = SetZaiThinking.transform(fixture).thinking;
+
+        let expected = None;
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_model_without_thinking_gets_no_thinking() {
+        let fixture = [true, false].map(|enabled| {
+            Request::default()
+                .model(forge_domain::ModelId::new("glm-4-32b-0414-128k"))
+                .reasoning(forge_domain::ReasoningConfig::default().enabled(enabled))
+        });
+
+        let actual = fixture.map(|request| {
+            let request = SetZaiThinking.transform(request);
+            (request.thinking, request.reasoning)
+        });
+
+        let expected = [(None, None), (None, None)];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_models_that_always_think_are_not_told_to_stop() {
+        let fixture = ["glm-5.4", "glm-5.3", "glm-5.3-flash", "glm-5.2"].map(|model| {
+            Request::default()
+                .model(forge_domain::ModelId::new(model))
+                .reasoning(forge_domain::ReasoningConfig::default().effort(Effort::None))
+        });
+
+        let actual = fixture.map(|request| SetZaiThinking.transform(request).thinking);
+
+        let expected = [
+            None,
+            None,
+            None,
+            Some(ThinkingConfig { r#type: ThinkingType::Disabled }),
+        ];
+        assert_eq!(actual, expected);
+    }
 
     #[test]
     fn test_reasoning_enabled_true_converts_to_thinking_enabled() {
