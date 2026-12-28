@@ -151,7 +151,7 @@ where
     where
         I: UserInfra,
     {
-        if let Some(new_policy) = create_policy_for_operation(operation, None) {
+        if let Some(new_policy) = create_policy_for_operation(operation) {
             // TODO: Can return a diff later
             self.modify_policy(new_policy).await?;
             Ok(Some(self.permissions_path()))
@@ -299,11 +299,10 @@ where
     }
 }
 
-/// Create a policy for an operation based on its type
-fn create_policy_for_operation(
-    operation: &PermissionOperation,
-    dir: Option<String>,
-) -> Option<Policy> {
+/// Creates the policy that remembers an accepted operation. A command is
+/// remembered only for the directory it runs in, everything else for every
+/// directory.
+fn create_policy_for_operation(operation: &PermissionOperation) -> Option<Policy> {
     fn create_file_policy(
         path: &std::path::Path,
         rule_constructor: fn(String) -> Rule,
@@ -339,10 +338,13 @@ fn create_policy_for_operation(
         }),
         // Only the exact command is remembered. A pattern such as `git status*`
         // would also allow `git status; rm -rf .`.
-        PermissionOperation::Execute { command, cwd: _ } => {
+        PermissionOperation::Execute { command, cwd } => {
             (!command.trim().is_empty()).then(|| Policy::Simple {
                 permission: Permission::Allow,
-                rule: Rule::Execute(ExecuteRule { command: Pattern::escape(command), dir }),
+                rule: Rule::Execute(ExecuteRule {
+                    command: Pattern::escape(command),
+                    dir: Some(Pattern::escape(&cwd.to_string_lossy())),
+                }),
             })
         }
     }
@@ -413,7 +415,7 @@ mod tests {
 
     #[test]
     fn test_remembered_mcp_tool_allows_only_that_tool() {
-        let fixture = create_policy_for_operation(&mcp_fixture("mcp_github_tool_search"), None);
+        let fixture = create_policy_for_operation(&mcp_fixture("mcp_github_tool_search"));
         let policies = PolicyConfig::new().add_policy(fixture.unwrap());
         let engine = PolicyEngine::new(&policies);
 
@@ -518,7 +520,7 @@ mod tests {
             message: "Read file: /path/to/file.rs".to_string(),
         };
 
-        let actual = create_policy_for_operation(&operation, None);
+        let actual = create_policy_for_operation(&operation);
 
         let expected = Some(Policy::Simple {
             permission: Permission::Allow,
@@ -537,7 +539,7 @@ mod tests {
             message: "Create/overwrite file: /path/to/file.json".to_string(),
         };
 
-        let actual = create_policy_for_operation(&operation, None);
+        let actual = create_policy_for_operation(&operation);
 
         let expected = Some(Policy::Simple {
             permission: Permission::Allow,
@@ -556,7 +558,7 @@ mod tests {
             message: "Modify file: /path/to/file.toml".to_string(),
         };
 
-        let actual = create_policy_for_operation(&operation, None);
+        let actual = create_policy_for_operation(&operation);
 
         let expected = Some(Policy::Simple {
             permission: Permission::Allow,
@@ -575,7 +577,7 @@ mod tests {
             message: "Fetch content from URL: https://example.com/api/data".to_string(),
         };
 
-        let actual = create_policy_for_operation(&operation, None);
+        let actual = create_policy_for_operation(&operation);
 
         let expected = Some(Policy::Simple {
             permission: Permission::Allow,
@@ -591,13 +593,13 @@ mod tests {
         let operation =
             PermissionOperation::Execute { command, cwd: std::path::PathBuf::from("/test/cwd") };
 
-        let actual = create_policy_for_operation(&operation, None);
+        let actual = create_policy_for_operation(&operation);
 
         let expected = Some(Policy::Simple {
             permission: Permission::Allow,
             rule: Rule::Execute(ExecuteRule {
                 command: "git push origin main".to_string(),
-                dir: None,
+                dir: Some("/test/cwd".to_string()),
             }),
         });
 
@@ -610,11 +612,14 @@ mod tests {
         let operation =
             PermissionOperation::Execute { command, cwd: std::path::PathBuf::from("/test/cwd") };
 
-        let actual = create_policy_for_operation(&operation, None);
+        let actual = create_policy_for_operation(&operation);
 
         let expected = Some(Policy::Simple {
             permission: Permission::Allow,
-            rule: Rule::Execute(ExecuteRule { command: "ls".to_string(), dir: None }),
+            rule: Rule::Execute(ExecuteRule {
+                command: "ls".to_string(),
+                dir: Some("/test/cwd".to_string()),
+            }),
         });
 
         assert_eq!(actual, expected);
@@ -629,7 +634,7 @@ mod tests {
             message: "Read file: /path/to/file".to_string(),
         };
 
-        let actual = create_policy_for_operation(&operation, None);
+        let actual = create_policy_for_operation(&operation);
 
         let expected = None;
 
@@ -645,7 +650,7 @@ mod tests {
             message: "Fetch content from URL: not-a-valid-url".to_string(),
         };
 
-        let actual = create_policy_for_operation(&operation, None);
+        let actual = create_policy_for_operation(&operation);
 
         let expected = Some(Policy::Simple {
             permission: Permission::Allow,
@@ -661,7 +666,7 @@ mod tests {
         let operation =
             PermissionOperation::Execute { command, cwd: std::path::PathBuf::from("/test/cwd") };
 
-        let actual = create_policy_for_operation(&operation, None);
+        let actual = create_policy_for_operation(&operation);
 
         let expected = None;
 
@@ -669,19 +674,25 @@ mod tests {
     }
 
     #[test]
-    fn test_create_policy_for_execute_operation_with_working_directory() {
-        let command = "ls".to_string();
-        let operation =
-            PermissionOperation::Execute { command, cwd: std::path::PathBuf::from("/test/cwd") };
-        let working_directory = Some("/home/user/project".to_string());
+    fn test_remembered_command_applies_only_in_its_directory() {
+        let fixture = |cwd: &str| PermissionOperation::Execute {
+            command: "rm -rf build".to_string(),
+            cwd: PathBuf::from(cwd),
+        };
 
-        let actual = create_policy_for_operation(&operation, working_directory.clone());
+        let actual = decisions_after_remembering(
+            fixture("/w/app[1]"),
+            ["/w/app[1]", "/w/app[1]/sub", "/w/app1", "/w"]
+                .map(fixture)
+                .to_vec(),
+        );
 
-        let expected = Some(Policy::Simple {
-            permission: Permission::Allow,
-            rule: Rule::Execute(ExecuteRule { command: "ls".to_string(), dir: working_directory }),
-        });
-
+        let expected = vec![
+            Permission::Allow,
+            Permission::Confirm,
+            Permission::Confirm,
+            Permission::Confirm,
+        ];
         assert_eq!(actual, expected);
     }
 
@@ -690,7 +701,7 @@ mod tests {
         accepted: PermissionOperation,
         operations: Vec<PermissionOperation>,
     ) -> Vec<Permission> {
-        let policy = create_policy_for_operation(&accepted, None).unwrap();
+        let policy = create_policy_for_operation(&accepted).unwrap();
         let policies = PolicyConfig::new().add_policy(policy);
         let engine = PolicyEngine::new(&policies);
         operations.iter().map(|op| engine.can_perform(op)).collect()

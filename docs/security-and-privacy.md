@@ -76,9 +76,9 @@ How a decision is made:
 
 When it asks, you can accept, reject, or accept and remember. Without a terminal it cannot ask, and the action is rejected. The agent is told that permission was denied. Agents that work in parallel ask one after another.
 
-"Accept and Remember" adds an `allow` rule to the file. It applies in every directory and covers:
+"Accept and Remember" adds an `allow` rule to the file. A command is remembered only for the directory it runs in, everything else for every directory. The rule covers:
 
-- **a command:** exactly this command line. With other arguments Wissetty asks again.
+- **a command:** exactly this command line in exactly this directory. With other arguments, in another project or in a subdirectory Wissetty asks again. To allow the command everywhere, remove `dir` from the rule. If the agent names the directory through a symbolic link, Wissetty asks every time.
 - **a web page:** all pages with the same scheme, host and port
 - **an MCP tool:** this one tool with any arguments
 - **a file:** all files with the same extension. For a file without an extension nothing is remembered.
