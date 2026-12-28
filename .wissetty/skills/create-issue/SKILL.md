@@ -1,6 +1,6 @@
 ---
 name: create-issue
-description: Write a GitHub issue for a bug or a feature request, using the issue templates of the repository, and create it with the GitHub CLI after the user agrees. Use when the user asks to report a bug, propose or request a feature, or write, draft or open an issue. Only writes the issue; it does not fix the bug or build the feature.
+description: Write a GitHub issue for a bug or a feature request of Wissetty, using the issue templates of this repository, and create it with the GitHub CLI after the user agrees. Use when the user asks to report a bug, propose or request a feature, or write, draft or open an issue. Only writes the issue; it does not fix the bug or build the feature.
 ---
 
 # Create Issue
@@ -9,10 +9,10 @@ Write a short issue that someone can act on without this conversation. Do not ch
 
 ## 1. Learn the rules of the repository
 
-- Find the repository with `gh repo view --json nameWithOwner,visibility,hasIssuesEnabled`. In a fork, ask whether the issue belongs to the fork or to the original project, and pass the answer with `--repo` to every later command.
-- Read the templates in `.github/ISSUE_TEMPLATE/`, and `CONTRIBUTING.md` and `SECURITY.md` if they exist.
-- Choose the template that fits: a bug is behaviour that differs from what is documented or clearly intended, a feature is behaviour that does not exist yet.
-- List the labels with `gh label list --limit 200`. Use only labels that exist.
+- Issues belong to `aigentist/wissetty`, which is public. Pass `--repo aigentist/wissetty` to every `gh` command, because the clone may be a fork.
+- Read the template in `.github/ISSUE_TEMPLATE/` that fits, and `SECURITY.md`.
+- A bug is behaviour that differs from what is documented or clearly intended, a feature is behaviour that does not exist yet.
+- List the labels with `gh label list --repo aigentist/wissetty --limit 200`. Use only labels that exist.
 
 If `gh` is missing or not signed in, still write the draft, and tell the user what is needed to publish it.
 
@@ -21,7 +21,7 @@ If `gh` is missing or not signed in, still write the draft, and tell the user wh
 Search open and closed issues with two or three different terms, for example the error message and the name of the command:
 
 ```bash
-gh issue list --state all --limit 20 --search "<terms>"
+gh issue list --repo aigentist/wissetty --state all --limit 20 --search "<terms>"
 ```
 
 - The same problem in an open issue: show it to the user and offer a comment there instead of a new issue.
@@ -53,29 +53,29 @@ Never invent what the user experienced, tried or needs, even when a template ask
 **Possible vulnerability:** a bug that lets someone run commands, read or change data, get credentials or bypass a permission. When in doubt, treat it as one.
 
 - Do not create a public issue, and do not put details into a comment, a branch name or a commit message.
-- Tell the user why, and point to the private way in `SECURITY.md` or to **Security > Report a vulnerability** on GitHub. Offer to write the text for it.
+- Tell the user why, and point to the private way in `SECURITY.md`. Offer to write the text for it.
 
 **Private data:** remove API keys, tokens, names, email addresses, host names, private paths, prompts and code that is not public. Check logs and configuration line by line. Replace a value with a placeholder such as `<token>`.
 
 ## 5. Write the draft
 
 - Follow the template. In a YAML form, every field with a `label` becomes a heading `### <label>` in the same order, and for a `dropdown` use one of its `options`. Leave out optional fields that have nothing to say. Tick a checkbox only when it is true; ask the user before you promise something in their name.
-- Use the title prefix and the labels of the template. Add a severity or priority only when the repository has labels for it, with one sentence of reason in the draft.
-- Without a template use these headings. Bug: `Description`, `Steps to reproduce`, `Expected behaviour`, `Actual behaviour`, `Environment`. Feature: `Problem`, `Proposed solution`, `Acceptance criteria`, `Out of scope`, `Alternatives`.
+- Use the title prefix and the labels of the template. For a bug, propose a `severity:` label when the impact is clear, and tell the user the reason.
+- Put acceptance criteria and what is out of scope of a feature under `Proposed Solution (User Experience)`.
 - The title names the visible problem or result, not the suspected cause.
 - Separate what you observed from what you concluded. If something was only read in the code or not tested, say so under `Not verified`.
 - Describe a proposed fix as a proposal.
-- Write in the language of the existing issues.
+- Write in English, also when the user writes in another language.
 - Keep it short: a bug usually needs less than 400 words, a feature less than 700. Remove repetition and everything that does not help to decide or to do the work.
 
 ## 6. Show it and publish it
 
-Show the user the repository and whether it is public, the title, the labels, the complete text and similar issues. Ask whether to publish it. A request to "write" or "create" an issue is not yet this agreement, unless the user said that you should publish without asking. After changes to the content, show it again.
+Show the user the title, the labels, the complete text and similar issues. Ask whether to publish it. A request to "write" or "create" an issue is not yet this agreement, unless the user said that you should publish without asking. After changes to the content, show it again.
 
 Write the text to a temporary file outside the project and pass the file, so the shell does not interpret the text:
 
 ```bash
-gh issue create --repo "<owner/name>" --title "<title>" --label "<label>" --body-file "<file>"
+gh issue create --repo aigentist/wissetty --title "<title>" --label "<label>" --body-file "<file>"
 ```
 
 Repeat `--label` for each label. Quote the title so that the shell does not expand `$`, backticks or quotation marks in it. If the command fails because of a label, create the issue without that label and say so. For any other error, check with `gh issue list` that the issue was not created before you try again.
