@@ -10,6 +10,7 @@ Wissetty is an AI assistant for the terminal. These pages describe how to use it
 ## Everyday workflows
 
 - [Usage](usage.md): interactive mode, single prompts, conversations, attachments and commits
+- [Tools](tools.md): what the built-in tools do, their parameters, limits and permission rules
 - [ZSH](zsh.md), [Bash](bash.md) and [PowerShell](powershell.md) integration: ask from your normal shell prompt with `:`
 - [Command-line reference](cli.md): all commands and options, output for scripts
 

@@ -59,6 +59,8 @@ policies:
 | `url` | Web pages. The pattern must match the whole address, for example `https://example.com/*`. |
 | `mcp` | Tools of MCP servers, by name: `mcp_<server>_tool_<tool>`, in lower case with `_` in place of other characters. `mcp_github_tool_*` covers all tools of the server `github`, but also those of a server named `github_tool_enterprise`. |
 
+[Tools](tools.md) lists which tool is checked against which pattern, and which ones the rules do not cover.
+
 Add `dir` to a rule to apply it only when the current directory matches. For a command this is the directory it runs in. In patterns `*` stands for any text.
 
 An `allow` rule with a wildcard, such as `git status*`, does not allow a command line that contains `;`, `&`, `|`, `<`, `>`, `` ` ``, `(` or a line break, because these can run another command or write to a file. If no other rule matches, Wissetty asks, also for harmless ones such as `git commit -m "a; b"`. Exact commands and the pattern `*` alone are not affected, and `deny` and `confirm` rules still match. Prefer exact commands anyway: many programs can run others through their arguments, so `git *` is not a safe rule.

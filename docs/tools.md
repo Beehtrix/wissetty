@@ -1,0 +1,156 @@
+# Tools
+
+The agent works with a set of built-in tools. It decides which tool to use for your task, so you normally do not name one yourself. You name tools in two places:
+
+- the [`tools`](customization.md#define-an-agent) field of your own agents
+- the `mcp` rules of `permissions.yaml` in [restricted mode](security-and-privacy.md#restricted-mode-and-permission-rules)
+
+To see which tools an agent has, run `/tools` in the session (see [Usage](usage.md#interactive-tui)), or `wissetty list tool <agent>` in the shell (see [Command-line reference](cli.md#lists-and-information)).
+
+## Built-in tools
+
+| Tool | What it does | Checked against |
+| --- | --- | --- |
+| `read` | Reads a file, shows images and PDFs to models that accept images | `read` |
+| `fs_search` | Searches file contents with ripgrep | `read` |
+| `write` | Creates a file or completely replaces one | `write` |
+| `patch` | Replaces text in an existing file | `write` |
+| `multi_patch` | Applies several replacements to one file | `write` |
+| `remove` | Deletes a file | `write` |
+| `undo` | Reverts the most recent change to a file | — |
+| `shell` | Runs a shell command | `command` |
+| `fetch` | Reads a web page | `url` |
+| `followup` | Asks you a question with options | — |
+| `skill` | Loads the instructions of a [skill](customization.md#create-a-skill) | — |
+| `plan` | Writes a plan into `plans/` | — |
+| `todo_write`, `todo_read` | Keeps the task list of the session | — |
+| `task` | Delegates work to another [agent](customization.md#define-an-agent) | — |
+
+The last column is the [rule pattern](security-and-privacy.md#restricted-mode-and-permission-rules) that decides whether Wissetty asks you first in restricted mode. "—" means the rules do not cover the tool.
+
+The tools work within limits that you can change in the [configuration](configuration.md):
+
+| Limit | Setting | Default |
+| --- | --- | --- |
+| Lines a `read` returns | `max_read_lines` | 2000 |
+| Characters per line | `max_line_chars` | 2000 |
+| Largest image or PDF | `max_image_size_bytes` | 262144 (256 KiB) |
+| Bytes of one `fs_search` result | `max_search_result_bytes` | 10240 (10 KiB) |
+| Lines of `shell` output, first and last | `max_stdout_prefix_lines`, `max_stdout_suffix_lines` | 100 |
+| Characters per `shell` output line | `max_stdout_line_chars` | 500 |
+| Seconds one tool call may take | `tool_timeout_secs` | 300 |
+
+## Files
+
+### read
+
+Reads a file and returns it with line numbers. Parameters:
+
+- `file_path`, an absolute path, required
+- `range`, optional, with `start_line` and `end_line`, 1-based and inclusive, for partial reads
+- `show_line_numbers`, optional, prefixes each line with its number, on by default
+
+Without `range` the tool returns the first 2000 lines (`max_read_lines`), and a range wider than that is an error. Lines longer than 2000 characters are cut. Text files have to be UTF-8.
+
+Images, for example PNG and JPG, and PDFs are sent to the model as images instead, if the model accepts images. Such a file larger than 256 KiB is an error; raise `max_image_size_bytes` to pass it. The tool reads files only, not directories; list a directory with the `shell` tool. [Undo file changes](usage.md#undo-file-changes) explains how to revert what the agent has changed.
+
+### write
+
+Creates a file with the given content, or completely replaces an existing one. Missing parent directories are created. Parameters: `file_path`, an absolute path, `content`, and `overwrite`. Without `overwrite = true` the tool refuses to replace an existing file and returns its content. To change only part of a file, use `patch`.
+
+### patch
+
+Replaces text in an existing file. Parameters: `file_path`, `old_string`, `new_string`, and `replace_all`, `false` by default. `old_string` has to match the file exactly once; the agent otherwise adds surrounding lines to pin the match down, or sets `replace_all` to replace every occurrence. The agent has to have read the file in the same conversation first.
+
+### multi_patch
+
+Applies several replacements to one file in a single call. Parameters: `file_path` and `edits`, a list of `{old_string, new_string, replace_all}`. The edits run in order. If one of them does not apply, none is applied.
+
+### remove
+
+Deletes the file at `path`, an absolute path.
+
+### undo
+
+Reverts the most recent change to the file at `path`: a create, a modify or a delete.
+
+## Search
+
+### fs_search
+
+Searches file contents with ripgrep. Parameters:
+
+- `pattern`, a ripgrep regular expression, required. Literal braces need escaping: use `interface\{\}` to find `interface{}` in Go code.
+- `path`, a file or directory to search, the current working directory by default
+- `glob`, a file name filter such as `*.js` or `**/*.tsx`
+- `type`, a file type such as `js`, `py` or `rust`
+- `-i` for a case-insensitive search, `-n` for line numbers, `-B`, `-A` and `-C` for context lines; the last three need `output_mode = "content"`
+- `output_mode`: `files_with_matches`, the default, shows file paths only; `content` shows matching lines; `count` shows match counts per file
+- `head_limit` and `offset` to page through the results
+- `multiline` lets a pattern span lines
+
+The result is capped at 10 KiB (`max_search_result_bytes`); the agent narrows the search when it is truncated.
+
+## Shell
+
+### shell
+
+Runs a command. Parameters:
+
+- `command`, required
+- `cwd`, the working directory. This is set instead of putting `cd` in the command.
+- `env`, names of environment variables to pass to the command
+- `keep_ansi`, `false` by default strips ANSI escape codes from the output
+- `description`, a short description of what the command does
+
+A command stops after 300 seconds (`tool_timeout_secs`). The output is shortened to the first and last 100 lines, and each line to 500 characters; the path of a temporary file with the complete output is part of the result. The command runs in your shell, `$SHELL`, otherwise `/bin/sh` (see [Getting started](getting-started.md#requirements)).
+
+## Web
+
+### fetch
+
+Reads a page over HTTP or HTTPS. Parameters: `url`, and `raw`. By default HTML is converted to readable markdown; `raw = true` returns the original content.
+
+Text responses such as HTML, JSON and XML work. Binary files, for example archives and images, are rejected; the agent downloads them with `curl` in the `shell` tool. Pages above 10 MiB are rejected. A large page returns its beginning and stores the whole content in a temporary file, whose path is part of the result.
+
+Before it fetches, the tool reads the `robots.txt` of the site, at most the first 500 KiB. In [restricted mode](security-and-privacy.md#restricted-mode-and-permission-rules) the address is checked, and redirects are followed only within the same scheme, host and port.
+
+## Interaction and planning
+
+### followup
+
+Pauses the work and asks you a question. Parameters: `question`, up to five options `option1` to `option5`, and `multiple` to allow more than one choice, one by default. The agent uses it when a task is ambiguous and the answer changes what it does.
+
+### skill
+
+Loads the instructions and files of a [skill](customization.md#create-a-skill) into the conversation. Parameter: `name`, the name of an available skill.
+
+### plan
+
+Writes an implementation plan as markdown into `plans/`. Parameters: `plan_name`, ASCII letters, digits, `-` and `_`, starting with a letter or digit; `version`, `v` and a number, for example `v1`; and `content`, the complete plan. The file is `plans/<today>-<name>-<version>.md`. [CONTRIBUTING.md](../CONTRIBUTING.md) explains how plans are used.
+
+### todo_write and todo_read
+
+Keeps the task list of the session. `todo_write` takes `todos`, a list of `{content, status}`. The text of `content` identifies the item: the same text updates an item, a new text adds one, and `status = "cancelled"` removes it. The statuses are `pending`, `in_progress`, `completed` and `cancelled`. `todo_read` returns the current list.
+
+## Delegation
+
+### task
+
+Hands work to another agent, which runs in its own context and returns its result. Parameters: `tasks`, a list of task descriptions that run in parallel, `agent_id`, the agent to use, and `session_id` to continue a previous session of that agent.
+
+Which agents an agent can call is decided by its `tools` field: the [ID of another agent](customization.md#define-an-agent) listed there becomes a tool. The built-in `wissetty` agent receives `task` when [`subagents = true`](configuration.md#agent-behaviour) in the configuration.
+
+### Tools of MCP servers
+
+The tools of [MCP servers](mcp.md) join the built-in ones. Their names are `mcp_<server>_tool_<tool>`, in lower case with `_` in place of every other character. In `tools`, `mcp_*` gives an agent the tools of every server, and a name with a wildcard only those of one server. In restricted mode they are checked against the `mcp` rules.
+
+## Old names
+
+Agent files from ForgeCode and earlier versions of Wissetty still work with these names:
+
+- `search` means `fs_search`
+- capitalized `Read`, `Write` and `Task` mean `read`, `write` and `task`
+- the agent ID `forge` means `wissetty`
+
+New agent files should use the current names.

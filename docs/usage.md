@@ -66,7 +66,7 @@ Text you type is sent to the agent. Commands start with `/` or `:`, and `!` runs
 | `/config-edit`, `/ce` | Open the configuration file in your editor |
 | `/login`, `/provider`, `/provider-login` | Sign in to a provider |
 | `/logout` | Sign out of a provider |
-| `/tools`, `/t` | List the tools of the current agent |
+| `/tools`, `/t` | List the tools of the current agent. See [Tools](tools.md). |
 | `/skill` | List skills |
 | `/commit [max-diff]` | Commit with a generated message |
 | `/commit-preview`, `/commit preview [max-diff]` | Generate the message and put the `git commit` command in the prompt |

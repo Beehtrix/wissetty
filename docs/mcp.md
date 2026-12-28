@@ -1,6 +1,6 @@
 # MCP servers
 
-The [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) connects the agent to external tools, for example a browser, a database, an issue tracker or your own API. The tools of a server appear next to the built-in tools, and the agent uses them when they fit the task.
+The [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) connects the agent to external tools, for example a browser, a database, an issue tracker or your own API. The tools of a server appear next to the [built-in tools](tools.md), and the agent uses them when they fit the task.
 
 ## User and project configuration
 

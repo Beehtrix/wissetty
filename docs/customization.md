@@ -59,7 +59,7 @@ id: reviewer
 title: Review changes
 description: Reviews code changes and reports problems without editing files
 tools:
-  - search
+  - fs_search
   - read
 reasoning:
   enabled: true
@@ -87,7 +87,7 @@ Use it with `wissetty --agent reviewer`, `/agent` or `:reviewer`.
 | `compact` | [Compaction settings](configuration.md#compact-shorten-long-conversations) for this agent. Values that you leave out come from the configuration. |
 | `tool_supported` | `false` for models without tool calls |
 
-Tool names: `search`, `read`, `write`, `patch`, `multi_patch`, `undo`, `remove`, `shell`, `fetch`, `skill`, `plan`, `todo_write`, `todo_read`, `task`, `mcp_*` for all MCP tools, and the ID of another agent to call that agent. `*` stands for any text in a name.
+Tool names: `fs_search`, `read`, `write`, `patch`, `multi_patch`, `undo`, `remove`, `shell`, `fetch`, `followup`, `skill`, `plan`, `todo_write`, `todo_read`, `task`, `mcp_*` for all MCP tools, and the ID of another agent to call that agent. `*` stands for any text in a name. The old names `search` (for `fs_search`) and capitalized `Read`, `Write`, `Task` are still accepted. What every tool does is described in [Tools](tools.md).
 
 The prompts are [Handlebars](https://handlebarsjs.com/) templates. The built-in agents are good examples: `wissetty agent show sage` prints one.
 

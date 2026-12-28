@@ -12,24 +12,24 @@ Users of Wissetty cannot find in `docs/` what the built-in tools are, which para
 
 ## Status
 
-- Done: nothing yet
-- Next: task 1
+- Done: all tasks
+- Next: merge the pull request
 - Open questions: none
 
 ## Implementation Plan
 
-- [ ] 1. Fix the tool-name list in `docs/customization.md:90`
+- [x] 1. Fix the tool-name list in `docs/customization.md:90`
     - Replace `search` with `fs_search` and say that `search` is accepted as an old name (alias in `crates/forge_app/src/tool_resolver.rs:13-22`).
     - Add `followup`, which `ToolCatalog` defines in `crates/forge_domain/src/tools/catalog.rs:53`.
     - Link to the new `docs/tools.md` (task 4) for what each tool does.
     - The example front matter above the table (line 62) uses `search`; keep it consistent with the canonical name.
 
-- [ ] 2. Update the model-facing `read` description and the service doc comment
+- [x] 2. Update the model-facing `read` description and the service doc comment
     - `crates/forge_domain/src/tools/descriptions/fs_read.md:4-8` still tells the model to pass `start_line`/`end_line`; describe the real schema (`range {start_line, end_line}`, `show_line_numbers` from `crates/forge_domain/src/tools/catalog.rs:203-219`).
     - `crates/forge_services/src/tool_services/fs_read.rs:97-105` says binary files are rejected; the tool returns images and PDFs as visual content (`fs_read.rs:147-168`). Rewrite the comment to match.
     - Accept the affected insta snapshots with `cargo insta test --accept` (tests in `crates/forge_app/src/tool_registry.rs:958-1040` render the description).
 
-- [ ] 3. Create `docs/tools.md`
+- [x] 3. Create `docs/tools.md`
     - One page, `# Tools` title, in the style of the other docs pages (English, relative links, one topic per page).
     - Intro: what the tools are; names are the exact strings used in the `tools:` field of an agent (`customization.md`) and in `permissions.yaml` rules (`security-and-privacy.md`); how to see them (`/tools` in `usage.md`, `wissetty list tool <agent>` in `cli.md`).
     - Summary table: tool name, one-line description, permission rule it is checked against, taken from `crates/forge_domain/src/tools/catalog.rs:721-817` (`read`+`fs_search` -> `read`; `write`+`patch`+`multi_patch`+`remove` -> `write`; `shell` -> `command`; `fetch` -> `url`; the rest are not asked about).
@@ -38,13 +38,17 @@ Users of Wissetty cannot find in `docs/` what the built-in tools are, which para
     - Section for tools that join the list dynamically: MCP tools (`mcp_<server>_tool_<tool>`, the `mcp__server__tool` spelling is also accepted, `crates/forge_app/src/tool_resolver.rs:349-376`) and calling another agent by its ID.
     - Section for deprecated aliases: `search`, `forge`, capitalized `Read`/`Write`/`Task` (`crates/forge_app/src/tool_resolver.rs:13-22`).
 
-- [ ] 4. Link `docs/tools.md` from the other pages
+- [x] 4. Link `docs/tools.md` from the other pages
     - `docs/README.md`: an entry under "Everyday workflows".
     - `docs/mcp.md:3`: link "built-in tools" to `tools.md`.
     - `docs/usage.md:69` (`/tools` row) and `docs/cli.md:106` (`list tool` row): link to `tools.md`.
     - `docs/security-and-privacy.md` permission-rule table: note which tools each rule covers with a link to `tools.md`, without duplicating the table.
 
-- [ ] 5. Verify and open the pull request
+- [x] 5. Verify and open the pull request
+    - DONE: snapshots accepted with `cargo insta test --accept`; the four snapshot diffs contain only the changed `range`/`show_line_numbers` sentence
+    - DONE: the slow `test_compactions_are_spaced_for_every_limit` passes in isolation (30.7 s, below its timeout); unrelated to this change
+    - DONE: the quality-check script passes (fmt, clippy, clippy-strings, test, licenses)
+    - DONE: the two additional snapshots in `forge_domain` (`tool_usage`) and `forge_repo` (`openai_responses_all_catalog_tools`) that render the `read` description were diffed and accepted
     - Run the repository checks with the quality-check script (tests, lint).
     - Confirm the names in `docs/tools.md` equal the variants of `ToolCatalog` in `crates/forge_domain/src/tools/catalog.rs:41-60`.
     - Commit on `docs/tools-reference`, push and open a PR that closes #275.
