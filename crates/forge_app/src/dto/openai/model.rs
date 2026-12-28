@@ -35,6 +35,9 @@ pub struct Model {
     pub created: Option<u64>,
     pub description: Option<String>,
     pub context_length: Option<u64>,
+    /// Context window as reported by vLLM, which does not send
+    /// `context_length`.
+    pub max_model_len: Option<u64>,
     pub architecture: Option<Architecture>,
     #[serde(default, deserialize_with = "deserialize_optional_pricing")]
     pub pricing: Option<Pricing>,
@@ -142,7 +145,7 @@ impl From<Model> for forge_domain::Model {
             id: value.id,
             name: value.name,
             description: value.description,
-            context_length: value.context_length,
+            context_length: value.context_length.or(value.max_model_len),
             tools_supported,
             supports_parallel_tool_calls,
             supports_reasoning,
@@ -193,6 +196,7 @@ mod tests {
             created: None,
             description: None,
             context_length: None,
+            max_model_len: None,
             architecture: None,
             pricing: Some(Pricing {
                 prompt: Some(0.001),
@@ -240,6 +244,41 @@ mod tests {
         assert_eq!(actual.id.as_str(), "no-pricing-model");
         assert_eq!(actual.name, Some("No Pricing Model".to_string()));
         assert_eq!(actual.pricing, None);
+    }
+
+    #[test]
+    fn test_vllm_context_window_is_read() {
+        let fixture = serde_json::json!({
+            "id": "Qwen4-35B-A3B",
+            "object": "model",
+            "created": 1766880000,
+            "owned_by": "vllm",
+            "root": "Qwen/Qwen4-35B-A3B",
+            "parent": null,
+            "max_model_len": 262144,
+            "permission": []
+        });
+
+        let model = serde_json::from_value::<Model>(fixture).unwrap();
+        let actual = forge_domain::Model::from(model).context_length;
+
+        let expected = Some(262144);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_context_length_is_preferred_to_max_model_len() {
+        let fixture = serde_json::json!({
+            "id": "model",
+            "context_length": 32000,
+            "max_model_len": 262144
+        });
+
+        let model = serde_json::from_value::<Model>(fixture).unwrap();
+        let actual = forge_domain::Model::from(model).context_length;
+
+        let expected = Some(32000);
+        assert_eq!(actual, expected);
     }
 
     #[tokio::test]
@@ -367,6 +406,7 @@ mod tests {
             created: None,
             description: Some("A test model".to_string()),
             context_length: Some(4096),
+            max_model_len: None,
             architecture: None,
             pricing: None,
             top_provider: None,
@@ -391,6 +431,7 @@ mod tests {
             created: None,
             description: Some("A test model".to_string()),
             context_length: Some(4096),
+            max_model_len: None,
             architecture: None,
             pricing: None,
             top_provider: None,
