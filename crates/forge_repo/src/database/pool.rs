@@ -79,16 +79,25 @@ impl DatabasePool {
                     .get()
                     .map_err(|e| anyhow::anyhow!("Failed to get connection from pool: {e}"))
             },
+            || {},
         )
     }
 
     /// Retries a blocking database pool operation with exponential backoff. A
     /// damaged database is not retried, because it stays damaged.
+    ///
+    /// # Arguments
+    /// * `max_retries` - Number of attempts after the first one
+    /// * `message` - Text for the log before each retry
+    /// * `operation` - Operation to run
+    /// * `on_first_retry` - Called once, before the first retry
     fn retry_with_backoff<T>(
         max_retries: usize,
         message: &'static str,
         operation: impl FnMut() -> Result<T>,
+        on_first_retry: impl FnOnce(),
     ) -> Result<T> {
+        let mut on_first_retry = Some(on_first_retry);
         operation
             .retry(
                 ExponentialBuilder::default()
@@ -99,6 +108,9 @@ impl DatabasePool {
             .sleep(std::thread::sleep)
             .when(|error| !is_damaged(error))
             .notify(|err, dur| {
+                if let Some(on_first_retry) = on_first_retry.take() {
+                    on_first_retry();
+                }
                 warn!(
                     error = %err,
                     retry_after_ms = dur.as_millis() as u64,
@@ -244,6 +256,14 @@ impl TryFrom<PoolConfig> for DatabasePool {
             config.max_retries,
             "Failed to create database pool, retrying",
             || Self::build_pool(&config),
+            // The log is not open yet when the program starts
+            || {
+                eprintln!(
+                    "Cannot open the database {} yet, another process may be using it. Trying \
+                     again for about a minute...",
+                    config.database_path.display()
+                )
+            },
         )
         .map_err(|error| {
             let path = config.database_path.display();
@@ -389,6 +409,28 @@ mod tests {
         let expected = damaged_message(&path);
         assert_eq!(actual, expected);
         assert!(elapsed < timeout);
+    }
+
+    #[test]
+    fn test_first_retry_is_announced_once() {
+        let mut attempts = 0;
+        let mut announced = 0;
+
+        DatabasePool::retry_with_backoff(
+            2,
+            "retrying",
+            || {
+                attempts += 1;
+                anyhow::ensure!(attempts == 3, "locked");
+                Ok(())
+            },
+            || announced += 1,
+        )
+        .unwrap();
+
+        let actual = (attempts, announced);
+        let expected = (3, 1);
+        assert_eq!(actual, expected);
     }
 
     #[test]
