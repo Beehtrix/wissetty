@@ -20,6 +20,8 @@ eval "$(wissetty zsh plugin)"   # the : commands, completion and highlighting
 eval "$(wissetty zsh theme)"    # agent, model and token usage in the right prompt
 ```
 
+Load Wissetty after your other ZSH plugins, so below the line that loads Oh My Zsh or `zsh-autosuggestions`. In the other order the grey suggestion of `zsh-autosuggestions` stays on the screen after you press Enter.
+
 Optional: with [`bat`](https://github.com/sharkdp/bat) 0.20 or newer installed as `bat`, file previews have syntax highlighting. `wissetty zsh doctor` also looks for [`fd`](https://github.com/sharkdp/fd), but Wissetty lists files without it.
 
 ## Prompt with `:`

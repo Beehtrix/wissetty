@@ -8,6 +8,15 @@ zle -N forge-completion
 zle -N forge-colon-prefix
 zle -N forge-edit-line
 
+# zsh-autosuggestions clears its grey suggestion only for the widgets in this
+# list. Without the entry the suggestion stays on the screen after Enter. The list
+# exists only when zsh-autosuggestions is loaded before this plugin. It must not be
+# created here, because zsh-autosuggestions would then skip its default entries.
+if (( ${+ZSH_AUTOSUGGEST_CLEAR_WIDGETS} )) &&
+    (( ! ${ZSH_AUTOSUGGEST_CLEAR_WIDGETS[(Ie)forge-accept-line]} )); then
+    ZSH_AUTOSUGGEST_CLEAR_WIDGETS+=(forge-accept-line)
+fi
+
 # Custom bracketed-paste handler that wraps dropped file paths in @[] syntax
 # and fixes syntax highlighting after paste.
 #

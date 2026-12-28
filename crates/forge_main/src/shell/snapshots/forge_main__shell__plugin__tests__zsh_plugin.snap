@@ -514,6 +514,10 @@ zle -N forge-accept-line
 zle -N forge-completion
 zle -N forge-colon-prefix
 zle -N forge-edit-line
+if (( ${+ZSH_AUTOSUGGEST_CLEAR_WIDGETS} )) &&
+    (( ! ${ZSH_AUTOSUGGEST_CLEAR_WIDGETS[(Ie)forge-accept-line]} )); then
+    ZSH_AUTOSUGGEST_CLEAR_WIDGETS+=(forge-accept-line)
+fi
 function forge-bracketed-paste() {
     zle .$WIDGET "$@"
     if [[ "$BUFFER" == :* ]]; then

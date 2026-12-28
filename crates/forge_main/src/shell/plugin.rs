@@ -165,6 +165,22 @@ mod tests {
         assert_eq!(actual, expected);
     }
 
+    /// The list must stay untouched when zsh-autosuggestions is not loaded yet,
+    /// otherwise it would skip its default entries.
+    #[cfg(not(windows))]
+    #[test]
+    fn test_zsh_plugin_clears_the_suggestion_after_enter() {
+        let fixture = Shell::Zsh.plugin().unwrap();
+
+        let actual = fixture.contains(
+            "if (( ${+ZSH_AUTOSUGGEST_CLEAR_WIDGETS} )) &&\n    \
+             (( ! ${ZSH_AUTOSUGGEST_CLEAR_WIDGETS[(Ie)forge-accept-line]} )); then\n    \
+             ZSH_AUTOSUGGEST_CLEAR_WIDGETS+=(forge-accept-line)\nfi\n",
+        );
+        let expected = true;
+        assert_eq!(actual, expected);
+    }
+
     #[cfg(not(windows))]
     #[test]
     fn test_generated_plugin_binds_alt_shortcuts() {
