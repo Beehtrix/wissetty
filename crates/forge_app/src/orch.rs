@@ -206,9 +206,9 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
         reasoning_supported: bool,
     ) -> anyhow::Result<ChatCompletionMessageFull> {
         let tool_supported = self.is_tool_supported()?;
-        // Local servers need to be told that reasoning is off, otherwise the
-        // default of the model applies. Other providers get no reasoning config
-        // in this case.
+        // Local servers and z.ai need to be told that reasoning is off,
+        // otherwise the default of the model applies. Other providers get no
+        // reasoning config in this case.
         let reasoning_off = context
             .reasoning
             .clone()

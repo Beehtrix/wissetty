@@ -496,11 +496,19 @@ async fn test_reasoning_not_supported_when_disabled() {
 }
 
 #[tokio::test]
-async fn test_only_local_servers_are_told_that_reasoning_is_off() {
-    let off = ReasoningConfig::default().enabled(false);
+async fn test_only_some_providers_are_told_that_reasoning_is_off() {
+    let off = ReasoningConfig::default().effort(forge_domain::Effort::None);
     let mut actual = Vec::new();
 
-    for provider in ["vllm", "ollama", "lm_studio", "openai"] {
+    for provider in [
+        "vllm",
+        "ollama",
+        "lm_studio",
+        "zai",
+        "zai_coding",
+        "openai",
+        "deepseek",
+    ] {
         let mut ctx = TestContext::default().mock_assistant_responses(vec![
             ChatCompletionMessage::assistant(Content::full("Hello!"))
                 .finish_reason(FinishReason::Stop),
@@ -513,7 +521,15 @@ async fn test_only_local_servers_are_told_that_reasoning_is_off() {
         actual.push(ctx.output.requests.last().unwrap().reasoning.clone());
     }
 
-    let expected = vec![Some(off.clone()), Some(off.clone()), Some(off), None];
+    let expected = vec![
+        Some(off.clone()),
+        Some(off.clone()),
+        Some(off.clone()),
+        Some(off.clone()),
+        Some(off),
+        None,
+        None,
+    ];
     assert_eq!(actual, expected);
 }
 

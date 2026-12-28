@@ -109,6 +109,8 @@ wissetty config set reasoning-effort high
 
 With vLLM, Ollama, llama.cpp and Jan only `none` has an effect. With the other levels, the model uses its own default. LM Studio receives every level. vLLM needs version 0.18 or newer for `none`, and gpt-oss on vLLM cannot turn thinking off.
 
+Z.AI can only turn thinking on or off: `none` turns it off, the other levels have no effect. GLM-5.3 and GLM-5.4 always think, so `none` has no effect for them.
+
 An [agent](customization.md#define-an-agent) can have its own provider and model.
 
 ## Configure custom endpoints
