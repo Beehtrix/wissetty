@@ -46,6 +46,8 @@ fn is_pane(text: &str) -> bool {
 /// the end of the history and the visible screen
 #[cfg(unix)]
 async fn read_pane(pane: &str) -> anyhow::Result<String> {
+    use bstr::ByteSlice;
+
     let history = format!("-{MAX_LINES}");
     let output = tokio::process::Command::new("tmux")
         .args(["display-message", "-p", "-t", pane, "#{pane_pid}", ";"])
@@ -55,7 +57,7 @@ async fn read_pane(pane: &str) -> anyhow::Result<String> {
         .output();
     let output = tokio::time::timeout(std::time::Duration::from_millis(500), output).await??;
     anyhow::ensure!(output.status.success(), "tmux ended with {}", output.status);
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    Ok(output.stdout.to_str_lossy().into_owned())
 }
 
 /// Returns the text of the pane if this program runs in it.

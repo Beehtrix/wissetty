@@ -30,7 +30,6 @@ use strum::IntoEnumIterator;
 use tokio_stream::StreamExt;
 use url::Url;
 
-use crate::banner;
 use crate::cli::{
     Cli, CommitCommandGroup, ConversationCommand, ListCommand, McpCommand, SelectCommand,
     ShellCommandGroup, TopLevelCommand,
@@ -48,10 +47,10 @@ use crate::shell::{SetupOptions, Shell, ShellRPrompt, ShellSpec};
 use crate::state::UIState;
 use crate::status_line::StatusLine;
 use crate::stream_renderer::{SharedSpinner, StreamingWriter};
-use crate::terminal_output;
 use crate::title_display::TitleDisplayExt;
 use crate::tools_display::format_tools;
 use crate::utils::format_duration;
+use crate::{banner, terminal_output};
 
 // File-specific constants
 const MISSING_AGENT_TITLE: &str = "<missing agent.title>";
