@@ -213,11 +213,16 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
             .reasoning
             .clone()
             .filter(|_| !reasoning_supported && needs_reasoning_off(&self.agent.provider));
+        let text_only = self
+            .models
+            .iter()
+            .find(|model| &model.id == model_id)
+            .is_some_and(|model| model.is_text_only());
         let mut transformers = DefaultTransformation::default()
             .pipe(SortTools::new(self.agent.tool_order()))
             .pipe(NormalizeToolCallArguments::new())
             .pipe(TransformToolCalls::new().when(|_| !tool_supported))
-            .pipe(ImageHandling::new())
+            .pipe(ImageHandling::new().text_only(text_only))
             // Drop ALL reasoning (including config) when reasoning is not supported by the model
             .pipe(DropReasoningDetails.when(|_| !reasoning_supported))
             // Strip all reasoning from messages when the model has changed (signatures are

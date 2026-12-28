@@ -455,6 +455,7 @@ impl<S> ToolRegistry<S> {
                     let tool_name = ToolKind::Read.name();
                     let required_modality = "image".to_string();
                     let supported_modalities = model
+                        .filter(|m| !m.input_modalities.is_empty())
                         .map(|m| {
                             m.input_modalities
                                 .iter()

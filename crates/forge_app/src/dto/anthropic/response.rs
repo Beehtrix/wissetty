@@ -52,7 +52,8 @@ impl From<Model> for forge_domain::Model {
                 forge_domain::InputModality::Image,
             ]
         } else {
-            vec![forge_domain::InputModality::Text]
+            // A model of a compatible API, its modalities are not known
+            Vec::new()
         };
 
         Self {

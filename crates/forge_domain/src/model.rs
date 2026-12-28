@@ -18,11 +18,6 @@ pub enum InputModality {
     Image,
 }
 
-/// Default input modalities when not specified (text-only)
-fn default_input_modalities() -> Vec<InputModality> {
-    vec![InputModality::Text]
-}
-
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize, Setters, JsonSchema, Dummy)]
 #[setters(strip_option)]
 pub struct Model {
@@ -36,8 +31,8 @@ pub struct Model {
     pub supports_parallel_tool_calls: Option<bool>,
     /// Whether the model supports reasoning
     pub supports_reasoning: Option<bool>,
-    /// Input modalities supported by the model (defaults to text-only)
-    #[serde(default = "default_input_modalities")]
+    /// Input modalities supported by the model (empty if they are not known)
+    #[serde(default)]
     pub input_modalities: Vec<InputModality>,
 }
 
@@ -63,6 +58,12 @@ impl ModelId {
 }
 
 impl Model {
+    /// Returns whether the model is known to reject images. It is `false` if
+    /// the input modalities of the model are not known.
+    pub fn is_text_only(&self) -> bool {
+        !self.input_modalities.is_empty() && !self.input_modalities.contains(&InputModality::Image)
+    }
+
     /// Creates a new `Model` with the given id and default values for all other
     /// fields.
     pub fn new(id: impl Into<ModelId>) -> Self {
@@ -74,7 +75,7 @@ impl Model {
             tools_supported: None,
             supports_parallel_tool_calls: None,
             supports_reasoning: None,
-            input_modalities: default_input_modalities(),
+            input_modalities: Vec::new(),
         }
     }
 }

@@ -26,7 +26,7 @@ pub fn copilot_auto_model() -> forge_domain::Model {
         tools_supported: Some(true),
         supports_parallel_tool_calls: None,
         supports_reasoning: None,
-        input_modalities: vec![forge_domain::InputModality::Text],
+        input_modalities: Vec::new(),
     }
 }
 
