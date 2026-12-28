@@ -128,8 +128,59 @@ pub struct FileTag {
     pub symbol: Option<String>,
 }
 
+/// Recognizes a path up to the first `:`, `#` or `]`.
+fn parse_plain_path(input: &str) -> nom::IResult<&str, &str> {
+    nom::bytes::complete::take_while1(|c: char| c != ':' && c != '#' && c != ']').parse(input)
+}
+
+/// Recognizes a path in which pairs of brackets belong to the path, such as the
+/// `[locale]` or `[[...slug]]` directories of Next.js.
+///
+/// Stops at the first `:`, `#` or `]` outside of a pair.
+///
+/// # Errors
+/// Returns an error if the path is empty or a bracket does not close
+fn parse_path_with_brackets(input: &str) -> nom::IResult<&str, &str> {
+    let mut depth = 0usize;
+    let end = input.find(|c: char| {
+        match c {
+            '[' => depth += 1,
+            ']' if depth > 0 => depth -= 1,
+            ':' | '#' | ']' => return depth == 0,
+            _ => {}
+        }
+        false
+    });
+
+    match end.and_then(|end| input.split_at_checked(end)) {
+        Some((path, rest)) if !path.is_empty() => Ok((rest, path)),
+        _ => Err(nom::Err::Error(nom::error::Error::new(
+            input,
+            nom::error::ErrorKind::TakeWhile1,
+        ))),
+    }
+}
+
 impl FileTag {
+    /// Parses a tag such as `@[path:10:20#symbol]` at the start of the input
+    ///
+    /// Brackets in the path are part of it when they come in pairs. Otherwise
+    /// the path ends at the first closing bracket.
+    ///
+    /// # Arguments
+    /// * `input` - Text that starts with the tag
+    ///
+    /// # Errors
+    /// Returns an error if the input does not start with a complete tag
     pub fn parse(input: &str) -> nom::IResult<&str, FileTag> {
+        Self::parse_with(input, parse_path_with_brackets)
+            .or_else(|_| Self::parse_with(input, parse_plain_path))
+    }
+
+    fn parse_with(
+        input: &str,
+        parse_segment: fn(&str) -> nom::IResult<&str, &str>,
+    ) -> nom::IResult<&str, FileTag> {
         use nom::bytes::complete::take_while1;
         use nom::character::complete::{char, digit1};
         use nom::combinator::{map_res, opt};
@@ -154,10 +205,10 @@ impl FileTag {
             nom::combinator::recognize((
                 nom::character::complete::satisfy(|c| c.is_ascii_alphabetic()),
                 nom::character::complete::char(':'),
-                take_while1(|c: char| c != ':' && c != '#' && c != ']'),
+                parse_segment,
             )),
             // Fall back to regular path parsing
-            take_while1(|c: char| c != ':' && c != '#' && c != ']'),
+            parse_segment,
         ));
         let mut parser = delimited(
             tag("@["),
@@ -562,5 +613,75 @@ mod tests {
 
         assert!(paths.contains(&expected_unix));
         assert!(paths.contains(&expected_windows));
+    }
+
+    #[test]
+    fn test_attachment_parse_brackets_in_the_path() {
+        let fixture = [
+            "Open @[/src/app/[locale]/layout.tsx]",
+            "Open @[/src/app/[locale]/layout.tsx:10:20]",
+            "Open @[/src/app/[...slug]/page.tsx]",
+            "Open @[/src/app/[[...slug]]/page.tsx#Page]",
+            "Open @[/src/app/[locale]/blog/[slug]/page.tsx:5#Component]",
+            "Open @[C:\\project\\app\\[locale]\\layout.tsx]",
+            "Open @[[id].ts], please [now]",
+        ];
+
+        let actual: Vec<FileTag> = fixture
+            .into_iter()
+            .flat_map(Attachment::parse_all)
+            .collect();
+
+        let tag = |path: &str, loc: Option<Location>, symbol: Option<&str>| FileTag {
+            path: path.to_string(),
+            loc,
+            symbol: symbol.map(str::to_string),
+        };
+        let expected = vec![
+            tag("/src/app/[locale]/layout.tsx", None, None),
+            tag(
+                "/src/app/[locale]/layout.tsx",
+                Some(Location { start: Some(10), end: Some(20) }),
+                None,
+            ),
+            tag("/src/app/[...slug]/page.tsx", None, None),
+            tag("/src/app/[[...slug]]/page.tsx", None, Some("Page")),
+            tag(
+                "/src/app/[locale]/blog/[slug]/page.tsx",
+                Some(Location { start: Some(5), end: None }),
+                Some("Component"),
+            ),
+            tag("C:\\project\\app\\[locale]\\layout.tsx", None, None),
+            tag("[id].ts", None, None),
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_attachment_parse_brackets_that_do_not_close() {
+        let fixture = "See @[/notes/a[b.txt:3] and @[/notes/c.txt], @[C:\\a[b.txt]";
+
+        let actual = Attachment::parse_all(fixture);
+
+        let expected = vec![
+            FileTag {
+                path: "/notes/a[b.txt".to_string(),
+                loc: Some(Location { start: Some(3), end: None }),
+                symbol: None,
+            },
+            FileTag { path: "/notes/c.txt".to_string(), loc: None, symbol: None },
+            FileTag { path: "C:\\a[b.txt".to_string(), loc: None, symbol: None },
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_attachment_parse_many_open_brackets() {
+        let fixture = format!("@[{}", "[".repeat(200_000));
+
+        let actual = Attachment::parse_all(fixture);
+
+        let expected: Vec<FileTag> = vec![];
+        assert_eq!(actual, expected);
     }
 }

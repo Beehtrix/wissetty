@@ -159,6 +159,7 @@ Write `@[path]` in a prompt to include a file. Paths are relative to the current
 Compare @[src/old.rs] with @[src/new.rs]
 Explain @[src/main.rs:10:40]
 What is wrong in this screenshot? @[docs/error.png]
+Review @[app/[locale]/page.tsx]
 ```
 
 - `@[file:10]` starts at line 10 and `@[file:10:40]` includes lines 10 to 40.
