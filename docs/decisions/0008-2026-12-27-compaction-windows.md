@@ -1,7 +1,7 @@
 # 0008: An automatic compaction keeps the recent half and must be worth it
 
 - **Date:** 2026-12-27
-- **Status:** in force
+- **Status:** replaced by [0015](0015-2026-12-28-compaction-reaches-the-limit.md)
 - **Source:** [#122](https://github.com/aigent-ist/wissetty/issues/122), [#123](https://github.com/aigent-ist/wissetty/issues/123)
 
 ## Decision

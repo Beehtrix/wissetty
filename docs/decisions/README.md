@@ -11,13 +11,14 @@ Decisions that explain why the project is the way it is, in the order in which t
 | 0005 | 2026-12-26 | [The new MCP protocol is set explicitly](0005-2026-12-26-mcp-protocol-version.md) | in force | [#102](https://github.com/aigent-ist/wissetty/pull/102), [#103](https://github.com/aigent-ist/wissetty/pull/103) |
 | 0006 | 2026-12-26 | [Each shell has its own plugin scripts](0006-2026-12-26-shell-integrations.md) | in force | [#70](https://github.com/aigent-ist/wissetty/issues/70) |
 | 0007 | 2026-12-26 | [Slow MCP servers do not hold up a message](0007-2026-12-26-slow-mcp-servers.md) | in force | [#85](https://github.com/aigent-ist/wissetty/issues/85) |
-| 0008 | 2026-12-27 | [An automatic compaction keeps the recent half and must be worth it](0008-2026-12-27-compaction-windows.md) | in force | [#122](https://github.com/aigent-ist/wissetty/issues/122), [#123](https://github.com/aigent-ist/wissetty/issues/123) |
+| 0008 | 2026-12-27 | [An automatic compaction keeps the recent half and must be worth it](0008-2026-12-27-compaction-windows.md) | replaced by [0015](0015-2026-12-28-compaction-reaches-the-limit.md) | [#122](https://github.com/aigent-ist/wissetty/issues/122), [#123](https://github.com/aigent-ist/wissetty/issues/123) |
 | 0009 | 2026-12-27 | [Every shell has its own directory in shell-plugin](0009-2026-12-27-shell-plugin-directories.md) | in force | [#131](https://github.com/aigent-ist/wissetty/issues/131) |
 | 0010 | 2026-12-27 | [A conversation has one summary of limited size](0010-2026-12-27-one-compaction-summary.md) | in force | [#138](https://github.com/aigent-ist/wissetty/issues/138) |
 | 0011 | 2026-12-27 | [PowerShell integration only in the Windows program](0011-2026-12-27-powershell-on-windows.md) | in force | [#87](https://github.com/aigent-ist/wissetty/issues/87) |
 | 0012 | 2026-12-27 | [The agent asks only in restricted mode](0012-2026-12-27-restricted-mode-asks.md) | in force | [#189](https://github.com/aigent-ist/wissetty/issues/189) |
 | 0013 | 2026-12-28 | [The status line shows the share of the compaction limit](0013-2026-12-28-status-line.md) | replaced by [0014](0014-2026-12-28-reported-context-size.md) | [#215](https://github.com/aigent-ist/wissetty/issues/215) |
 | 0014 | 2026-12-28 | [The status line and the compaction use the reported context size](0014-2026-12-28-reported-context-size.md) | in force | [#215](https://github.com/aigent-ist/wissetty/issues/215) |
+| 0015 | 2026-12-28 | [The compaction runs before each request and aims below the token limit](0015-2026-12-28-compaction-reaches-the-limit.md) | in force | [#233](https://github.com/aigent-ist/wissetty/issues/233) |
 
 ## Add a record
 

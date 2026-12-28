@@ -1,7 +1,7 @@
 use forge_domain::{
     ChatCompletionMessage, ChatResponse, Compact, Content, EventValue, FinishReason,
     InterruptionReason, Model, ProviderId, ReasoningConfig, Role, TokenCount, ToolCallArguments,
-    ToolCallFull, ToolOutput, ToolResult, Usage,
+    ToolCallFull, ToolCallId, ToolOutput, ToolResult, Usage,
 };
 use pretty_assertions::assert_eq;
 use serde_json::json;
@@ -199,6 +199,65 @@ async fn test_context_usage_follows_the_reported_usage() {
         .collect();
     let expected = vec![TokenCount::Actual(50_000), TokenCount::Approx(51_000)];
     assert_eq!(actual, expected);
+}
+
+#[tokio::test]
+async fn test_large_tool_results_are_compacted_before_the_next_request() {
+    // Each result has about 30,000 tokens, so the third one exceeds the limit
+    let calls: Vec<_> = (0..3)
+        .map(|index| {
+            ToolCallFull::new("fs_read")
+                .call_id(ToolCallId::new(format!("call_{index}")))
+                .arguments(ToolCallArguments::from(
+                    json!({"file_path": format!("{index}.txt")}),
+                ))
+        })
+        .collect();
+    let results = calls.iter().map(|call| {
+        let result = ToolResult::new("fs_read")
+            .call_id(call.call_id.clone())
+            .output(Ok(ToolOutput::text("r".repeat(120_000))));
+        (call.clone(), result)
+    });
+    let answers = calls.iter().map(|call| {
+        ChatCompletionMessage::assistant("Reading file").tool_calls(vec![call.clone().into()])
+    });
+    let done = ChatCompletionMessage::assistant("Done").finish_reason(FinishReason::Stop);
+    let mut fixture = TestContext::default()
+        .mock_tool_call_responses(results.collect::<Vec<_>>())
+        .mock_assistant_responses(answers.chain([done]).collect::<Vec<_>>());
+    fixture.agent = fixture.agent.compact(
+        Compact::new()
+            .token_threshold(80_000_usize)
+            .retention_window(2_usize)
+            .eviction_window(0.2),
+    );
+
+    fixture.run("Read the files").await.unwrap();
+
+    // The number of large results in each request
+    let actual: Vec<_> = fixture
+        .output
+        .requests
+        .iter()
+        .map(|request| request.token_count_approx() / 30_000)
+        .collect();
+    let expected = vec![0, 1, 2, 2];
+    assert_eq!(actual, expected);
+
+    // The interface shows the size after the compaction
+    let shown = fixture
+        .output
+        .chat_responses
+        .iter()
+        .flatten()
+        .filter_map(|response| match response {
+            ChatResponse::ContextUsage { tokens, .. } => Some(**tokens),
+            _ => None,
+        })
+        .next_back()
+        .unwrap();
+    assert!(shown < 80_000);
 }
 
 #[tokio::test]

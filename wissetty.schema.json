@@ -378,7 +378,7 @@
       "type": "object",
       "properties": {
         "eviction_window": {
-          "description": "Maximum percentage of the context that an automatic compaction can\nsummarize, measured in tokens from the first answer of the agent on.\nValid values are between 0.0 and 1.0, where 0.0 means no automatic\ncompaction and 1.0 allows summarizing all messages. Works alongside\nretention_window - the more conservative limit (fewer messages to\ncompact) takes precedence. A manual compaction ignores this value.",
+          "description": "Usual share of the context that an automatic compaction summarizes,\nmeasured in tokens from the first answer of the agent on. It summarizes\nmore only if the context would stay above the token threshold. Valid\nvalues are between 0.0 and 1.0, where 0.0 means no automatic compaction\nand 1.0 allows summarizing all messages. The messages of\nretention_window are never summarized. A manual compaction ignores this\nvalue.",
           "$ref": "#/$defs/double",
           "default": 0.0
         },
@@ -399,7 +399,7 @@
           ]
         },
         "retention_window": {
-          "description": "Number of most recent messages to preserve during compaction.\nThese messages won't be considered for summarization. Works alongside\neviction_window - the more conservative limit (fewer messages to\ncompact) takes precedence.",
+          "description": "Number of most recent messages to preserve during compaction.\nThese messages are never summarized, even if the context stays above\nthe token threshold.",
           "type": "integer",
           "format": "uint",
           "default": 0,

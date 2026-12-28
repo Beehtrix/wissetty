@@ -300,6 +300,10 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
             self.hook
                 .handle(&request_event, &mut self.conversation)
                 .await?;
+            // The hooks can compact the context or add a reminder
+            if let Some(updated_context) = &self.conversation.context {
+                context = updated_context.clone();
+            }
 
             self.send(ChatResponse::ContextUsage {
                 tokens: context.token_count(),

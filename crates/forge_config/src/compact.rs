@@ -49,18 +49,18 @@ pub struct Update {
 #[setters(strip_option, into)]
 pub struct Compact {
     /// Number of most recent messages to preserve during compaction.
-    /// These messages won't be considered for summarization. Works alongside
-    /// eviction_window - the more conservative limit (fewer messages to
-    /// compact) takes precedence.
+    /// These messages are never summarized, even if the context stays above
+    /// the token threshold.
     #[serde(default)]
     pub retention_window: usize,
 
-    /// Maximum percentage of the context that an automatic compaction can
-    /// summarize, measured in tokens from the first answer of the agent on.
-    /// Valid values are between 0.0 and 1.0, where 0.0 means no automatic
-    /// compaction and 1.0 allows summarizing all messages. Works alongside
-    /// retention_window - the more conservative limit (fewer messages to
-    /// compact) takes precedence. A manual compaction ignores this value.
+    /// Usual share of the context that an automatic compaction summarizes,
+    /// measured in tokens from the first answer of the agent on. It summarizes
+    /// more only if the context would stay above the token threshold. Valid
+    /// values are between 0.0 and 1.0, where 0.0 means no automatic compaction
+    /// and 1.0 allows summarizing all messages. The messages of
+    /// retention_window are never summarized. A manual compaction ignores this
+    /// value.
     #[serde(default)]
     pub eviction_window: Percentage,
 

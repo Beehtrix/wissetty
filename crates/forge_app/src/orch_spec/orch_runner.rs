@@ -3,7 +3,8 @@ use std::sync::Arc;
 
 use forge_domain::{
     Attachment, ChatCompletionMessage, ChatResponse, Context, Conversation, ConversationId,
-    Environment, Event, Hook, ProviderId, ToolCallFull, ToolErrorTracker, ToolResult,
+    Environment, Event, EventHandleExt, Hook, ProviderId, ToolCallFull, ToolErrorTracker,
+    ToolResult,
 };
 use handlebars::{Handlebars, no_escape};
 use include_dir::{Dir, include_dir};
@@ -12,7 +13,7 @@ use tokio::sync::Mutex;
 pub use super::orch_setup::TestContext;
 use crate::app::build_template_config;
 use crate::apply_tunable_parameters::ApplyTunableParameters;
-use crate::hooks::{DoomLoopDetector, PendingTodosHandler};
+use crate::hooks::{CompactionHandler, DoomLoopDetector, PendingTodosHandler};
 use crate::init_conversation_metrics::InitConversationMetrics;
 use crate::orch::Orchestrator;
 use crate::set_conversation_id::SetConversationId;
@@ -134,13 +135,14 @@ impl Runner {
             ApplyTunableParameters::new(agent.clone(), system_tools.clone()).apply(conversation);
         let conversation = SetConversationId.apply(conversation);
 
+        let compaction_handler = CompactionHandler::new(agent.clone(), setup.env.clone());
         let orch = Orchestrator::new(services.clone(), conversation, agent, setup.config.clone())
             .error_tracker(ToolErrorTracker::new(3))
             .tool_definitions(system_tools)
             .models(setup.models.clone())
             .hook(Arc::new(
                 Hook::default()
-                    .on_request(DoomLoopDetector::default())
+                    .on_request(compaction_handler.and(DoomLoopDetector::default()))
                     .on_end(PendingTodosHandler::new()),
             ))
             .sender(tx);

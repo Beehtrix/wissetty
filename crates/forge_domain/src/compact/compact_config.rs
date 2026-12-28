@@ -11,21 +11,20 @@ use crate::{Context, Role};
 #[setters(strip_option, into)]
 pub struct Compact {
     /// Number of most recent messages to preserve during compaction.
-    /// These messages won't be considered for summarization. Works alongside
-    /// eviction_window - the more conservative limit (fewer messages to
-    /// compact) takes precedence. Unset means that the configured value
-    /// applies, then [`Compact::DEFAULT_RETENTION_WINDOW`].
+    /// These messages are never summarized, even if the context stays above
+    /// the token threshold. Unset means that the configured value applies, then
+    /// [`Compact::DEFAULT_RETENTION_WINDOW`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(strategy = crate::merge::option)]
     pub retention_window: Option<usize>,
 
-    /// Maximum share of the context that an automatic compaction can
-    /// summarize, measured in tokens from the first assistant message on.
-    /// Valid values are between 0.0 and 1.0, where 0.0 means no automatic
-    /// compaction and 1.0 allows summarizing all messages. Works alongside
-    /// retention_window - the more conservative limit (fewer messages to
-    /// compact) takes precedence. Unset means that the configured value
-    /// applies, then [`Compact::DEFAULT_EVICTION_WINDOW`].
+    /// Usual share of the context that an automatic compaction summarizes,
+    /// measured in tokens from the first assistant message on. It summarizes
+    /// more only if the context would stay above the token threshold. Valid
+    /// values are between 0.0 and 1.0, where 0.0 means no automatic compaction
+    /// and 1.0 allows summarizing all messages. The messages of
+    /// retention_window are never summarized. Unset means that the configured
+    /// value applies, then [`Compact::DEFAULT_EVICTION_WINDOW`].
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -158,6 +157,30 @@ impl Compact {
             || (self.should_compact_due_to_turns(before)
                 && reduced(self.turn_threshold, count_turns))
             || (self.should_compact_on_turn_end(before) && before != after)
+    }
+
+    /// Determines if an automatic compaction can stop: it is effective and the
+    /// context is expected to be below the token threshold. Always true if this
+    /// threshold was not reached before.
+    ///
+    /// The size after the compaction is only an estimate, which can be far
+    /// below the count of the provider. It is therefore scaled by the ratio of
+    /// both numbers before the compaction.
+    ///
+    /// # Arguments
+    ///
+    /// * `before` - The context that triggered the compaction
+    /// * `token_count` - The token count that triggered the compaction
+    /// * `after` - The compacted context
+    pub fn is_sufficient(&self, before: &Context, token_count: usize, after: &Context) -> bool {
+        if !self.should_compact_due_to_tokens(token_count) {
+            return true;
+        }
+
+        let ratio = token_count as f64 / before.token_count_approx().max(1) as f64;
+        let expected = (after.token_count_approx() as f64 * ratio) as usize;
+        !self.should_compact_due_to_tokens(expected)
+            && self.is_effective(before, token_count, after)
     }
 
     /// Checks if compaction should be triggered due to token count exceeding
@@ -546,6 +569,33 @@ mod tests {
             [20, 19, 18].map(|len| fixture.is_effective(&before, 60, &ctx(&"a".repeat(len))));
 
         let expected = [false, false, true];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_is_sufficient_scales_the_estimate_to_the_reported_tokens() {
+        // Each message has 3 tokens, so 20 messages are estimated as 60
+        let fixture = Compact::new().token_threshold(100_usize);
+        let before = ctx(&"a".repeat(20));
+
+        // 120 reported tokens are twice the estimate
+        let actual =
+            [20, 17, 16].map(|len| fixture.is_sufficient(&before, 120, &ctx(&"a".repeat(len))));
+
+        let expected = [false, false, true];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_is_sufficient_ignores_a_token_limit_that_was_not_reached() {
+        let fixture = Compact::new()
+            .token_threshold(100_usize)
+            .message_threshold(20_usize);
+        let before = ctx(&"a".repeat(20));
+
+        let actual = fixture.is_sufficient(&before, 99, &before);
+
+        let expected = true;
         assert_eq!(actual, expected);
     }
 

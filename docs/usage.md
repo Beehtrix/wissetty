@@ -143,7 +143,7 @@ While the agent works, a line below the waiting animation shows what it uses, al
 - The tokens are those that the provider counted for the last answer. `~` marks a number that contains an estimate, for the messages after this answer. Before the first answer and directly after a compaction, or when the provider reports no usage, everything is estimated from the messages, without the tool definitions, and the number is too low.
 - The numbers change before each request to the model and after its answer.
 - While subagents work, the line also shows their number and the largest of their contexts, for example `3 subagents · max ctx ~82.4k/1.0M`. Each subagent has its own context and is compacted on its own.
-- At 100% the compaction can still wait, if it would free too little.
+- At 100% the compaction runs before the next request. It can still wait, if it would free too little.
 - In a narrow terminal parts are left out, first the directory and the branch, last the subagents. Unknown values are left out too.
 
 ## Attach files and images

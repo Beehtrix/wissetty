@@ -46,31 +46,86 @@ impl Compactor {
 }
 
 impl Compactor {
-    /// Apply compaction to the context if requested.
-    pub fn compact(&self, context: Context, max: bool) -> anyhow::Result<Context> {
-        let eviction = CompactionStrategy::evict(
-            self.compact
-                .eviction_window
-                .unwrap_or(Compact::DEFAULT_EVICTION_WINDOW),
-        );
-        let retention = CompactionStrategy::retain(
-            self.compact
-                .retention_window
-                .unwrap_or(Compact::DEFAULT_RETENTION_WINDOW),
-        );
+    /// Amount by which an automatic compaction raises the share that it
+    /// summarizes while the result is still above the token limit
+    const SHARE_STEP: f64 = 0.1;
 
-        // A manual compaction uses only the retention window. Otherwise the
-        // limit that keeps more messages wins.
-        let strategy = if max {
-            retention
-        } else {
-            eviction.max(retention)
+    /// Replaces old messages of the context with a summary. The context stays
+    /// unchanged if there is nothing to summarize.
+    ///
+    /// # Arguments
+    ///
+    /// * `context` - The context to compact
+    /// * `max` - Summarizes everything that the retention window does not
+    ///   protect, as a manual compaction does. Otherwise the share of the
+    ///   eviction window is summarized, and more only if the token limit
+    ///   requires it.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the summary cannot be rendered.
+    pub fn compact(&self, context: Context, max: bool) -> anyhow::Result<Context> {
+        let retention = self
+            .compact
+            .retention_window
+            .unwrap_or(Compact::DEFAULT_RETENTION_WINDOW);
+
+        if max {
+            return match CompactionStrategy::retain(retention).eviction_range(&context) {
+                Some(sequence) => self.compress_single_sequence(context, sequence),
+                None => Ok(context),
+            };
+        }
+
+        let mut share = self
+            .compact
+            .eviction_window
+            .unwrap_or(Compact::DEFAULT_EVICTION_WINDOW);
+        if share <= 0.0 {
+            return Ok(context);
+        }
+
+        let token_count = *context.token_count();
+        loop {
+            let compacted = self.compact_share(&context, share, retention)?;
+            if share >= 1.0
+                || self
+                    .compact
+                    .is_sufficient(&context, token_count, &compacted)
+            {
+                return Ok(compacted);
+            }
+            share = (share + Self::SHARE_STEP).min(1.0);
+        }
+    }
+
+    /// Summarizes at most a share of the context. The messages that the model
+    /// has not answered yet, such as new tool results and attachments, are
+    /// always kept, because the model would never see them otherwise.
+    fn compact_share(
+        &self,
+        context: &Context,
+        share: f64,
+        retention: usize,
+    ) -> anyhow::Result<Context> {
+        let mut context = context.clone();
+        let answered = context
+            .messages
+            .iter()
+            .rposition(|message| message.has_role(Role::Assistant))
+            .map_or(0, |index| index + 1);
+        let unanswered = context.messages.len().saturating_sub(answered);
+
+        let strategy = CompactionStrategy::evict(share)
+            .max(CompactionStrategy::retain(retention.max(unanswered)));
+        let Some(sequence) = strategy.eviction_range(&context) else {
+            return Ok(context);
         };
 
-        match strategy.eviction_range(&context) {
-            Some(sequence) => self.compress_single_sequence(context, sequence),
-            None => Ok(context),
-        }
+        let unanswered = context.messages.split_off(answered);
+        let mut context = self.compress_single_sequence(context, sequence)?;
+        context.messages.extend(unanswered);
+        Ok(context)
     }
 
     /// Compress a single identified sequence of assistant messages, together

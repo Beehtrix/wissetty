@@ -162,12 +162,15 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ForgeAp
 
         let hook = Hook::default()
             .on_start(tracing_handler.clone().and(title_handler))
-            .on_request(tracing_handler.clone().and(DoomLoopDetector::default()))
-            .on_response(
+            .on_request(
+                // The reminder of the detector comes last, so it is not
+                // summarized
                 tracing_handler
                     .clone()
-                    .and(CompactionHandler::new(agent.clone(), environment.clone())),
+                    .and(CompactionHandler::new(agent.clone(), environment.clone()))
+                    .and(DoomLoopDetector::default()),
             )
+            .on_response(tracing_handler.clone())
             .on_toolcall_start(tracing_handler.clone())
             .on_toolcall_end(tracing_handler)
             .on_end(on_end_hook);
