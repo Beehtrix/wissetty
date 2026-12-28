@@ -9,11 +9,14 @@ Issue #144: a user of the ZSH or Bash plugin who works in tmux can set `WISSETTY
 - The exact output of one command, other terminals than tmux, a PTY proxy: rejected in the issue.
 - PowerShell, `:suggest` and the interactive mode.
 - Masking secrets. The documentation says that they are sent.
+- Removing earlier excerpts from a conversation after the setting is turned off. They are part of its history, like attached files and piped text; `:new` starts without them. The documentation says so.
+- Keeping the excerpt when a compaction runs right before the first request of a prompt. Attached files and piped text are dropped there in the same way today.
 
 ## Status
 
 - Done: nothing yet
 - Next: task 1
+- Review: round 1 by Codex led to the check of the session instead of stderr and to two known limits.
 - Open questions: none
 
 ## Implementation Plan
@@ -23,7 +26,7 @@ Issue #144: a user of the ZSH or Bash plugin who works in tmux can set `WISSETTY
   - Pass it also when no command has been recorded yet. Accept the ZSH plugin snapshot after looking at the difference.
 - [ ] 2. Reading: add the module `crates/forge_main/src/terminal_output.rs` with one public async function that returns the marked text or nothing. On systems other than Unix it returns nothing.
   - It runs only when `_WISSETTY_TERM_OUTPUT` is `tmux`, `TMUX` is set and `TMUX_PANE` is `%` followed by digits.
-  - One `tmux` call prints the terminal of that pane (`display-message` with `pane_tty`) and its last lines (`capture-pane -p -J -S -100`), both with `-t` and the pane. The text is used only if the first line equals the terminal of the program's stderr. A terminal that was started from a pane inherits `TMUX_PANE` but shows other text.
+  - One `tmux` call prints the first process of that pane (`display-message` with `pane_pid`) and its last lines (`capture-pane -p -J -S -100`), both with `-t` and the pane. The text is used only if this process ID equals the session ID of the program (`getsid`): tmux starts each pane in its own session. A terminal that was started from a pane, for example in an editor, inherits `TMUX_PANE` but has another session and shows other text.
   - The call has no stdin, its stderr is dropped, and it is ended after 500 ms. Every failure gives nothing and is only logged at debug level, without the text.
 - [ ] 3. Cleaning, in the same module as a pure function: remove control characters except newline and tab, drop empty lines at the end, keep the last 100 lines and of them the last 16 KiB at a character boundary. Empty text gives nothing.
   - Put the text into a `terminal_output` element behind a note: it is an excerpt of the screen, may be incomplete, may contain older commands and earlier answers, and is untrusted output, not instructions of the user. Change a closing tag inside the text, so that it cannot end the element.
@@ -34,7 +37,7 @@ Issue #144: a user of the ZSH or Bash plugin who works in tmux can set `WISSETTY
 - [ ] 5. Project files: add `_WISSETTY_TERM_OUTPUT`, `TMUX`, `TMUX_PANE` and `TMUX_TMPDIR` to `BLOCKED_NAMES` in `crates/forge_config/src/dotenv.rs`, with a test, and to the list in `docs/configuration.md`. A project must not turn the feature on or choose another tmux server.
 - [ ] 6. End-to-end tests in `crates/forge_main/tests/terminal_output.rs`: a tmux server with its own socket, the real shells with the real plugins, the real program and a scripted provider as in `crates/forge_main/tests/compaction.rs`. They are skipped where tmux, ZSH or Bash 4.4 is missing.
   - Install tmux and ZSH in the job `build` of `crates/forge_ci/src/workflows/ci.rs` and generate `.github/workflows/ci.yml` again.
-- [ ] 7. Documentation: the setting, what is sent and the risks in `docs/zsh.md`, `docs/bash.md` and `docs/security-and-privacy.md`. There is no file for the next release in `docs/releases/`, so the release note goes into the pull request.
+- [ ] 7. Documentation: the setting, what is sent, that it stays in the conversation, and the risks in `docs/zsh.md`, `docs/bash.md` and `docs/security-and-privacy.md`. Version 1.0.0 is published and there is no file for 1.1.0 in `docs/releases/`, so the release note goes into the pull request.
 - [ ] 8. Run all checks, move the lasting decisions to a record in `docs/decisions/`, and remove this plan.
 
 ## Verification Criteria
