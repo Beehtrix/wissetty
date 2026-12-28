@@ -185,11 +185,6 @@ impl Environment {
         self.base_path.join("AGENTS.md")
     }
 
-    /// Returns the project-local AGENTS.md path (cwd/AGENTS.md)
-    pub fn local_agentsmd_path(&self) -> PathBuf {
-        self.cwd.join("AGENTS.md")
-    }
-
     /// Returns the plans directory path relative to the current working
     /// directory (cwd/plans)
     pub fn plans_path(&self) -> PathBuf {
@@ -405,17 +400,6 @@ mod tests {
 
         let actual = fixture.global_agentsmd_path();
         let expected = PathBuf::from("/home/user/.wissetty/AGENTS.md");
-
-        assert_eq!(actual, expected);
-    }
-
-    #[test]
-    fn test_local_agents_md_path() {
-        let fixture: Environment = Faker.fake();
-        let fixture = fixture.cwd(PathBuf::from("/projects/my-app"));
-
-        let actual = fixture.local_agentsmd_path();
-        let expected = PathBuf::from("/projects/my-app/AGENTS.md");
 
         assert_eq!(actual, expected);
     }
