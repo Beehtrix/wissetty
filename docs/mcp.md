@@ -133,7 +133,7 @@ Prompts without a next message, such as `wissetty -p`, piped input, `cmd execute
 ## What the agent gets from a tool
 
 - **Text** and the text of resources are passed on. A link to a resource is passed on as its name and address.
-- **Images** are passed on as images, after the text.
+- **Images** are passed on as images, after the text. A model that does not support images gets a short note instead.
 - **Audio** and binary resources are replaced by a short note with their type and size.
 - **Structured data** is passed on as JSON if the result has no other content.
 - **Long texts** and errors are cut after [`max_fetch_chars`](configuration.md) characters. The full text is saved to a file in the system's temporary directory, and the agent gets its path.

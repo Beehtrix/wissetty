@@ -3,8 +3,11 @@ use crate::{Context, ContextMessage};
 
 /// Transformer that handles image processing in tool results
 /// Converts image outputs from tool results into separate user messages with
-/// image attachments
-pub struct ImageHandling;
+/// image attachments. For a model without image input, a text note takes the
+/// place of the image.
+pub struct ImageHandling {
+    text_only: bool,
+}
 
 impl Default for ImageHandling {
     fn default() -> Self {
@@ -13,8 +16,18 @@ impl Default for ImageHandling {
 }
 
 impl ImageHandling {
+    /// Creates a transformer that keeps the images.
     pub fn new() -> Self {
-        Self
+        Self { text_only: false }
+    }
+
+    /// Sets whether the model rejects images.
+    ///
+    /// # Arguments
+    /// * `text_only` - `true` replaces each image by a text note
+    pub fn text_only(mut self, text_only: bool) -> Self {
+        self.text_only = text_only;
+        self
     }
 }
 
@@ -37,6 +50,12 @@ impl Transformer for ImageHandling {
             })
             .flat_map(|tool_result| tool_result.output.values.iter_mut())
             .for_each(|output_value| match output_value {
+                crate::ToolValue::Image(image) if self.text_only => {
+                    *output_value = crate::ToolValue::Text(format!(
+                        "[Image of type {} omitted: this model does not support image input]",
+                        image.mime_type()
+                    ));
+                }
                 crate::ToolValue::Image(image) => {
                     let image = std::mem::take(image);
                     let id = images.len();
@@ -147,6 +166,31 @@ mod tests {
         let actual = transformer.transform(fixture.clone());
         let expected = fixture;
 
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_image_handling_text_only_replaces_image_by_note() {
+        let fixture = create_context_with_mixed_tool_outputs();
+
+        let actual = ImageHandling::new().text_only(true).transform(fixture);
+
+        let expected = Context::default().add_tool_results(vec![ToolResult {
+            name: ToolName::new("mixed_tool"),
+            call_id: Some(ToolCallId::new("call_456")),
+            output: ToolOutput {
+                values: vec![
+                    ToolValue::Text("First text output".to_string()),
+                    ToolValue::Text(
+                        "[Image of type image/png omitted: this model does not support image input]"
+                            .to_string(),
+                    ),
+                    ToolValue::Text("Second text output".to_string()),
+                    ToolValue::Empty,
+                ],
+                is_error: false,
+            },
+        }]);
         assert_eq!(actual, expected);
     }
 

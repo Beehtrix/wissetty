@@ -1,7 +1,7 @@
 use forge_domain::{
-    ChatCompletionMessage, ChatResponse, Compact, Content, EventValue, FinishReason,
-    InterruptionReason, Model, ProviderId, ReasoningConfig, Role, TokenCount, ToolCallArguments,
-    ToolCallFull, ToolCallId, ToolOutput, ToolResult, Usage,
+    ChatCompletionMessage, ChatResponse, Compact, Content, ContextMessage, EventValue,
+    FinishReason, Image, InputModality, InterruptionReason, Model, ProviderId, ReasoningConfig,
+    Role, TokenCount, ToolCallArguments, ToolCallFull, ToolCallId, ToolOutput, ToolResult, Usage,
 };
 use pretty_assertions::assert_eq;
 use serde_json::json;
@@ -973,5 +973,65 @@ async fn test_tool_failure_limit_stops_loop_despite_todo_reminder() {
 
     let actual = requests_and_interrupts(&fixture);
     let expected = (3, vec!["tool failures: 3".to_string()]);
+    assert_eq!(actual, expected);
+}
+
+/// Runs a turn in which a tool returns an image and returns the text of the
+/// tool result and the number of images in the last request.
+async fn run_with_tool_image(modalities: Vec<InputModality>) -> (Vec<String>, usize) {
+    let call = ToolCallFull::new("fs_read").call_id("1");
+    let output = ToolOutput::image(Image::new_base64("data".to_string(), "application/pdf"));
+    let result = ToolResult::from(call.clone()).output(Ok(output));
+    let mut fixture = TestContext::default()
+        .models(vec![
+            Model::new("openai/gpt-1")
+                .tools_supported(true)
+                .input_modalities(modalities),
+        ])
+        .mock_tool_call_responses(vec![(call.clone(), result)])
+        .mock_assistant_responses(vec![
+            ChatCompletionMessage::assistant("Reading").tool_calls(vec![call.into()]),
+            ChatCompletionMessage::assistant("Done").finish_reason(FinishReason::Stop),
+        ]);
+
+    fixture.run("Read the file").await.unwrap();
+
+    let messages = &fixture.output.requests.last().unwrap().messages;
+    let texts = messages
+        .iter()
+        .filter_map(|message| match &**message {
+            ContextMessage::Tool(result) => result.output.as_str().map(ToString::to_string),
+            _ => None,
+        })
+        .collect();
+    let images = messages
+        .iter()
+        .filter(|message| matches!(&***message, ContextMessage::Image(_)))
+        .count();
+    (texts, images)
+}
+
+#[tokio::test]
+async fn test_tool_image_becomes_a_note_for_a_text_only_model() {
+    let actual = run_with_tool_image(vec![InputModality::Text]).await;
+
+    let expected = (
+        vec![
+            "[Image of type application/pdf omitted: this model does not support image input]"
+                .to_string(),
+        ],
+        0,
+    );
+    assert_eq!(actual, expected);
+}
+
+#[tokio::test]
+async fn test_tool_image_is_sent_when_the_modalities_are_not_known() {
+    let actual = run_with_tool_image(vec![]).await;
+
+    let expected = (
+        vec!["[The image with ID 0 will be sent as an attachment in the next message]".to_string()],
+        1,
+    );
     assert_eq!(actual, expected);
 }

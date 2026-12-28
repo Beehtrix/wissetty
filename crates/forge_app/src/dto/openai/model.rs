@@ -124,7 +124,8 @@ impl From<Model> for forge_domain::Model {
                 .map(|params| params.iter().any(|p| p == name))
         };
 
-        // Parse input modalities from OpenRouter's input_modalities field
+        // Parse input modalities from OpenRouter's input_modalities field. Most
+        // other providers do not send it, so the list stays empty (not known).
         let input_modalities = value
             .architecture
             .as_ref()
@@ -135,7 +136,7 @@ impl From<Model> for forge_domain::Model {
                     .filter_map(|s| s.parse::<forge_domain::InputModality>().ok())
                     .collect::<Vec<_>>()
             })
-            .unwrap_or_else(|| vec![forge_domain::InputModality::Text]);
+            .unwrap_or_default();
 
         let tools_supported = has_param("tools");
         let supports_parallel_tool_calls = has_param("supports_parallel_tool_calls");
@@ -449,5 +450,15 @@ mod tests {
         assert_eq!(domain_model.tools_supported, Some(true));
         assert_eq!(domain_model.supports_parallel_tool_calls, Some(false));
         assert_eq!(domain_model.supports_reasoning, Some(true));
+    }
+
+    #[test]
+    fn test_missing_modalities_are_not_known() {
+        let fixture: Model = serde_json::from_value(serde_json::json!({"id": "local"})).unwrap();
+
+        let actual = forge_domain::Model::from(fixture);
+
+        let expected = forge_domain::Model::new("local");
+        assert_eq!(actual, expected);
     }
 }

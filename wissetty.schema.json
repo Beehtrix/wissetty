@@ -621,11 +621,9 @@
           "type": "string"
         },
         "input_modalities": {
-          "description": "Input modalities supported by the model (defaults to text-only)",
+          "description": "Input modalities supported by the model (empty if they are not known)",
           "type": "array",
-          "default": [
-            "text"
-          ],
+          "default": [],
           "items": {
             "$ref": "#/$defs/InputModality"
           }
