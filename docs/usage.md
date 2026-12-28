@@ -166,6 +166,7 @@ Review @[app/[locale]/page.tsx]
 - A long text file is cut after `max_read_lines` lines (2000 by default).
 - A directory adds the names of its entries, not their contents.
 - `.png`, `.jpg`, `.jpeg` and `.webp` files are sent as images. The model must support images.
+- Other binary files, such as PDF and Word documents, cannot be attached.
 - If a path does not exist, the prompt is not sent and the error names every missing path. Correct the paths and send it again.
 - If you paste or drop the absolute path of an existing file into a prompt, Wissetty adds the `@[…]` for you, except in PowerShell. A pasted text of several lines or more than 512 bytes, such as a log, stays as it is, so its paths are not attached.
 

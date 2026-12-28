@@ -11,7 +11,7 @@ impl FileInfoInfra for ForgeFileMetaService {
     }
 
     async fn is_binary(&self, path: &Path) -> Result<bool> {
-        forge_fs::ForgeFS::is_binary_file(path).await
+        Ok(forge_fs::ForgeFS::binary_type(path).await?.is_some())
     }
 
     async fn exists(&self, path: &Path) -> Result<bool> {
