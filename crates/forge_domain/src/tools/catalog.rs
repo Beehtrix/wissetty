@@ -68,6 +68,8 @@ pub struct AgentInput {
     /// by the agent in parallel. Provide sufficient context and specific
     /// requirements to enable the agent to understand and execute the work
     /// accurately.
+    #[serde(deserialize_with = "deserialize_tasks")]
+    #[schemars(with = "Vec<String>")]
     pub tasks: Vec<String>,
 }
 
@@ -79,6 +81,8 @@ pub struct TaskInput {
     /// by the agent in parallel. Provide sufficient context and specific
     /// requirements to enable the agent to understand and execute the work
     /// accurately.
+    #[serde(deserialize_with = "deserialize_tasks")]
+    #[schemars(with = "Vec<String>")]
     pub tasks: Vec<String>,
 
     /// The ID of the specialized agent to delegate to (e.g., "wissetty",
@@ -91,6 +95,86 @@ pub struct TaskInput {
     /// agent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
+}
+
+/// A task of an agent as a model may write it: the text itself, or an object
+/// that holds the text. The schema asks for the text only.
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum TaskEntry {
+    Text(String),
+    Object(TaskObject),
+}
+
+/// The object form of a task. An unknown field is an error, so that no part of
+/// the instructions gets lost unnoticed.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TaskObject {
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default, alias = "content")]
+    prompt: Option<String>,
+    #[serde(default)]
+    tasks: Vec<String>,
+}
+
+impl TaskEntry {
+    /// Returns the complete text of the task. The parts of an object are
+    /// joined in the order description, prompt, tasks. Returns `None` if there
+    /// is no text.
+    fn into_text(self) -> Option<String> {
+        let parts = match self {
+            TaskEntry::Text(text) => return Some(text),
+            TaskEntry::Object(object) => object
+                .description
+                .into_iter()
+                .chain(object.prompt)
+                .chain(object.tasks),
+        };
+        let text = parts
+            .filter(|part| !part.trim().is_empty())
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        (!text.is_empty()).then_some(text)
+    }
+}
+
+/// Reads the tasks of an agent from a list of texts or objects.
+///
+/// A single text instead of a list is rejected on purpose: it is usually the
+/// beginning of instructions that were cut at an unescaped quotation mark.
+///
+/// # Errors
+/// Returns an error that names the expected format if the value is not a list
+/// or an entry has no text or an unknown field.
+fn deserialize_tasks<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<String>, D::Error> {
+    use serde::de::Error;
+
+    let value = <serde_json::Value as serde::Deserialize>::deserialize(deserializer)?;
+    let serde_json::Value::Array(entries) = value else {
+        return Err(D::Error::custom(
+            "`tasks` must be a list of strings, for example [\"First task\", \"Second task\"]. \
+             Escape quotation marks inside a string",
+        ));
+    };
+
+    entries
+        .into_iter()
+        .enumerate()
+        .map(|(index, entry)| {
+            serde_json::from_value::<TaskEntry>(entry)
+                .ok()
+                .and_then(TaskEntry::into_text)
+                .ok_or_else(|| {
+                    D::Error::custom(format!(
+                        "`tasks[{index}]` must be a string with the complete task description"
+                    ))
+                })
+        })
+        .collect()
 }
 
 fn default_true() -> bool {
@@ -1019,10 +1103,11 @@ mod tests {
     use std::path::PathBuf;
 
     use pretty_assertions::assert_eq;
+    use serde_json::json;
     use strum::IntoEnumIterator;
 
-    use super::Shell;
-    use crate::{ToolCatalog, ToolKind, ToolName};
+    use super::{AgentInput, Shell};
+    use crate::{ToolCallArguments, ToolCallFull, ToolCatalog, ToolKind, ToolName};
 
     #[test]
     fn test_tool_definition() {
@@ -1759,5 +1844,78 @@ mod tests {
             "Should parse whitespace-padded 'patch' tool name"
         );
         assert!(matches!(actual.unwrap(), ToolCatalog::Patch(_)));
+    }
+
+    /// Creates a call of the `task` tool with the given `tasks` argument.
+    fn task_call(tasks: serde_json::Value) -> ToolCallFull {
+        ToolCallFull::new("task").arguments(ToolCallArguments::from(
+            json!({"agent_id": "sage", "tasks": tasks}),
+        ))
+    }
+
+    /// Returns the tasks that both forms of delegation read from a call.
+    fn read_tasks(call: ToolCallFull) -> (Vec<String>, Vec<String>) {
+        let agent = AgentInput::try_from(&call).unwrap();
+        let ToolCatalog::Task(task) = ToolCatalog::try_from(call).unwrap() else {
+            unreachable!("The call is a task call")
+        };
+        (task.tasks, agent.tasks)
+    }
+
+    #[test]
+    fn test_tasks_accept_texts_and_objects() {
+        let fixture = task_call(json!([
+            "Plain text",
+            {"description": "Title", "prompt": "Do the work"},
+            {"description": "Title", "content": "Do the work"},
+            {"description": "Title", "tasks": ["First", "Second"]},
+            {"prompt": "Only a prompt"}
+        ]));
+
+        let actual = read_tasks(fixture);
+
+        let expected = vec![
+            "Plain text".to_string(),
+            "Title\n\nDo the work".to_string(),
+            "Title\n\nDo the work".to_string(),
+            "Title\n\nFirst\n\nSecond".to_string(),
+            "Only a prompt".to_string(),
+        ];
+        assert_eq!(actual, (expected.clone(), expected));
+    }
+
+    #[test]
+    fn test_tasks_reject_a_single_text() {
+        // The rest of the instructions ended up in other fields
+        let fixture = ToolCallFull::new("task").arguments(ToolCallArguments::from(json!({
+            "agent_id": "sage",
+            "tasks": "You are investigating",
+            "file": "the rest of the instructions"
+        })));
+
+        let actual = ToolCatalog::try_from(fixture).unwrap_err().to_string();
+
+        let expected = "JSON deserialization error: `tasks` must be a list of strings, for example [\"First task\", \"Second task\"]. Escape quotation marks inside a string";
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_tasks_reject_objects_without_text_or_with_unknown_fields() {
+        let fixture = [
+            json!([{}]),
+            json!([{"description": " "}]),
+            json!([{"prompt": "Do the work", "file": "a.rs"}]),
+        ];
+
+        let actual = fixture.map(|tasks| {
+            ToolCatalog::try_from(task_call(tasks))
+                .unwrap_err()
+                .to_string()
+        });
+
+        let expected = [(); 3].map(|_| {
+            "JSON deserialization error: `tasks[0]` must be a string with the complete task description".to_string()
+        });
+        assert_eq!(actual, expected);
     }
 }
