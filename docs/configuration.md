@@ -216,7 +216,7 @@ The list cannot cover every program. A `.env` file can still change other settin
 
 | What | In the project | For all projects, in the data directory |
 | --- | --- | --- |
-| [Instructions](customization.md#write-agentsmd-instructions) | `AGENTS.md` | `AGENTS.md` |
+| [Instructions](customization.md#write-agentsmd-instructions) | `AGENTS.md` in the root of the repository, the current directory and the directories between them | `AGENTS.md` |
 | [Agents](customization.md#define-an-agent) | `.wissetty/agents/` | `agents/` |
 | [Skills](customization.md#create-a-skill) | `.wissetty/skills/`, `.agents/skills/` | `skills/`, and `~/.agents/skills/` in the home directory |
 | [Commands](customization.md#create-and-run-a-custom-command) | `.wissetty/commands/` | `commands/` |

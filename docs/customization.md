@@ -34,11 +34,14 @@ The `wissetty` agent can hand parts of a task to other agents. Set `subagents = 
 - Write commit messages in the Conventional Commits style.
 ```
 
-Wissetty reads up to three files and uses all of them:
+Wissetty reads these files, from general to specific, and uses all of them:
 
 1. `AGENTS.md` in the data directory, for all your projects
 2. `AGENTS.md` in the root of the Git repository
-3. `AGENTS.md` in the current directory
+3. `AGENTS.md` in each directory between the root and the current directory
+4. `AGENTS.md` in the current directory
+
+For example, if you start Wissetty in `packages/app/`, it also reads `packages/AGENTS.md`. Files in directories below the current one are not read. Outside a Git repository only the first and the last file count.
 
 Keep the files short: their text is part of every request.
 
