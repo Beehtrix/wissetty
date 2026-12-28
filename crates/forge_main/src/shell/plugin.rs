@@ -120,6 +120,22 @@ mod tests {
         assert_eq!(actual, expected);
     }
 
+    /// Plugin managers such as zinit load the plugin inside a function, where
+    /// `typeset` without `-g` declares a local variable.
+    #[cfg(not(windows))]
+    #[test]
+    fn test_zsh_plugin_declares_global_variables() {
+        let fixture = Shell::Zsh.plugin().unwrap();
+
+        let actual = fixture
+            .lines()
+            .filter(|line| line.starts_with("typeset ") && !line.starts_with("typeset -g"))
+            .collect::<Vec<_>>();
+
+        let expected: Vec<&str> = vec![];
+        assert_eq!(actual, expected);
+    }
+
     /// `zle reset-prompt` moves up by the height of the prompt and erases the
     /// output of an action. Only widgets without output may call it.
     #[cfg(not(windows))]
@@ -134,6 +150,34 @@ mod tests {
             .collect::<Vec<_>>();
 
         let expected = vec!["forge-bracketed-paste", "forge-completion"];
+        assert_eq!(actual, expected);
+    }
+
+    /// `zle redisplay` before `zle reset-prompt` erases the lines above a
+    /// prompt with several lines.
+    #[cfg(not(windows))]
+    #[test]
+    fn test_zsh_plugin_draws_a_paste_once() {
+        let fixture = Shell::Zsh.plugin().unwrap();
+
+        let actual = fixture.contains("zle redisplay");
+        let expected = false;
+        assert_eq!(actual, expected);
+    }
+
+    /// The list must stay untouched when zsh-autosuggestions is not loaded yet,
+    /// otherwise it would skip its default entries.
+    #[cfg(not(windows))]
+    #[test]
+    fn test_zsh_plugin_clears_the_suggestion_after_enter() {
+        let fixture = Shell::Zsh.plugin().unwrap();
+
+        let actual = fixture.contains(
+            "if (( ${+ZSH_AUTOSUGGEST_CLEAR_WIDGETS} )) &&\n    \
+             (( ! ${ZSH_AUTOSUGGEST_CLEAR_WIDGETS[(Ie)forge-accept-line]} )); then\n    \
+             ZSH_AUTOSUGGEST_CLEAR_WIDGETS+=(forge-accept-line)\nfi\n",
+        );
+        let expected = true;
         assert_eq!(actual, expected);
     }
 
@@ -163,6 +207,25 @@ mod tests {
             && fixture.contains("typeset -ga zvm_after_init_commands")
             && fixture.contains("zvm_after_init_commands+=('_forge_apply_keybindings')");
         let expected = true;
+        assert_eq!(actual, expected);
+    }
+
+    /// The widget must be read before Tab gets its new binding, and never be
+    /// `forge-completion` itself, which would start a loop.
+    #[cfg(not(windows))]
+    #[test]
+    fn test_zsh_plugin_keeps_the_previous_tab_widget() {
+        let fixture = Shell::Zsh.plugin().unwrap();
+
+        let actual = [
+            "function _forge_apply_keybindings() {\n    _forge_capture_tab_widget\n",
+            "[[ -n \"$_WISSETTY_TAB_WIDGET\" ]] && return 0",
+            "[[ \"$widget\" == (forge-completion|undefined-key) ]] && return 0",
+            "zle \"${_WISSETTY_TAB_WIDGET:-expand-or-complete}\" -w\n",
+        ]
+        .map(|part| fixture.contains(part));
+
+        let expected = [true, true, true, true];
         assert_eq!(actual, expected);
     }
 

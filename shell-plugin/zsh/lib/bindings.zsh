@@ -8,6 +8,15 @@ zle -N forge-completion
 zle -N forge-colon-prefix
 zle -N forge-edit-line
 
+# zsh-autosuggestions clears its grey suggestion only for the widgets in this
+# list. Without the entry the suggestion stays on the screen after Enter. The list
+# exists only when zsh-autosuggestions is loaded before this plugin. It must not be
+# created here, because zsh-autosuggestions would then skip its default entries.
+if (( ${+ZSH_AUTOSUGGEST_CLEAR_WIDGETS} )) &&
+    (( ! ${ZSH_AUTOSUGGEST_CLEAR_WIDGETS[(Ie)forge-accept-line]} )); then
+    ZSH_AUTOSUGGEST_CLEAR_WIDGETS+=(forge-accept-line)
+fi
+
 # Custom bracketed-paste handler that wraps dropped file paths in @[] syntax
 # and fixes syntax highlighting after paste.
 #
@@ -28,12 +37,9 @@ function forge-bracketed-paste() {
         fi
     fi
     
-    # Explicitly redisplay the buffer to ensure paste content is visible
-    # This is critical for large or multiline pastes
-    zle redisplay
-    
-    # Reset the prompt to trigger syntax highlighting refresh
-    # The redisplay before reset-prompt ensures the buffer is fully rendered
+    # Draw the prompt and the pasted text again, which also refreshes the syntax
+    # highlighting. A `zle redisplay` before it would erase the lines above a
+    # prompt with several lines.
     zle reset-prompt
 }
 
@@ -76,9 +82,30 @@ function forge-edit-line() {
     return $action_status
 }
 
+# Widget that Tab started before this plugin was loaded, for example fzf-tab
+typeset -g _WISSETTY_TAB_WIDGET
+
+# Remembers the widget on Tab. Only the first one counts: later the key belongs to
+# forge-completion, or to a widget that calls it, and both would start a loop.
+function _forge_capture_tab_widget() {
+    [[ -n "$_WISSETTY_TAB_WIDGET" ]] && return 0
+
+    # bindkey prints: "^I" <widget>
+    local binding="$(bindkey '^I')"
+    local widget="${binding#* }"
+    [[ "$widget" == (forge-completion|undefined-key) ]] && return 0
+
+    # A key can also be bound to a text, which is not a widget
+    if (( ${+widgets[$widget]} )); then
+        _WISSETTY_TAB_WIDGET="$widget"
+    fi
+    return 0
+}
+
 # Re-applied after zsh-vi-mode's `zvm_init` precmd hook, which rebuilds the
 # main/viins/vicmd keymaps and otherwise silently clobbers these bindings.
 function _forge_apply_keybindings() {
+    _forge_capture_tab_widget
     zle -N bracketed-paste forge-bracketed-paste
     bindkey '^M' forge-accept-line
     bindkey '^J' forge-accept-line
