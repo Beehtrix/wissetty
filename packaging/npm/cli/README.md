@@ -11,6 +11,6 @@ The package installs a prebuilt binary for Linux, macOS, Windows or Android (Ter
 
 To update, run `npm install -g @wissetty/cli@latest`.
 
-The guide, the source code and other ways to install are at https://github.com/aigent-ist/wissetty.
+The guide, the source code and other ways to install are at https://github.com/aigentist/wissetty.
 
 Wissetty is based on ForgeCode, original work Copyright 2025 Tailcall. It is an independent project and is not endorsed by the original authors.

@@ -51,9 +51,9 @@ function writePackage(dir, fields) {
     ...fields,
     version,
     license: "Apache-2.0",
-    homepage: "https://github.com/aigent-ist/wissetty#readme",
+    homepage: "https://github.com/aigentist/wissetty#readme",
     // npm compares this with the repository that publishes the package
-    repository: { type: "git", url: "git+https://github.com/aigent-ist/wissetty.git" },
+    repository: { type: "git", url: "git+https://github.com/aigentist/wissetty.git" },
     publishConfig: { access: "public" },
   };
   writeFileSync(join(dir, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
@@ -74,7 +74,7 @@ for (const [system, content] of contents) {
   chmodSync(join(dir, binary), 0o755);
   writeFileSync(
     join(dir, "README.md"),
-    `# ${name}\n\nThe ${system} binary of [Wissetty](https://github.com/aigent-ist/wissetty). Install \`@wissetty/cli\` instead of this package.\n`,
+    `# ${name}\n\nThe ${system} binary of [Wissetty](https://github.com/aigentist/wissetty). Install \`@wissetty/cli\` instead of this package.\n`,
   );
   writePackage(dir, { name, description: `The ${system} binary of Wissetty`, os: [os], cpu: [cpu], files: [binary, "NOTICE"] });
   optionalDependencies[name] = version;

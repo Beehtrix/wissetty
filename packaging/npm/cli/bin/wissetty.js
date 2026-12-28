@@ -13,7 +13,7 @@ try {
 } catch {
   console.error(`error: the package ${name} is not installed.
 Either there is no binary for this system, or npm was told to skip optional dependencies.
-Other ways to install wissetty: https://github.com/aigent-ist/wissetty`);
+Other ways to install wissetty: https://github.com/aigentist/wissetty`);
   process.exit(1);
 }
 

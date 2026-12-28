@@ -113,7 +113,7 @@ impl<F: forge_app::FileWriterInfra + 'static> ForgeHttpInfra<F> {
         );
         headers.insert(
             "HTTP-Referer",
-            HeaderValue::from_static("https://github.com/aigent-ist/wissetty"),
+            HeaderValue::from_static("https://github.com/aigentist/wissetty"),
         );
         headers.insert(
             reqwest::header::CONNECTION,
@@ -439,7 +439,7 @@ mod tests {
         );
         expected.insert(
             "http-referer",
-            HeaderValue::from_static("https://github.com/aigent-ist/wissetty"),
+            HeaderValue::from_static("https://github.com/aigentist/wissetty"),
         );
         expected.insert("connection", HeaderValue::from_static("keep-alive"));
         assert_eq!(actual, expected);

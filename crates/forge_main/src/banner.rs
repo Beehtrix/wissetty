@@ -136,7 +136,7 @@ fn display_shell_encouragement() {
             "{} {} {}",
             "·".dimmed(),
             "Learn more:".dimmed(),
-            "https://github.com/aigent-ist/wissetty/blob/main/docs/README.md".cyan()
+            "https://github.com/aigentist/wissetty/blob/main/docs/README.md".cyan()
         ),
     ]);
     println!("{}", tip);

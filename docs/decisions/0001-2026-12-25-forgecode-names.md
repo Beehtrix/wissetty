@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-25
 - **Status:** in force
-- **Source:** [#18](https://github.com/aigent-ist/wissetty/pull/18); [#78](https://github.com/aigent-ist/wissetty/pull/78) set how long the old names stay
+- **Source:** [#18](https://github.com/aigentist/wissetty/pull/18); [#78](https://github.com/aigentist/wissetty/pull/78) set how long the old names stay
 
 ## Decision
 

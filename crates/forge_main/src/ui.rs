@@ -4842,7 +4842,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                 "Wissetty no longer reads API keys from environment variables.",
             )
             .sub_title(
-                "Learn more: https://github.com/aigent-ist/wissetty/blob/main/docs/providers.md",
+                "Learn more: https://github.com/aigentist/wissetty/blob/main/docs/providers.md",
             );
             self.writeln_to_stderr(title.display().to_string())?;
 

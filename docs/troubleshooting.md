@@ -85,4 +85,4 @@ WISSETTY_LOG=forge=debug wissetty
 
 `wissetty logs` needs the `tail` program, which Windows does not have. `wissetty logs --list` shows the files, so you can open them in an editor.
 
-If you cannot solve the problem, open an [issue](https://github.com/aigent-ist/wissetty/issues) with the version, your operating system, what you did and the error message. Before you attach a log or an exported conversation, remove API keys, private paths, prompts and code. Report security problems [privately](../SECURITY.md).
+If you cannot solve the problem, open an [issue](https://github.com/aigentist/wissetty/issues) with the version, your operating system, what you did and the error message. Before you attach a log or an exported conversation, remove API keys, private paths, prompts and code. Report security problems [privately](../SECURITY.md).

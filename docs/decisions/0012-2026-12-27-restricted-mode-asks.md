@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-27
 - **Status:** in force
-- **Source:** [#189](https://github.com/aigent-ist/wissetty/issues/189)
+- **Source:** [#189](https://github.com/aigentist/wissetty/issues/189)
 
 Replaces [0002](0002-2026-12-26-permissions-off-by-default.md).
 

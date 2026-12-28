@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-26
 - **Status:** replaced by [0012](0012-2026-12-27-restricted-mode-asks.md)
-- **Source:** [#78](https://github.com/aigent-ist/wissetty/pull/78)
+- **Source:** [#78](https://github.com/aigentist/wissetty/pull/78)
 
 ## Decision
 

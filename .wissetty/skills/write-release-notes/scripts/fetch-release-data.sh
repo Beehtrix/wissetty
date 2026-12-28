@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fetches all PR numbers from a GitHub release and outputs their details.
 # Usage: ./fetch-release-data.sh <version> [repo]
-# Example: ./fetch-release-data.sh v1.0.0 aigent-ist/wissetty
+# Example: ./fetch-release-data.sh v1.0.0 aigentist/wissetty
 
 set -euo pipefail
 

@@ -32,7 +32,7 @@ If the shell does not find the command, see [Troubleshooting](troubleshooting.md
 ### Install script
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/aigent-ist/wissetty/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/aigentist/wissetty/main/scripts/install.sh | sh
 ```
 
 The script downloads the latest release, checks its SHA-256 sum and writes only the program, to `~/.local/bin`. It does not change your shell's startup files, and tells you if the directory is missing from your `PATH`.
@@ -40,13 +40,13 @@ The script downloads the latest release, checks its SHA-256 sum and writes only 
 To choose the version or the directory, add options after `sh -s --`. In Termux, for example, `$PREFIX/bin` is already in the `PATH`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/aigent-ist/wissetty/main/scripts/install.sh | sh -s -- --version v1.0.0 --dir "$PREFIX/bin"
+curl -fsSL https://raw.githubusercontent.com/aigentist/wissetty/main/scripts/install.sh | sh -s -- --version v1.0.0 --dir "$PREFIX/bin"
 ```
 
 ### Homebrew
 
 ```bash
-brew install aigent-ist/tap/wissetty
+brew install aigentist/tap/wissetty
 ```
 
 Use the full name for the first installation. Homebrew then adds the tap and trusts only this formula.
@@ -70,7 +70,7 @@ Run this in PowerShell. It downloads the latest release, checks its SHA-256 sum 
     $file = "wissetty-x86_64-pc-windows-msvc.exe"
     $ErrorActionPreference = "Stop"
     $ProgressPreference = "SilentlyContinue"
-    $url = "https://github.com/aigent-ist/wissetty/releases/latest/download/$file"
+    $url = "https://github.com/aigentist/wissetty/releases/latest/download/$file"
     $dir = "$env:LOCALAPPDATA\Programs\wissetty"
     New-Item -ItemType Directory -Force $dir | Out-Null
     Invoke-WebRequest -UseBasicParsing $url -OutFile "$dir\wissetty.new"
@@ -100,7 +100,7 @@ You need [Git](https://git-scm.com/), a [Rust toolchain](https://rustup.rs/) and
 The commands are the same in a Linux or macOS shell and in PowerShell:
 
 ```bash
-git clone https://github.com/aigent-ist/wissetty.git
+git clone https://github.com/aigentist/wissetty.git
 cd wissetty
 cargo install --locked --path crates/forge_main
 ```

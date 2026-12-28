@@ -3,8 +3,8 @@ use std::path::Path;
 const HOMEBREW: &str = "brew update && brew upgrade wissetty";
 const NPM: &str = "npm install -g @wissetty/cli@latest";
 const INSTALLER: &str =
-    "curl -fsSL https://raw.githubusercontent.com/aigent-ist/wissetty/main/scripts/install.sh | sh";
-const RELEASES: &str = "https://github.com/aigent-ist/wissetty/releases";
+    "curl -fsSL https://raw.githubusercontent.com/aigentist/wissetty/main/scripts/install.sh | sh";
+const RELEASES: &str = "https://github.com/aigentist/wissetty/releases";
 
 /// Explains how to update this installation. Nothing is checked or downloaded.
 ///
@@ -84,10 +84,10 @@ mod tests {
 
         let expected = "\
 To update, use the way you installed it:
-  Installer  curl -fsSL https://raw.githubusercontent.com/aigent-ist/wissetty/main/scripts/install.sh | sh
+  Installer  curl -fsSL https://raw.githubusercontent.com/aigentist/wissetty/main/scripts/install.sh | sh
   Homebrew   brew update && brew upgrade wissetty
   npm        npm install -g @wissetty/cli@latest
-  Download   https://github.com/aigent-ist/wissetty/releases
+  Download   https://github.com/aigentist/wissetty/releases
   Source     git pull && cargo install --locked --path crates/forge_main";
         assert_eq!(actual, expected);
     }

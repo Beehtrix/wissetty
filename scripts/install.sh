@@ -10,7 +10,7 @@
 
 set -eu
 
-REPO_URL="https://github.com/aigent-ist/wissetty"
+REPO_URL="https://github.com/aigentist/wissetty"
 
 fail() {
     printf 'error: %s\n' "$1" >&2

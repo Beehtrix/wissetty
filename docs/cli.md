@@ -80,7 +80,7 @@ Names in parentheses are aliases. `<…>` is required and `[…]` is optional.
 | `cmd list [--custom]` | List commands (`command`, `commands`) |
 | `cmd execute <name> [text…]` | Send the saved prompt of a [custom command](customization.md#create-and-run-a-custom-command). Text after the name is sent together with it. Put `--` before the name if the text has words that start with a hyphen: `cmd execute -- check --diff`. |
 
-`commit --preview` describes the staged changes, or the unstaged ones if nothing is staged. It does not use a diff from a pipe yet ([#150](https://github.com/aigent-ist/wissetty/issues/150)).
+`commit --preview` describes the staged changes, or the unstaged ones if nothing is staged. It does not use a diff from a pipe yet ([#150](https://github.com/aigentist/wissetty/issues/150)).
 
 ### MCP
 
