@@ -1,4 +1,5 @@
 use anyhow::{Context, anyhow};
+use bstr::ByteSlice;
 use forge_app::{
     HttpResponse, NetFetchService, ResponseContext, http_client_builder, is_binary_content_type,
 };
@@ -7,14 +8,21 @@ use reqwest::header::LOCATION;
 use reqwest::redirect::Policy;
 use reqwest::{Client, Response, Url};
 
+/// Most bytes that are read of a page. A larger page is an error.
+const MAX_PAGE_BYTES: usize = 10 * 1024 * 1024;
+
+/// Most bytes that are read of a `robots.txt`. Rules after them are ignored.
+const MAX_ROBOTS_BYTES: usize = 500 * 1024;
+
 /// Retrieves content from URLs as markdown or raw text. Enables access to
 /// current online information including websites, APIs and documentation. Use
 /// for obtaining up-to-date information beyond training data, verifying facts,
 /// or retrieving specific online content. Handles HTTP/HTTPS and converts HTML
 /// to readable markdown by default. Cannot access private/restricted resources
 /// requiring authentication. Respects robots.txt and may be blocked by
-/// anti-scraping measures. For large pages, returns the first 40,000 characters
-/// and stores the complete content in a temporary file for subsequent access.
+/// anti-scraping measures. For large pages, returns only the beginning and
+/// stores the complete content in a temporary file for subsequent access.
+/// Rejects pages above [`MAX_PAGE_BYTES`].
 #[derive(Debug)]
 pub struct ForgeFetch {
     client: Client,
@@ -63,6 +71,50 @@ fn redirect_target(response: &Response) -> Option<Url> {
     response.url().join(location).ok()
 }
 
+/// Text of a response body that was read up to a limit.
+struct LimitedText {
+    text: String,
+    is_truncated: bool,
+}
+
+/// Reads the body of a response as UTF-8 and stops at a limit, so that a server
+/// cannot use up the memory. Invalid bytes are replaced.
+///
+/// # Arguments
+/// * `response` - The response to read
+/// * `limit` - Most bytes to keep
+///
+/// # Errors
+/// Returns an error if the connection fails before the end or the limit.
+async fn read_limited(mut response: Response, limit: usize) -> reqwest::Result<LimitedText> {
+    let mut body = Vec::new();
+    let mut is_truncated = false;
+    while let Some(mut chunk) = response.chunk().await? {
+        let free = limit - body.len();
+        is_truncated = chunk.len() > free;
+        chunk.truncate(free);
+        body.extend_from_slice(&chunk);
+        if is_truncated {
+            break;
+        }
+    }
+    Ok(LimitedText { text: body.to_str_lossy().into_owned(), is_truncated })
+}
+
+/// Reads the rules of a `robots.txt` up to [`MAX_ROBOTS_BYTES`]. A file that
+/// cannot be read has no rules.
+async fn read_robots(response: Response) -> String {
+    match read_limited(response, MAX_ROBOTS_BYTES).await {
+        // The last line can be cut, and a shorter path would block more pages
+        Ok(LimitedText { text, is_truncated: true }) => text
+            .rsplit_once('\n')
+            .map(|(lines, _)| lines.to_string())
+            .unwrap_or_default(),
+        Ok(LimitedText { text, is_truncated: false }) => text,
+        Err(_) => String::new(),
+    }
+}
+
 impl ForgeFetch {
     async fn check_robots_txt(&self, url: &Url) -> anyhow::Result<()> {
         let robots_url = format!("{}://{}/robots.txt", url.scheme(), url.authority());
@@ -71,7 +123,7 @@ impl ForgeFetch {
         if let Ok(robots) = robots_response
             && robots.status().is_success()
         {
-            let robots_content = robots.text().await.unwrap_or_default();
+            let robots_content = read_robots(robots).await;
             let path = url.path();
             for line in robots_content.lines() {
                 if let Some(disallowed) = line.strip_prefix("Disallow: ") {
@@ -148,10 +200,18 @@ impl ForgeFetch {
             ));
         }
 
-        let page_raw = response
-            .text()
+        let page = read_limited(response, MAX_PAGE_BYTES)
             .await
             .map_err(|e| anyhow!("Failed to read response content from {url}: {e}"))?;
+        if page.is_truncated {
+            return Err(anyhow!(
+                "URL {} returns more than {} MiB, which the fetch tool does not read. \
+                 Use the shell tool with `curl -fLo <output_file> <url>` to download it.",
+                url,
+                MAX_PAGE_BYTES / (1024 * 1024)
+            ));
+        }
+        let page_raw = page.text;
 
         // Use floor_char_boundary to avoid panicking on multi-byte UTF-8 chars
         let sniff_end = if page_raw.len() >= 100 {
@@ -269,6 +329,57 @@ mod tests {
         let actual = fixture.fetch(server.url("/"), None).await;
 
         assert!(actual.is_err_and(|error| error.to_string().contains("/next")));
+    }
+
+    #[tokio::test]
+    async fn test_fetch_reads_a_page_up_to_the_limit() {
+        let body = "x".repeat(MAX_PAGE_BYTES);
+        let server = TlsServer::start("text/plain", &body);
+        let fixture = fetch_fixture(&[&server]).unwrap();
+
+        let actual = fixture.fetch(server.url("/"), None).await.unwrap().content;
+
+        // Without assert_eq, which would print the whole page
+        assert!(actual == body);
+    }
+
+    #[tokio::test]
+    async fn test_fetch_rejects_a_page_above_the_limit() {
+        let server = TlsServer::start("text/plain", &"x".repeat(MAX_PAGE_BYTES + 1));
+        let fixture = fetch_fixture(&[&server]).unwrap();
+
+        let actual = fixture.fetch(server.url("/"), None).await;
+
+        assert!(actual.is_err_and(|error| error.to_string().contains("more than 10 MiB")));
+    }
+
+    /// Creates a `robots.txt` whose limit is in the middle of the last rule,
+    /// right after `Disallow: /`.
+    fn long_robots_fixture() -> String {
+        let first = "Disallow: /private\n";
+        let cut = "\nDisallow: /";
+        let filler = "#".repeat(MAX_ROBOTS_BYTES - first.len() - cut.len());
+        format!("{first}{filler}{cut}other\n")
+    }
+
+    #[tokio::test]
+    async fn test_fetch_applies_the_rules_within_the_limit_of_robots_txt() {
+        let server = TlsServer::start("text/plain", &long_robots_fixture());
+        let fixture = fetch_fixture(&[&server]).unwrap();
+
+        let actual = fixture.fetch(server.url("/private"), None).await;
+
+        assert!(actual.is_err_and(|error| error.to_string().contains("robots.txt")));
+    }
+
+    #[tokio::test]
+    async fn test_fetch_ignores_a_rule_that_the_limit_of_robots_txt_cuts() {
+        let server = TlsServer::start("text/plain", &long_robots_fixture());
+        let fixture = fetch_fixture(&[&server]).unwrap();
+
+        let actual = fixture.fetch(server.url("/page"), None).await;
+
+        assert!(actual.is_ok());
     }
 
     #[test]
