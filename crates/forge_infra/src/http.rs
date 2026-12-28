@@ -6,7 +6,7 @@ use bytes::Bytes;
 use forge_app::HttpInfra;
 use forge_config::ForgeConfig;
 use forge_eventsource::{EventSource, RequestBuilderExt};
-use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderValue};
+use reqwest::header::{HeaderMap, HeaderValue};
 use reqwest::{Client, Response, StatusCode, Url};
 use tracing::debug;
 
@@ -101,20 +101,24 @@ impl<F: forge_app::FileWriterInfra + 'static> ForgeHttpInfra<F> {
     // - `X-Title`: Sets/modifies your app's title
     fn headers(&self, headers: Option<HeaderMap>) -> HeaderMap {
         let mut headers = headers.unwrap_or_default();
-        // Only set User-Agent if the provider hasn't already set one
+        // These headers only identify the app, so a value of the provider wins
         if !headers.contains_key("User-Agent") {
             headers.insert("User-Agent", HeaderValue::from_static("Wissetty"));
         }
-        headers.insert("X-Title", HeaderValue::from_static("wissetty"));
+        if !headers.contains_key("X-Title") {
+            headers.insert("X-Title", HeaderValue::from_static("wissetty"));
+        }
         headers.insert(
             "x-app-version",
             HeaderValue::from_str(format!("v{VERSION}").as_str())
                 .unwrap_or(HeaderValue::from_static("v0.1.0-dev")),
         );
-        headers.insert(
-            "HTTP-Referer",
-            HeaderValue::from_static("https://github.com/aigentist/wissetty"),
-        );
+        if !headers.contains_key("HTTP-Referer") {
+            headers.insert(
+                "HTTP-Referer",
+                HeaderValue::from_static("https://github.com/aigentist/wissetty"),
+            );
+        }
         headers.insert(
             reqwest::header::CONNECTION,
             HeaderValue::from_static("keep-alive"),
@@ -124,20 +128,31 @@ impl<F: forge_app::FileWriterInfra + 'static> ForgeHttpInfra<F> {
     }
 }
 
-/// Sanitizes headers for logging by redacting sensitive values like
-/// authorization tokens and API keys.
+/// Sanitizes headers for logging by redacting the values of headers whose name
+/// suggests a secret, such as authorization tokens, API keys and cookies. Users
+/// can set headers with any name, so a fixed list of names is not enough.
+///
+/// # Arguments
+///
+/// * `headers` - The headers of the request
 pub fn sanitize_headers(headers: &HeaderMap) -> HeaderMap {
-    let sensitive_headers = [
-        AUTHORIZATION.as_str(),
-        "x-api-key",
-        "x-goog-api-key",
-        "api-key",
+    let sensitive_parts = [
+        "auth",
+        "key",
+        "token",
+        "secret",
+        "password",
+        "credential",
+        "cookie",
     ];
     headers
         .iter()
         .map(|(name, value)| {
-            let name_str = name.as_str().to_lowercase();
-            let value_str = if sensitive_headers.contains(&name_str.as_str()) {
+            // Header names are always lowercase in a HeaderMap
+            let value_str = if sensitive_parts
+                .iter()
+                .any(|part| name.as_str().contains(part))
+            {
                 HeaderValue::from_static("[REDACTED]")
             } else {
                 value.clone()
@@ -458,12 +473,52 @@ mod tests {
     }
 
     #[test]
+    fn test_headers_keep_the_title_and_referer_of_the_provider() {
+        let mut fixture = HeaderMap::new();
+        fixture.insert("x-title", HeaderValue::from_static("My gateway"));
+        fixture.insert(
+            "http-referer",
+            HeaderValue::from_static("https://example.com"),
+        );
+
+        let infra = ForgeHttpInfra::new(create_test_config(None), Arc::new(MockFileWriter::new()));
+        let actual = infra.headers(Some(fixture.clone()));
+
+        let mut expected = infra.headers(None);
+        expected.extend(fixture);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_sanitize_headers_redacts_custom_secrets() {
+        let secrets = [
+            "proxy-authorization",
+            "x-gateway-token",
+            "cf-access-client-secret",
+            "ocp-apim-subscription-key",
+            "cookie",
+        ];
+        let mut fixture = HeaderMap::new();
+        let mut expected = HeaderMap::new();
+        for name in secrets {
+            fixture.insert(name, HeaderValue::from_static("secret-value"));
+            expected.insert(name, HeaderValue::from_static("[REDACTED]"));
+        }
+        fixture.insert("x-team", HeaderValue::from_static("docs"));
+        expected.insert("x-team", HeaderValue::from_static("docs"));
+
+        let actual = sanitize_headers(&fixture);
+
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
     fn test_sanitize_headers_redacts_sensitive_values() {
         use reqwest::header::HeaderValue;
 
         let mut headers = HeaderMap::new();
         headers.insert(
-            AUTHORIZATION,
+            "authorization",
             HeaderValue::from_static("Bearer secret-api-key"),
         );
         headers.insert("x-api-key", HeaderValue::from_static("another-secret"));

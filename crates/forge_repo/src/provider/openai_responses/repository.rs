@@ -159,7 +159,7 @@ impl<T: HttpInfra> OpenAIResponsesProvider<T> {
     ) -> ResultStream<ChatCompletionMessage, anyhow::Error> {
         let conversation_id = context.conversation_id.as_ref().map(ToString::to_string);
         let mut headers =
-            create_headers(self.get_headers_for_conversation(conversation_id.as_deref()));
+            create_headers(self.get_headers_for_conversation(conversation_id.as_deref()))?;
         add_codex_responses_lite_headers(&mut headers, &self.provider, model);
         let mut request = if self.provider.id.as_ref() == "lm_studio" {
             super::request::create_lm_studio_request(context)?
@@ -763,7 +763,7 @@ impl<F: HttpInfra + EnvironmentInfra<Config = forge_config::ForgeConfig> + 'stat
             Some(forge_domain::ModelSource::Hardcoded(models)) => Ok(models),
             Some(forge_domain::ModelSource::Url(url)) => {
                 let provider_client = OpenAIResponsesProvider::new(provider, self.infra.clone());
-                let headers = create_headers(provider_client.get_headers());
+                let headers = create_headers(provider_client.get_headers())?;
                 let response = self
                     .infra
                     .http_get(&url, Some(headers))

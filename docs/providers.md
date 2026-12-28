@@ -142,12 +142,21 @@ Then run `wissetty provider login groq`.
 | `response_type` | API format: `OpenAI`, `OpenAIResponses`, `Anthropic`, `Bedrock`, `Google` or `OpenCode` |
 | `api_key_var` | Name of the API key variable. It is read only by the one-time import described below. |
 | `url_param_vars` | Values the login asks for: `[{ name = "REGION", options = ["eu", "us"] }]` |
-| `custom_headers` | Extra HTTP headers |
+| `custom_headers` | [Extra HTTP headers](#extra-http-headers): `{ "X-Team" = "docs" }` |
 | `auth_methods` | `["api_key"]` (default) or `["google_adc"]` |
 
 If you override `vertex_ai` with `response_type = "OpenAI"`, set `models` to a list of models or to the address of a compatible model list. Wissetty no longer adds a list of its own in this case, and a list that you had already set, which used to be ignored, now takes effect.
 
 An existing `provider.json` in the data directory is read too. Entries in the configuration file win.
+
+### Extra HTTP headers
+
+`custom_headers` are sent with every request to a provider with the `response_type` `OpenAI` or `Anthropic`. They win over the headers that Wissetty sets itself, such as `User-Agent`, `X-Title` and `HTTP-Referer`. With `Anthropic`:
+
+- The values of `anthropic-beta` are added to the ones that Wissetty needs.
+- An own `Authorization` or `x-api-key` header is sent instead of the credential from the login.
+
+The log shows `[REDACTED]` instead of the value if the name of the header contains `auth`, `key`, `token`, `secret`, `password`, `credential` or `cookie`. Use such a name for a header with a secret. The value itself is stored in the configuration file as plain text.
 
 ## Legacy provider environment variables
 
