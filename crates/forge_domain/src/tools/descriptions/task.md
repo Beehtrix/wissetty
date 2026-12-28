@@ -18,7 +18,7 @@ When NOT to use the {{tool_names.task}} tool:
 
 
 Usage notes:
-- Always include a short description (3-5 words) summarizing what the agent will do
+- `tasks` is a list of plain strings, not of objects. Each string starts one agent and holds its complete instructions, beginning with a short summary (3-5 words) of what the agent will do
 - Launch multiple agents concurrently whenever possible, to maximize performance; to do that, use a single message with multiple tool uses
 - When the agent is done, it will return a single message back to you. The result returned by the agent is not visible to the user. To show the user the result, you should send a text message back to the user with a concise summary of the result.
 - Agents can be resumed using the \`session_id\` parameter by passing the agent ID from a previous invocation. When resumed, the agent continues with its full previous context preserved. When NOT resuming, each invocation starts fresh and you should provide a detailed task description with all necessary context.
