@@ -111,6 +111,10 @@ impl ForgeCommandExecutorService {
 
         let mut prepared_command = self.prepare_command(&command, working_dir, env_vars);
 
+        // An interactive shell in the command could suspend this program
+        #[cfg(unix)]
+        let terminal = crate::terminal_guard::TerminalGuard::new();
+
         // Spawn the command
         let mut child = prepared_command.spawn()?;
 
@@ -157,6 +161,10 @@ impl ForgeCommandExecutorService {
         // end it with a broken pipe, so the rest is read and thrown away.
         discard_rest(stdout_pipe);
         discard_rest(stderr_pipe);
+
+        // The next command creates its own guard, so this one has to end first
+        #[cfg(unix)]
+        drop(terminal);
         drop(ready);
 
         Ok(CommandOutput {

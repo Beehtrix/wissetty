@@ -20,6 +20,7 @@ Decisions that explain why the project is the way it is, in the order in which t
 | 0014 | 2026-12-28 | [The status line and the compaction use the reported context size](0014-2026-12-28-reported-context-size.md) | in force | [#215](https://github.com/aigent-ist/wissetty/issues/215) |
 | 0015 | 2026-12-28 | [The compaction runs before each request and aims below the token limit](0015-2026-12-28-compaction-reaches-the-limit.md) | in force | [#233](https://github.com/aigent-ist/wissetty/issues/233) |
 | 0016 | 2026-12-28 | [The status line shows the speed while an answer is streamed](0016-2026-12-28-generation-speed.md) | in force | [#241](https://github.com/aigent-ist/wissetty/issues/241) |
+| 0017 | 2026-12-28 | [Commands of the agent keep the terminal](0017-2026-12-28-commands-keep-the-terminal.md) | in force | [#216](https://github.com/aigent-ist/wissetty/issues/216) |
 
 ## Add a record
 
