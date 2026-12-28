@@ -79,7 +79,7 @@ impl<T: HttpInfra> Google<T> {
             .http
             .http_eventsource(
                 &url,
-                Some(create_headers(self.get_headers())),
+                Some(create_headers(self.get_headers())?),
                 json_bytes.into(),
             )
             .await
@@ -97,7 +97,7 @@ impl<T: HttpInfra> Google<T> {
 
                 let response = self
                     .http
-                    .http_get(url, Some(create_headers(self.get_headers())))
+                    .http_get(url, Some(create_headers(self.get_headers())?))
                     .await
                     .with_context(|| format_http_context(None, "GET", url))
                     .with_context(|| "Failed to fetch models")?;

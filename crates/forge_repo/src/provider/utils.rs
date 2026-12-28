@@ -1,5 +1,5 @@
 use anyhow::Context as _;
-use reqwest::header::HeaderMap;
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use reqwest::{Response, StatusCode, Url};
 
 /// Helper function to format HTTP request/response context for logging and
@@ -53,14 +53,69 @@ pub fn join_url(base_url: &str, path: &str) -> anyhow::Result<Url> {
     Ok(url)
 }
 
-/// Creates a HeaderMap from a vector of header key-value pairs
-pub fn create_headers(headers: Vec<(String, String)>) -> HeaderMap {
+/// Creates a HeaderMap from a vector of header key-value pairs. When a name
+/// occurs more than once, the last value wins.
+///
+/// # Arguments
+///
+/// * `headers` - The names and values of the headers
+///
+/// # Errors
+///
+/// Returns an error if a name or a value is not valid in an HTTP header. The
+/// error names the header but not its value, because the value can be a secret.
+pub fn create_headers(headers: Vec<(String, String)>) -> anyhow::Result<HeaderMap> {
     let mut header_map = HeaderMap::new();
     for (key, value) in headers {
-        let header_name =
-            reqwest::header::HeaderName::from_bytes(key.as_bytes()).expect("Invalid header name");
-        let header_value = value.parse().expect("Invalid header value");
+        let header_name = HeaderName::from_bytes(key.as_bytes())
+            .with_context(|| format!("Invalid header name '{key}'"))?;
+        let header_value = HeaderValue::from_str(&value)
+            .with_context(|| format!("Invalid value for the header '{key}'"))?;
         header_map.insert(header_name, header_value);
     }
-    header_map
+    Ok(header_map)
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    fn fixture(name: &str, value: &str) -> Vec<(String, String)> {
+        vec![(name.to_string(), value.to_string())]
+    }
+
+    #[test]
+    fn test_create_headers_last_value_wins() {
+        let mut fixture = fixture("x-api-key", "first");
+        fixture.push(("X-Api-Key".to_string(), "second".to_string()));
+
+        let actual = create_headers(fixture).unwrap();
+
+        let mut expected = HeaderMap::new();
+        expected.insert("x-api-key", HeaderValue::from_static("second"));
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_create_headers_rejects_an_invalid_name() {
+        let fixture = fixture("X Team", "docs");
+
+        let actual = create_headers(fixture).unwrap_err();
+
+        let expected = "Invalid header name 'X Team': invalid HTTP header name";
+        assert_eq!(format!("{actual:#}"), expected);
+    }
+
+    #[test]
+    fn test_create_headers_rejects_an_invalid_value_without_showing_it() {
+        let fixture = fixture("X-Gateway-Token", "secret\nvalue");
+
+        let actual = create_headers(fixture).unwrap_err();
+
+        let expected =
+            "Invalid value for the header 'X-Gateway-Token': failed to parse header value";
+        assert_eq!(format!("{actual:#}"), expected);
+    }
 }

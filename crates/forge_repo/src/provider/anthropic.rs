@@ -58,7 +58,14 @@ impl<H: HttpInfra> Anthropic<H> {
                 forge_domain::AuthDetails::AwsProfile(_) => None,
             });
 
-        if let Some(api_key) = api_key {
+        // A credential header of the user replaces ours, so that the request
+        // never carries two different credentials
+        let custom_headers = self.provider.custom_headers.iter().flatten();
+        let has_custom_credential = custom_headers.clone().any(|(name, _)| {
+            name.eq_ignore_ascii_case("authorization") || name.eq_ignore_ascii_case("x-api-key")
+        });
+
+        if let Some(api_key) = api_key.filter(|_| !has_custom_credential) {
             // For Vertex AI, use Authorization: Bearer with Google ADC token
             // For OAuth, use Authorization: Bearer
             // For API key, use x-api-key header
@@ -70,8 +77,8 @@ impl<H: HttpInfra> Anthropic<H> {
         }
 
         // Add beta flags (not needed for Vertex AI)
+        let mut betas: Vec<&str> = Vec::new();
         if self.provider.id != ProviderId::VERTEX_AI_ANTHROPIC {
-            let mut betas: Vec<&'static str> = Vec::new();
             if self.use_oauth {
                 betas.push("claude-code-20250219");
                 betas.push("oauth-2025-04-20");
@@ -84,6 +91,23 @@ impl<H: HttpInfra> Anthropic<H> {
                 betas.push("interleaved-thinking-2025-05-14");
             }
             betas.push("structured-outputs-2025-11-13");
+        }
+
+        // The beta flags of the user are added to ours, every other header of
+        // the user replaces ours
+        for (name, value) in custom_headers {
+            if name.eq_ignore_ascii_case("anthropic-beta") {
+                for beta in value.split(',').map(str::trim).filter(|b| !b.is_empty()) {
+                    if !betas.contains(&beta) {
+                        betas.push(beta);
+                    }
+                }
+            } else {
+                headers.push((name.clone(), value.clone()));
+            }
+        }
+
+        if !betas.is_empty() {
             headers.push(("anthropic-beta".to_string(), betas.join(",")));
         }
 
@@ -173,7 +197,7 @@ impl<T: HttpInfra> Anthropic<T> {
             serde_json::to_vec(&request).with_context(|| "Failed to serialize request")?;
 
         let parsed_url = Url::parse(&url).with_context(|| format!("Invalid URL: {}", url))?;
-        let headers = create_headers(self.get_headers(Some(model)));
+        let headers = create_headers(self.get_headers(Some(model)))?;
 
         if self.should_use_raw_sse() {
             return self.chat_raw_sse(&parsed_url, headers, json_bytes).await;
@@ -264,7 +288,7 @@ impl<T: HttpInfra> Anthropic<T> {
 
                 let response = self
                     .http
-                    .http_get(url, Some(create_headers(self.get_headers(None))))
+                    .http_get(url, Some(create_headers(self.get_headers(None))?))
                     .await
                     .with_context(|| format_http_context(None, "GET", url))
                     .with_context(|| "Failed to fetch models")?;
@@ -663,6 +687,85 @@ mod tests {
         mock.assert_async().await;
         assert!(actual.is_empty());
         Ok(())
+    }
+
+    fn fixture_custom_headers(headers: &[(&str, &str)]) -> Anthropic<MockHttpClient> {
+        let mut fixture = create_anthropic("https://api.anthropic.com/v1/").unwrap();
+        fixture.provider.custom_headers = Some(
+            headers
+                .iter()
+                .map(|(name, value)| (name.to_string(), value.to_string()))
+                .collect(),
+        );
+        fixture
+    }
+
+    fn header_map(headers: &[(&'static str, &'static str)]) -> HeaderMap {
+        headers
+            .iter()
+            .map(|(name, value)| {
+                (
+                    reqwest::header::HeaderName::from_static(name),
+                    reqwest::header::HeaderValue::from_static(value),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn test_get_headers_joins_custom_beta_flags() {
+        let fixture = fixture_custom_headers(&[
+            ("X-Team", "docs"),
+            (
+                "Anthropic-Beta",
+                "context-1m-2025-08-07, structured-outputs-2025-11-13",
+            ),
+        ]);
+
+        let actual = create_headers(fixture.get_headers(None)).unwrap();
+
+        let expected = header_map(&[
+            ("anthropic-version", "2023-06-01"),
+            ("x-api-key", "sk-test-key"),
+            ("x-team", "docs"),
+            (
+                "anthropic-beta",
+                "interleaved-thinking-2025-05-14,structured-outputs-2025-11-13,context-1m-2025-08-07",
+            ),
+        ]);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_get_headers_custom_credential_replaces_api_key() {
+        let fixture = fixture_custom_headers(&[("Authorization", "Bearer proxy-token")]);
+
+        let actual = create_headers(fixture.get_headers(None)).unwrap();
+
+        let expected = header_map(&[
+            ("anthropic-version", "2023-06-01"),
+            ("authorization", "Bearer proxy-token"),
+            (
+                "anthropic-beta",
+                "interleaved-thinking-2025-05-14,structured-outputs-2025-11-13",
+            ),
+        ]);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_get_headers_custom_beta_flags_reach_vertex() {
+        let mut fixture = fixture_custom_headers(&[("anthropic-beta", "context-1m-2025-08-07")]);
+        fixture.provider.id = ProviderId::VERTEX_AI_ANTHROPIC;
+
+        let actual = create_headers(fixture.get_headers(None)).unwrap();
+
+        let expected = header_map(&[
+            ("anthropic-version", "2023-06-01"),
+            ("authorization", "Bearer sk-test-key"),
+            ("anthropic-beta", "context-1m-2025-08-07"),
+        ]);
+        assert_eq!(actual, expected);
     }
 
     #[test]

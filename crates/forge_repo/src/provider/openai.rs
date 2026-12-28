@@ -227,7 +227,7 @@ impl<H: HttpInfra> OpenAIProvider<H> {
         }
 
         let url = self.provider.url.clone();
-        let headers = create_headers(self.get_headers_with_request(&request));
+        let headers = create_headers(self.get_headers_with_request(&request))?;
 
         info!(
             url = %url,
@@ -310,7 +310,7 @@ impl<H: HttpInfra> OpenAIProvider<H> {
     }
 
     async fn fetch_models(&self, url: &str) -> Result<String, anyhow::Error> {
-        let headers = create_headers(self.get_headers());
+        let headers = create_headers(self.get_headers())?;
         let url = join_url(url, "")?;
         info!(method = "GET", url = %url, headers = ?sanitize_headers(&headers), "Fetching Models");
 
