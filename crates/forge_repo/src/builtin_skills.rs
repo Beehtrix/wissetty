@@ -55,11 +55,6 @@ impl BuiltinSkill {
             content: include_str!("skills/execute-plan/SKILL.md"),
             files: &[],
         },
-        BuiltinSkill {
-            name: "github-pr-description",
-            content: include_str!("skills/github-pr-description/SKILL.md"),
-            files: &[],
-        },
     ];
 
     /// Finds an embedded skill by its name

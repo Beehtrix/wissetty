@@ -435,7 +435,6 @@ mod tests {
             "create-plan",
             "create-skill",
             "execute-plan",
-            "github-pr-description",
         ]
         .into_iter()
         .map(|name| {
@@ -456,7 +455,6 @@ mod tests {
                 "Execute structured task plans",
                 "Execute Plan",
             ),
-            ("github-pr-description", "", "Create PR Description"),
         ] {
             let skill = skills.iter().find(|s| s.name == name).unwrap();
             assert!(!skill.description.is_empty());

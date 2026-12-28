@@ -62,18 +62,6 @@ impl<F> CommandLoaderService<F> {
     pub fn new(infra: Arc<F>) -> Self {
         Self { infra, cache: Default::default() }
     }
-
-    /// Load built-in commands that are embedded in the application binary.
-    fn init_default(&self) -> anyhow::Result<Vec<Command>> {
-        parse_command_iter(
-            [(
-                "github-pr-description",
-                include_str!("commands/github-pr-description.md"),
-            )]
-            .into_iter()
-            .map(|(name, content)| (name.to_string(), content.to_string())),
-        )
-    }
 }
 
 #[async_trait::async_trait]
@@ -98,8 +86,7 @@ impl<F: FileReaderInfra + FileWriterInfra + FileInfoInfra + EnvironmentInfra + D
     }
 
     async fn init(&self) -> anyhow::Result<LoadedCommands> {
-        // Load built-in commands first (lowest precedence)
-        let mut loaded = LoadedCommands { commands: self.init_default()?, ..Default::default() };
+        let mut loaded = LoadedCommands::default();
 
         // Load custom commands from the global directory and then from CWD, the
         // directory from before the rename first so that the current one takes
@@ -114,7 +101,7 @@ impl<F: FileReaderInfra + FileWriterInfra + FileInfoInfra + EnvironmentInfra + D
         }
 
         // Handle command name conflicts by keeping the last occurrence
-        // This gives precedence order: CWD > Global Custom > Built-in
+        // This gives precedence order: CWD > Global Custom
         Ok(loaded.resolve())
     }
 
@@ -132,9 +119,7 @@ impl<F: FileReaderInfra + FileWriterInfra + FileInfoInfra + EnvironmentInfra + D
 }
 
 /// Implementation function for resolving command name conflicts by keeping the
-/// last occurrence. This implements the precedence order: CWD Custom > Global
-/// Custom
-/// > Built-in
+/// last occurrence. This implements the precedence order: CWD > Global Custom
 fn resolve_command_conflicts(commands: Vec<Command>) -> Vec<Command> {
     // Use HashMap to deduplicate by command name, keeping the last occurrence
     let mut command_map: HashMap<String, Command> = HashMap::new();
@@ -146,24 +131,6 @@ fn resolve_command_conflicts(commands: Vec<Command>) -> Vec<Command> {
     // Convert back to vector (order is not guaranteed but doesn't matter for
     // the service)
     command_map.into_values().collect()
-}
-
-fn parse_command_iter<I, Path: AsRef<str>, Content: AsRef<str>>(
-    contents: I,
-) -> anyhow::Result<Vec<Command>>
-where
-    I: Iterator<Item = (Path, Content)>,
-{
-    let mut commands = vec![];
-
-    for (name, content) in contents {
-        let command = parse_command_file(content.as_ref())
-            .with_context(|| format!("Failed to parse command: {}", name.as_ref()))?;
-
-        commands.push(command);
-    }
-
-    Ok(commands)
 }
 
 /// Parse raw content into a Command with YAML frontmatter
@@ -219,29 +186,6 @@ mod tests {
 
         let result = parse_command_file(&content);
         assert!(result.is_err());
-    }
-
-    #[test]
-    fn test_init_default_contains_builtin_commands() {
-        // Fixture
-        let service = CommandLoaderService::<()> { infra: Arc::new(()), cache: Default::default() };
-
-        // Execute
-        let actual = service.init_default().unwrap();
-
-        // Verify github-pr-description
-        let command = actual
-            .iter()
-            .find(|c| c.name.as_str() == "github-pr-description")
-            .expect("github-pr-description should be a built-in command");
-
-        assert_eq!(command.name.as_str(), "github-pr-description");
-        assert!(!command.description.is_empty());
-        let prompt = command
-            .prompt
-            .as_ref()
-            .expect("The command should have a prompt");
-        assert!(prompt.contains("`github-pr-description` skill"));
     }
 
     #[test]
@@ -348,12 +292,10 @@ mod tests {
         assert_eq!(actual.len(), 0);
     }
 
-    /// Loads the built-in commands and then the given directories in order, and
-    /// returns the name and description of every command that is left and the
-    /// paths of the invalid files.
+    /// Loads the given directories in order and returns the name and
+    /// description of every command that is left and the paths of the invalid
+    /// files.
     fn load(directories: Vec<Vec<(&str, &str)>>) -> (Vec<(String, String)>, Vec<PathBuf>) {
-        let service = CommandLoaderService::<()>::new(Arc::new(()));
-        let commands = service.init_default().unwrap();
         let loaded = directories
             .into_iter()
             .map(|files| {
@@ -362,10 +304,7 @@ mod tests {
                     .map(|(path, content)| (PathBuf::from(path), content.to_string()))
                     .collect()
             })
-            .fold(
-                LoadedCommands { commands, ..Default::default() },
-                LoadedCommands::add_files,
-            )
+            .fold(LoadedCommands::default(), LoadedCommands::add_files)
             .resolve();
 
         let mut commands: Vec<_> = loaded
@@ -382,24 +321,28 @@ mod tests {
 
     #[test]
     fn test_invalid_command_file_does_not_stop_valid_ones() {
-        let fixture = vec![vec![
-            ("a/github-pr-description.md", BROKEN),
-            ("a/bad.md", BROKEN),
-            (
-                "a/good.md",
-                "---\nname: good\ndescription: Good\n---\nPrompt",
-            ),
-        ]];
+        let fixture = vec![
+            vec![(
+                "a/check.md",
+                "---\nname: check\ndescription: Check\n---\nPrompt",
+            )],
+            vec![
+                ("b/check.md", BROKEN),
+                ("b/bad.md", BROKEN),
+                (
+                    "b/good.md",
+                    "---\nname: good\ndescription: Good\n---\nPrompt",
+                ),
+            ],
+        ];
 
         let actual = load(fixture);
 
-        // The built-in command is hidden by the broken file of the same name
+        // The broken file hides the command of the same name with lower
+        // precedence
         let expected = (
             vec![("good".to_string(), "Good".to_string())],
-            vec![
-                PathBuf::from("a/bad.md"),
-                PathBuf::from("a/github-pr-description.md"),
-            ],
+            vec![PathBuf::from("b/bad.md"), PathBuf::from("b/check.md")],
         );
         assert_eq!(actual, expected);
     }
@@ -407,18 +350,18 @@ mod tests {
     #[test]
     fn test_invalid_command_file_keeps_command_with_higher_precedence() {
         let fixture = vec![
-            vec![("a/github-pr-description.md", BROKEN)],
+            vec![("a/check.md", BROKEN)],
             vec![(
-                "b/github-pr-description.md",
-                "---\nname: github-pr-description\ndescription: Mine\n---\nPrompt",
+                "b/check.md",
+                "---\nname: check\ndescription: Mine\n---\nPrompt",
             )],
         ];
 
         let actual = load(fixture);
 
         let expected = (
-            vec![("github-pr-description".to_string(), "Mine".to_string())],
-            vec![PathBuf::from("a/github-pr-description.md")],
+            vec![("check".to_string(), "Mine".to_string())],
+            vec![PathBuf::from("a/check.md")],
         );
         assert_eq!(actual, expected);
     }

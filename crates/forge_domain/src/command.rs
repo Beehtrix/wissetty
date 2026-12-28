@@ -9,7 +9,7 @@ use serde::Deserialize;
 #[derive(Debug, Clone, Default, Deserialize, Setters, PartialEq)]
 #[setters(into, strip_option)]
 pub struct Command {
-    /// The command name used to invoke it (e.g. `github-pr-description`).
+    /// The command name used to invoke it (e.g. `check`).
     #[serde(default)]
     pub name: String,
     /// Short description shown in the command list.
