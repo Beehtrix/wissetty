@@ -26,7 +26,19 @@ Review snapshot changes with `cargo insta review` before you commit them.
 ## Pull requests
 
 - Branch from `main` and name the branch `feat/...` or `fix/...`.
-- Use [Conventional Commits](https://www.conventionalcommits.org/) for titles.
+- Write the title as `type: description`, following [Conventional Commits](https://www.conventionalcommits.org/). The title decides the section and the version in the draft of the next release:
+
+  | Type | Section | Version |
+  | --- | --- | --- |
+  | `feat` | Features | minor |
+  | `fix` | Bug Fixes | patch |
+  | `perf` | Performance | patch |
+  | `docs` | Documentation | patch |
+  | `build`, `chore`, `ci`, `refactor`, `revert`, `style`, `test` | Maintenance | patch |
+  | any type with `!`, such as `feat!: description` | Breaking Changes | major |
+
+  Do not add a scope such as `fix(zsh)`. Name the affected part in the description. Only Dependabot uses a scope, `chore(deps)`.
+- Two labels change the draft: `type: security` moves a pull request to the Security section, and `release: skip changelog` leaves it out.
 - Keep one topic per pull request and add tests for behaviour changes.
 - Update the matching page in `docs/` in the same pull request when users can see the change. `AGENTS.md` lists which page covers what.
 - The files in `.github/workflows` that start with a generated-file warning come from `crates/forge_ci`. Change the generator, not the YAML.

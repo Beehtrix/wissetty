@@ -1,74 +1,63 @@
 name-template: "v$RESOLVED_VERSION"
 tag-template: "v$RESOLVED_VERSION"
+# The titles of pull requests decide the section and the version, see "Pull
+# requests" in CONTRIBUTING.md. The first category that matches is used.
 categories:
-  - title: "🚀 Features"
-    labels:
-      - "type: feature"
-
-  - title: "📝 Documentation"
-    labels:
-      - "type: docs"
-
-  - title: "🐛 Bug Fixes"
-    labels:
-      - "type: bug"
-      - "type: fix"
-      - "type: provider"
-
-  - title: "🚀 Performance"
-    labels:
-      - "type: performance"
-
-  - title: "🧰 Maintenance"
-    labels:
-      - "type: chore"
-      - "type: testing"
-      - "type: refactor"
-      - "ratatui"
+  - type: pre-exclude
+    when:
+      label: "release: skip changelog"
 
   - title: "💥 Breaking Changes"
-    labels:
-      - "release: breaking"
+    exclusive: true
+    semver-increment: major
+    when:
+      conventional:
+        breaking: true
 
   - title: "🔒 Security"
-    labels:
-      - "type: security"
+    exclusive: true
+    when:
+      label: "type: security"
+
+  - title: "🚀 Features"
+    exclusive: true
+    semver-increment: minor
+    when:
+      conventional:
+        type: feat
+
+  - title: "🐛 Bug Fixes"
+    exclusive: true
+    when:
+      conventional:
+        type: fix
+
+  - title: "⚡ Performance"
+    exclusive: true
+    when:
+      conventional:
+        type: perf
+
+  - title: "📝 Documentation"
+    exclusive: true
+    when:
+      conventional:
+        type: docs
+
+  - title: "🧰 Maintenance"
+    exclusive: true
+    when:
+      conventional:
+        types: [build, chore, ci, refactor, revert, style, test]
 
 change-template: "- $CHANGE_TITLE $CHANGE_AUTHORS ($CHANGE_REFERENCE)"
 change-title-escapes: '\<*_&' # You can add # and @ to disable mentions, and add ` to disable code blocks.
 
-version-resolver:
-  major:
-    labels:
-      - "release: breaking"
-  minor:
-    labels:
-      - "type: feature"
-    # Add direct commit message pattern matching for features
-    commits:
-      - "feat:"
-      - "feature:"
-  patch:
-    labels:
-      - "type: fix"
-      - "type: performance"
-      - "type: chore"
-      - "type: docs"
-      - "type: bug"
-      - "type: testing"
-      - "type: refactor"
-      - "type: provider"
-    # Add direct commit message pattern matching for patches
-    commits:
-      - "fix:"
-      - "perf:"
-      - "chore:"
-      - "docs:"
-      - "refactor:"
-  default: patch
-
-exclude-labels:
-  - "release: skip changelog"
+# The section already names the type, so the prefix of the title is not repeated
+replacers:
+  - search: '/^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([^)]*\))?!?: /'
+    replace: ""
+    target: change-title
 
 template: |
   ## Changes
