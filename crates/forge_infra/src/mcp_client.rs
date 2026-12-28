@@ -793,12 +793,7 @@ pub async fn mcp_logout(server_url: &str, env: &Environment) -> anyhow::Result<(
 /// # Arguments
 /// * `env` - The environment for file system paths
 pub async fn mcp_logout_all(env: &Environment) -> anyhow::Result<()> {
-    use crate::auth::McpCredentialStore;
-    let path = McpCredentialStore::credential_path(env);
-    if path.exists() {
-        tokio::fs::remove_file(&path).await?;
-    }
-    Ok(())
+    crate::auth::McpCredentialStore::delete(env).await
 }
 
 /// Get the auth status for a specific MCP server.
@@ -1154,8 +1149,7 @@ mod tests {
         expires_at: Option<u64>,
         env: &Environment,
     ) -> anyhow::Result<()> {
-        let mut store = McpCredentialStore::default();
-        store.set(McpCredentialEntry {
+        let entry = McpCredentialEntry {
             server_url: url.to_string(),
             tokens: McpOAuthTokens {
                 access_token: "old-access".to_string(),
@@ -1169,8 +1163,9 @@ mod tests {
                 client_id_issued_at: None,
                 client_secret_expires_at: None,
             }),
-        });
-        store.save(env).await
+        };
+        McpCredentialStore::update(env, |store| store.set(entry)).await?;
+        Ok(())
     }
 
     /// `my-client:my-secret` as HTTP Basic credentials.

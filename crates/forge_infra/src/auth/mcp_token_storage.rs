@@ -41,9 +41,15 @@ impl McpTokenStorage {
         Ok(guard.as_ref().unwrap().clone())
     }
 
-    /// Update the cached store after modifications
-    async fn update_store(&self, store: McpCredentialStore) {
+    /// Change the stored credentials and keep the new state. Entries of other
+    /// servers stay as they are in the file at that moment.
+    async fn update_store(
+        &self,
+        change: impl FnOnce(&mut McpCredentialStore) + Send + 'static,
+    ) -> anyhow::Result<()> {
+        let store = McpCredentialStore::update(&self.env, change).await?;
         *self.store.lock().await = Some(store);
+        Ok(())
     }
 
     /// Load stored credentials for this server
@@ -56,11 +62,9 @@ impl McpTokenStorage {
 
     /// Remove stored credentials for this server.
     pub async fn remove_credentials(&self) -> anyhow::Result<()> {
-        let mut store = self.get_store().await?;
-        store.remove(&self.server_url);
-        store.save(&self.env).await?;
-        self.update_store(store).await;
-        Ok(())
+        let server_url = self.server_url.clone();
+        self.update_store(move |store| store.remove(&server_url))
+            .await
     }
 
     /// Remove only tokens while keeping client registration.
@@ -68,18 +72,13 @@ impl McpTokenStorage {
     /// (from dynamic registration) is still valid.
     #[allow(dead_code)]
     pub async fn remove_tokens_only(&self) -> anyhow::Result<()> {
-        let mut store = self.get_store().await?;
-        if let Some(entry) = store.get(&self.server_url).cloned() {
-            let updated = McpCredentialEntry {
-                server_url: entry.server_url,
-                tokens: McpOAuthTokens::default(),
-                client_registration: entry.client_registration,
-            };
-            store.set(updated);
-            store.save(&self.env).await?;
-            self.update_store(store).await;
-        }
-        Ok(())
+        let server_url = self.server_url.clone();
+        self.update_store(move |store| {
+            if let Some(entry) = store.credentials.get_mut(&server_url) {
+                entry.tokens = McpOAuthTokens::default();
+            }
+        })
+        .await
     }
 }
 
@@ -152,96 +151,76 @@ impl CredentialStore for McpTokenStorage {
     ) -> Result<(), rmcp::transport::auth::AuthError> {
         use oauth2::TokenResponse;
 
-        let mut store = self
-            .get_store()
-            .await
-            .map_err(|e| rmcp::transport::auth::AuthError::InternalError(e.to_string()))?;
+        let server_url = self.server_url.clone();
+        self.update_store(move |store| {
+            // Get existing entry to preserve client_secret and registration
+            // info
+            let existing = store.get(&server_url).cloned();
 
-        // Get existing entry to preserve client_secret and registration info
-        let existing = store.get(&self.server_url).cloned();
+            let tokens = if let Some(ref response) = credentials.token_response {
+                let access_token = response.access_token().secret().to_string();
+                let refresh_token = response.refresh_token().map(|rt| rt.secret().to_string());
+                let expires_at = response.expires_in().map(|d| {
+                    (std::time::SystemTime::now() + d)
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_secs()
+                });
+                let scope = response.scopes().map(|scopes| {
+                    scopes
+                        .iter()
+                        .map(|s| s.to_string())
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                });
 
-        let tokens = if let Some(ref response) = credentials.token_response {
-            let access_token = response.access_token().secret().to_string();
-            let refresh_token = response.refresh_token().map(|rt| rt.secret().to_string());
-            let expires_at = response.expires_in().map(|d| {
-                (std::time::SystemTime::now() + d)
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_secs()
-            });
-            let scope = response.scopes().map(|scopes| {
-                scopes
-                    .iter()
-                    .map(|s| s.to_string())
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            });
+                McpOAuthTokens {
+                    access_token,
+                    refresh_token: refresh_token.or_else(|| {
+                        existing
+                            .as_ref()
+                            .and_then(|e| e.tokens.refresh_token.clone())
+                    }),
+                    expires_at,
+                    scope,
+                }
+            } else {
+                McpOAuthTokens {
+                    access_token: String::new(),
+                    refresh_token: None,
+                    expires_at: None,
+                    scope: None,
+                }
+            };
 
-            McpOAuthTokens {
-                access_token,
-                refresh_token: refresh_token.or_else(|| {
-                    existing
-                        .as_ref()
-                        .and_then(|e| e.tokens.refresh_token.clone())
-                }),
-                expires_at,
-                scope,
-            }
-        } else {
-            McpOAuthTokens {
-                access_token: String::new(),
-                refresh_token: None,
-                expires_at: None,
-                scope: None,
-            }
-        };
+            // Preserve client_secret from dynamic registration
+            let client_registration = if credentials.client_id.is_empty() {
+                existing.and_then(|e| e.client_registration)
+            } else {
+                let existing_reg = existing
+                    .as_ref()
+                    .and_then(|e| e.client_registration.as_ref());
+                Some(McpClientRegistration {
+                    client_id: credentials.client_id,
+                    client_secret: existing_reg.and_then(|r| r.client_secret.clone()),
+                    client_id_issued_at: existing_reg.and_then(|r| r.client_id_issued_at),
+                    client_secret_expires_at: existing_reg.and_then(|r| r.client_secret_expires_at),
+                })
+            };
 
-        // Preserve client_secret from dynamic registration
-        let client_registration = if credentials.client_id.is_empty() {
-            existing.and_then(|e| e.client_registration)
-        } else {
-            let existing_reg = existing
-                .as_ref()
-                .and_then(|e| e.client_registration.as_ref());
-            Some(McpClientRegistration {
-                client_id: credentials.client_id,
-                client_secret: existing_reg.and_then(|r| r.client_secret.clone()),
-                client_id_issued_at: existing_reg.and_then(|r| r.client_id_issued_at),
-                client_secret_expires_at: existing_reg.and_then(|r| r.client_secret_expires_at),
-            })
-        };
+            let entry = McpCredentialEntry { server_url, tokens, client_registration };
 
-        let entry = McpCredentialEntry {
-            server_url: self.server_url.clone(),
-            tokens,
-            client_registration,
-        };
-
-        store.set(entry);
-        store
-            .save(&self.env)
-            .await
-            .map_err(|e| rmcp::transport::auth::AuthError::InternalError(e.to_string()))?;
-
-        self.update_store(store).await;
-        Ok(())
+            store.set(entry);
+        })
+        .await
+        .map_err(|e| rmcp::transport::auth::AuthError::InternalError(e.to_string()))
     }
 
     /// Clear credentials from storage
     async fn clear(&self) -> Result<(), rmcp::transport::auth::AuthError> {
-        let mut store = self
-            .get_store()
+        self.remove_credentials()
             .await
-            .map_err(|e| rmcp::transport::auth::AuthError::InternalError(e.to_string()))?;
-
-        store.remove(&self.server_url);
-        store
-            .save(&self.env)
-            .await
-            .map_err(|e| rmcp::transport::auth::AuthError::InternalError(e.to_string()))?;
-
-        self.update_store(store).await;
-        Ok(())
+            .map_err(|e| rmcp::transport::auth::AuthError::InternalError(e.to_string()))
     }
 }
 
@@ -296,8 +275,7 @@ mod tests {
     ) -> anyhow::Result<McpTokenStorage> {
         let mut env = test_env();
         env.base_path = dir.path().to_path_buf();
-        let mut store = McpCredentialStore::default();
-        store.set(McpCredentialEntry {
+        let entry = McpCredentialEntry {
             server_url: server_url.to_string(),
             tokens: McpOAuthTokens {
                 access_token: "old-access".to_string(),
@@ -311,8 +289,8 @@ mod tests {
                 client_id_issued_at: None,
                 client_secret_expires_at: None,
             }),
-        });
-        store.save(&env).await?;
+        };
+        McpCredentialStore::update(&env, |store| store.set(entry)).await?;
         Ok(McpTokenStorage::new(server_url.to_string(), env))
     }
 
@@ -480,5 +458,57 @@ mod tests {
         let actual = access_token(&url, fixture).await;
 
         assert!(matches!(actual, Err(AuthError::AuthorizationRequired)));
+    }
+
+    /// Credentials with the given access token, as rmcp saves them.
+    fn credentials_fixture(access_token: &str) -> StoredCredentials {
+        use oauth2::AccessToken;
+        use oauth2::basic::BasicTokenType;
+        use rmcp::transport::auth::{OAuthTokenResponse, VendorExtraTokenFields};
+
+        let response = OAuthTokenResponse::new(
+            AccessToken::new(access_token.to_string()),
+            BasicTokenType::Bearer,
+            VendorExtraTokenFields::default(),
+        );
+        StoredCredentials::new("client".to_string(), Some(response), vec![], None)
+    }
+
+    /// The access tokens in the file for each of the servers.
+    async fn saved_tokens(env: &Environment, servers: &[&str]) -> Vec<Option<String>> {
+        let store = McpCredentialStore::load(env).await.unwrap();
+        servers
+            .iter()
+            .map(|url| {
+                store
+                    .get(url)
+                    .map(|entry| entry.tokens.access_token.clone())
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn test_save_and_clear_keep_changes_of_other_servers() {
+        let dir = TempDir::new().unwrap();
+        let mut env = test_env();
+        env.base_path = dir.path().to_path_buf();
+        let servers = [
+            "https://a.example",
+            "https://b.example",
+            "https://c.example",
+        ];
+        let [a, b, c] = servers.map(|url| McpTokenStorage::new(url.to_string(), env.clone()));
+        // All three know the file from before the changes of the others
+        for storage in [&a, &b, &c] {
+            storage.load_credentials().await.unwrap();
+        }
+
+        a.save(credentials_fixture("new-a")).await.unwrap();
+        b.save(credentials_fixture("new-b")).await.unwrap();
+        c.clear().await.unwrap();
+
+        let actual = saved_tokens(&env, &servers).await;
+        let expected = vec![Some("new-a".to_string()), Some("new-b".to_string()), None];
+        assert_eq!(actual, expected);
     }
 }
