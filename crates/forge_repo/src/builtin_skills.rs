@@ -30,6 +30,11 @@ impl BuiltinSkill {
             files: &[],
         },
         BuiltinSkill {
+            name: "create-issue",
+            content: include_str!("skills/create-issue/SKILL.md"),
+            files: &[],
+        },
+        BuiltinSkill {
             name: "create-plan",
             content: include_str!("skills/create-plan/SKILL.md"),
             files: &[

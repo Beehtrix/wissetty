@@ -154,6 +154,11 @@ A change that users can see must update the matching page in `docs/` in the same
 - Before the merge, move lasting decisions to `docs/decisions/` (its `README.md` says how to number and date a record), behaviour to `docs/` and unfinished work to an issue. Then remove the plan. Never remove it without moving its content.
 - Never put credentials, private data or details of an unfixed vulnerability in a plan.
 
+## Issues
+
+- Use the `create-issue` skill to report a bug or propose a feature. If your build or your tool does not have it, follow `crates/forge_repo/src/skills/create-issue/SKILL.md`.
+- Never describe an unfixed vulnerability in a public issue. Follow `SECURITY.md`.
+
 ## Refactoring
 
 - If asked to fix failing tests, always confirm whether to update the implementation or the tests.
