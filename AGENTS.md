@@ -156,9 +156,9 @@ A change that users can see must update the matching page in `docs/` in the same
 
 ## Pull requests
 
-- Write the title as `type: description` without a scope, for example `docs: describe the built-in tools`. The types are listed in `CONTRIBUTING.md`. The Title check blocks the merge of any other title.
-- Write the description with the sections of `.github/PULL_REQUEST_TEMPLATE.md`, also for a small change. Read the file first, because `gh pr create` does not add it when you pass `--body` or `--body-file`. Remove optional sections that stay empty.
-- Add the label `release: skip changelog` when users of Wissetty do not notice the change, for example for CI or the removal of a plan.
+- **Always** use the `create-pull-request` skill to open or edit a pull request, also for a small change. If your tool does not find it, follow `.wissetty/skills/create-pull-request/SKILL.md`.
+- The title has the form `type: description` without a scope, and the description has the sections of `.github/PULL_REQUEST_TEMPLATE.md`. The Title check blocks the merge otherwise. The script of the skill runs the same check before you publish.
+- `gh pr create` does not add the template when you pass `--body` or `--body-file`.
 
 ## Issues
 

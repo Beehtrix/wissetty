@@ -26,6 +26,7 @@ pub fn copilot_auto_model() -> forge_domain::Model {
         tools_supported: Some(true),
         supports_parallel_tool_calls: None,
         supports_reasoning: None,
+        supports_reasoning_off: false,
         input_modalities: Vec::new(),
     }
 }
@@ -167,6 +168,10 @@ impl From<CopilotModel> for forge_domain::Model {
                 || s.max_thinking_budget.is_some()
         });
 
+        let supports_reasoning_off = supports
+            .and_then(|s| s.reasoning_effort.as_ref())
+            .is_some_and(|efforts| efforts.iter().any(|effort| effort == "none"));
+
         let supports_image = supports.and_then(|s| s.vision).unwrap_or(false)
             || limits
                 .and_then(|l| l.vision.as_ref())
@@ -186,6 +191,7 @@ impl From<CopilotModel> for forge_domain::Model {
             tools_supported,
             supports_parallel_tool_calls,
             supports_reasoning,
+            supports_reasoning_off,
             input_modalities,
         }
     }
@@ -329,12 +335,34 @@ mod tests {
             tools_supported: Some(true),
             supports_parallel_tool_calls: Some(true),
             supports_reasoning: Some(true),
+            supports_reasoning_off: false,
             input_modalities: vec![
                 forge_domain::InputModality::Text,
                 forge_domain::InputModality::Image,
             ],
         };
 
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_reasoning_off_is_read_from_the_advertised_efforts() {
+        let fixture = |efforts: serde_json::Value| {
+            serde_json::from_value::<CopilotModel>(serde_json::json!({
+                "id": "gpt-6-luna",
+                "capabilities": { "supports": { "reasoning_effort": efforts } }
+            }))
+            .unwrap()
+        };
+
+        let actual = [
+            fixture(serde_json::json!(["none", "low", "high"])),
+            fixture(serde_json::json!(["low", "high"])),
+            fixture(serde_json::json!(null)),
+        ]
+        .map(|model| forge_domain::Model::from(model).supports_reasoning_off);
+
+        let expected = [true, false, false];
         assert_eq!(actual, expected);
     }
 

@@ -648,6 +648,11 @@
             "null"
           ]
         },
+        "supports_reasoning_off": {
+          "description": "Whether the provider says that the model accepts the reasoning effort\n`none`. It is `false` if this is not known.",
+          "type": "boolean",
+          "default": false
+        },
         "tools_supported": {
           "type": [
             "boolean",

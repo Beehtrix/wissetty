@@ -3,7 +3,8 @@ use gh_workflow::*;
 
 use crate::jobs::title_check_job;
 
-/// Generate the workflow that checks the titles of pull requests.
+/// Generate the workflow that checks the titles and descriptions of pull
+/// requests.
 ///
 /// It has no path filter, so it can be a required check.
 pub fn generate_title_workflow() {

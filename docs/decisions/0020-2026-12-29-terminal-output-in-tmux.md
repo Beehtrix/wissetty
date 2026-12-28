@@ -1,4 +1,4 @@
-# 0019: The program reads the tmux pane, only on request
+# 0020: The program reads the tmux pane, only on request
 
 - **Date:** 2026-12-29
 - **Status:** in force

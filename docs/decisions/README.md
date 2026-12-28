@@ -22,7 +22,8 @@ Decisions that explain why the project is the way it is, in the order in which t
 | 0016 | 2026-12-28 | [The status line shows the speed while an answer is streamed](0016-2026-12-28-generation-speed.md) | replaced by [0017](0017-2026-12-28-last-known-speed.md) | [#241](https://github.com/aigentist/wissetty/issues/241) |
 | 0017 | 2026-12-28 | [The status line keeps the last known speed](0017-2026-12-28-last-known-speed.md) | in force | [#246](https://github.com/aigentist/wissetty/issues/246) |
 | 0018 | 2026-12-28 | [Commands of the agent keep the terminal](0018-2026-12-28-commands-keep-the-terminal.md) | in force | [#216](https://github.com/aigentist/wissetty/issues/216) |
-| 0019 | 2026-12-29 | [The program reads the tmux pane, only on request](0019-2026-12-29-terminal-output-in-tmux.md) | in force | [#144](https://github.com/aigentist/wissetty/issues/144) |
+| 0019 | 2026-12-28 | [Only models that accept it are told that thinking is off](0019-2026-12-28-thinking-off.md) | in force | [#182](https://github.com/aigentist/wissetty/issues/182), [#281](https://github.com/aigentist/wissetty/pull/281) |
+| 0020 | 2026-12-29 | [The program reads the tmux pane, only on request](0020-2026-12-29-terminal-output-in-tmux.md) | in force | [#144](https://github.com/aigentist/wissetty/issues/144), [#283](https://github.com/aigentist/wissetty/pull/283) |
 
 ## Add a record
 

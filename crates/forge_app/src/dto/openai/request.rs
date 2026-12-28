@@ -287,6 +287,15 @@ pub struct Request {
     pub max_completion_tokens: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thinking: Option<ThinkingConfig>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chat_template_kwargs: Option<ChatTemplateKwargs>,
+}
+
+/// Arguments for the chat template of the model, as read by NVIDIA.
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq)]
+pub struct ChatTemplateKwargs {
+    /// Whether the model thinks before it answers
+    pub enable_thinking: bool,
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone, Default)]
@@ -417,6 +426,7 @@ impl From<Context> for Request {
             reasoning_effort: Default::default(),
             max_completion_tokens: Default::default(),
             thinking: Default::default(),
+            chat_template_kwargs: Default::default(),
         }
     }
 }

@@ -11,6 +11,7 @@ expression: actual
     "tools_supported": true,
     "supports_parallel_tool_calls": true,
     "supports_reasoning": false,
+    "supports_reasoning_off": false,
     "input_modalities": []
   },
   {
@@ -21,6 +22,7 @@ expression: actual
     "tools_supported": true,
     "supports_parallel_tool_calls": false,
     "supports_reasoning": false,
+    "supports_reasoning_off": false,
     "input_modalities": []
   }
 ]

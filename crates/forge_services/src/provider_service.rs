@@ -299,6 +299,7 @@ mod tests {
             tools_supported: Some(true),
             supports_parallel_tool_calls: Some(true),
             supports_reasoning: Some(false),
+            supports_reasoning_off: false,
             input_modalities: vec![InputModality::Text],
         }
     }

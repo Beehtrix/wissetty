@@ -1464,6 +1464,7 @@ mod tests {
                 tools_supported: None,
                 supports_parallel_tool_calls: None,
                 supports_reasoning: None,
+                supports_reasoning_off: false,
                 input_modalities: vec![InputModality::Text],
             },
             Model {
@@ -1474,6 +1475,7 @@ mod tests {
                 tools_supported: None,
                 supports_parallel_tool_calls: None,
                 supports_reasoning: None,
+                supports_reasoning_off: false,
                 input_modalities: vec![InputModality::Text],
             },
         ];

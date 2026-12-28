@@ -206,18 +206,17 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
         reasoning_supported: bool,
     ) -> anyhow::Result<ChatCompletionMessageFull> {
         let tool_supported = self.is_tool_supported()?;
-        // Local servers and z.ai need to be told that reasoning is off,
-        // otherwise the default of the model applies. Other providers get no
-        // reasoning config in this case.
-        let reasoning_off = context
-            .reasoning
-            .clone()
-            .filter(|_| !reasoning_supported && needs_reasoning_off(&self.agent.provider));
-        let text_only = self
-            .models
-            .iter()
-            .find(|model| &model.id == model_id)
-            .is_some_and(|model| model.is_text_only());
+        let model = self.models.iter().find(|model| &model.id == model_id);
+        // Some providers need to be told that reasoning is off, otherwise the
+        // default of the model applies. Others get no reasoning config in this
+        // case. Only the effort is kept, because the Responses API ignores
+        // `enabled`.
+        let advertised = model.is_some_and(|model| model.supports_reasoning_off);
+        let reasoning_off = (context.reasoning.is_some()
+            && !reasoning_supported
+            && needs_reasoning_off(&self.agent.provider, model_id, advertised))
+        .then(|| ReasoningConfig::default().effort(Effort::None));
+        let text_only = model.is_some_and(|model| model.is_text_only());
         let mut transformers = DefaultTransformation::default()
             .pipe(SortTools::new(self.agent.tool_order()))
             .pipe(NormalizeToolCallArguments::new())
