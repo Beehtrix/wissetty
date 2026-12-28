@@ -103,7 +103,7 @@ Names in parentheses are aliases. `<…>` is required and `[…]` is optional.
 | `list model` | List models of the providers you are signed in to |
 | `list config`, `list mcp`, `list cmd` | The same as `config list`, `mcp list` and `cmd list` |
 | `list conversation [--parent <id>]` | List conversations, or those started by sub-agents of the given one |
-| `list tool <agent>` | List the tools of an agent |
+| `list tool <agent>` | List the tools of an agent. See [Tools](tools.md). |
 | `list skill [--custom]` | List [skills](customization.md#create-a-skill). `--custom` leaves out the built-in ones. |
 | `list file` | List the files of the current directory, without those ignored by Git |
 | `info [--conversation-id <id>]` | Show version, paths and session |

@@ -96,13 +96,15 @@ pub async fn assert_file_size<F: FileInfoInfra>(
 
 /// Reads file contents from the specified absolute path. Ideal for analyzing
 /// code, configuration files, documentation, or textual data. Returns the
-/// content as a string. For files larger than 2,000 lines, the tool
-/// automatically returns only the first 2,000 lines. You should always rely
+/// content as a string. For files larger than the configured
+/// max_read_lines limit (2,000 lines by default), the tool automatically
+/// returns only the first max_read_lines lines. You should always rely
 /// on this default behavior and avoid specifying custom ranges unless
 /// absolutely necessary. If needed, specify a range with the start_line and
-/// end_line parameters, ensuring the total range does not exceed 2,000 lines.
-/// Specifying a range exceeding this limit will result in an error. Binary
-/// files are automatically detected and rejected.
+/// end_line parameters, ensuring the total range does not exceed the
+/// max_read_lines limit. A range exceeding this limit results in an error.
+/// Images and PDFs are returned as visual content for the model, subject to
+/// the max_image_size_bytes limit.
 pub struct ForgeFsRead<F> {
     infra: Arc<F>,
 }
