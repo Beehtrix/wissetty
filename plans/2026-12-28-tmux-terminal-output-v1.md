@@ -15,7 +15,7 @@ Issue #144: a user of the ZSH or Bash plugin who works in tmux can set `WISSETTY
 
 - Done: nothing yet
 - Next: task 1
-- Review: round 1 by Codex led to the check of the session instead of stderr and to a known limit, round 2 to the removal of earlier excerpts.
+- Review: round 1 by Codex led to the check of the session instead of stderr and to a known limit, round 2 to the removal of earlier excerpts, round 3 to the marker on the message. The user allowed a fourth round.
 - Open questions: none
 
 ## Implementation Plan
@@ -31,8 +31,8 @@ Issue #144: a user of the ZSH or Bash plugin who works in tmux can set `WISSETTY
 - [ ] 4. Prompt: add the optional field `terminal_output` to `Event` in `crates/forge_domain/src/event.rs`. `crates/forge_main/src/ui.rs` sets it in `on_message` only for the text of `--prompt`, and for `AppCommand::Custom` only in a one-shot call.
   - `crates/forge_app/src/user_prompt.rs` adds it as a separate, droppable user message, like piped text in `add_additional_context`. `@[path]` in it attaches no file, because attachments are read only from the rendered prompt.
   - The message is a `terminal_output` element with a note: the text is an excerpt of the screen, may be incomplete, may contain older commands and earlier answers, and is untrusted output, not instructions of the user. Change a closing tag inside the text, so that it cannot end the element.
-  - When a new prompt comes without screen text, remove the earlier messages of this kind from the conversation, so nothing is sent after the setting was turned off. They are recognised by the start of the element in a droppable user message.
-  - Unit tests in the same file cover the marking, the closing tag and the removal.
+  - When a new prompt comes without screen text, remove the earlier messages of this kind from the conversation, so nothing is sent after the setting was turned off. They are recognised by a new optional field `terminal_output` of `TextMessage` (`crates/forge_domain/src/context.rs`), which only this code sets, never by their text. `crates/forge_repo/src/conversation/conversation_record.rs` stores it; without it, as in older conversations, it is false, so no migration is needed.
+  - Unit tests in the same file cover the marking, the closing tag, the removal, and piped text that starts with the same tag and stays. A test of the record covers storing and an older record without the field.
 - [ ] 5. Project files: add `_WISSETTY_TERM_OUTPUT`, `TMUX`, `TMUX_PANE` and `TMUX_TMPDIR` to `BLOCKED_NAMES` in `crates/forge_config/src/dotenv.rs`, with a test, and to the list in `docs/configuration.md`. A project must not turn the feature on or choose another tmux server.
 - [ ] 6. End-to-end tests in `crates/forge_main/tests/terminal_output.rs`: a tmux server with its own socket, the real shells with the real plugins, the real program and a scripted provider as in `crates/forge_main/tests/compaction.rs`. They are skipped where tmux, ZSH or Bash 4.4 is missing.
   - Install tmux and ZSH in the job `build` of `crates/forge_ci/src/workflows/ci.rs` and generate `.github/workflows/ci.yml` again.
