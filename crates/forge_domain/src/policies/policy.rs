@@ -24,10 +24,25 @@ pub enum Policy {
 
 impl Policy {
     /// Evaluate a policy against an operation
+    ///
+    /// A command is not allowed because of a wildcard that also covers another
+    /// command, such as `git *` for `git status; rm -rf .`. Only the result
+    /// `Allow` is checked again for this, so `Deny` and `Confirm` keep applying
+    /// to such commands.
     pub fn eval(&self, operation: &PermissionOperation) -> Option<Permission> {
+        match self.eval_with(&|rule| rule.matches(operation)) {
+            Some(Permission::Allow) => self.eval_with(&|rule| {
+                rule.matches(operation) && !rule.may_cover_other_commands(operation)
+            }),
+            permission => permission,
+        }
+    }
+
+    /// Evaluates a policy with `matches` deciding which rules apply.
+    fn eval_with(&self, matches: &impl Fn(&Rule) -> bool) -> Option<Permission> {
         match self {
             Policy::Simple { permission, rule } => {
-                let rule_matches = rule.matches(operation);
+                let rule_matches = matches(rule);
                 if rule_matches {
                     Some(permission.clone())
                 } else {
@@ -39,13 +54,14 @@ impl Policy {
                 // Every policy must apply. A single one that doesn't match
                 // means the group doesn't apply, so that later policies decide.
                 let permissions: Option<Vec<_>> =
-                    and.iter().map(|policy| policy.eval(operation)).collect();
+                    and.iter().map(|policy| policy.eval_with(matches)).collect();
                 permissions?
                     .into_iter()
                     .max_by_key(Permission::restrictiveness)
             }
             Policy::Any { any: or } => {
-                let permissions: Vec<_> = or.iter().map(|policy| policy.eval(operation)).collect();
+                let permissions: Vec<_> =
+                    or.iter().map(|policy| policy.eval_with(matches)).collect();
                 // For OR, return the first matching permission
                 permissions
                     .into_iter()
@@ -53,7 +69,7 @@ impl Policy {
                     .flatten()
             }
             Policy::Not { not } => {
-                let inner_permission = not.eval(operation);
+                let inner_permission = not.eval_with(matches);
                 // For NOT, invert the logic - if inner policy denies, we allow,
                 // and vice versa
                 match inner_permission {
@@ -143,7 +159,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
-    use crate::WriteRule;
+    use crate::{ExecuteRule, WriteRule};
 
     fn fixture_write_operation() -> PermissionOperation {
         PermissionOperation::Write {
@@ -158,6 +174,81 @@ mod tests {
             permission: Permission::Allow,
             rule: Rule::Write(WriteRule { write: "src/**/*.rs".to_string(), dir: None }),
         }
+    }
+
+    fn fixture_execute_policy(permission: Permission, command: &str) -> Policy {
+        Policy::Simple {
+            permission,
+            rule: Rule::Execute(ExecuteRule { command: command.to_string(), dir: None }),
+        }
+    }
+
+    fn fixture_execute_operation(command: &str) -> PermissionOperation {
+        PermissionOperation::Execute {
+            command: command.to_string(),
+            cwd: PathBuf::from("/test/cwd"),
+        }
+    }
+
+    #[test]
+    fn test_policy_eval_allow_with_wildcard_does_not_cover_appended_command() {
+        let command = "ls *.rs; rm -rf .";
+        let escaped = glob::Pattern::escape(command);
+        let operation = fixture_execute_operation(command);
+
+        let actual = ["ls *", "ls *; rm -rf .?", command, &escaped, "*", "**/*"]
+            .map(|pattern| fixture_execute_policy(Permission::Allow, pattern).eval(&operation));
+
+        let expected = [
+            None,
+            None,
+            Some(Permission::Allow),
+            Some(Permission::Allow),
+            Some(Permission::Allow),
+            Some(Permission::Allow),
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_policy_eval_deny_and_confirm_cover_appended_command() {
+        let fixture = [
+            fixture_execute_policy(Permission::Deny, "rm *"),
+            fixture_execute_policy(Permission::Confirm, "rm *"),
+            Policy::Not {
+                not: Box::new(fixture_execute_policy(Permission::Allow, "rm *")),
+            },
+            Policy::All {
+                all: vec![
+                    fixture_execute_policy(Permission::Allow, "rm *"),
+                    fixture_execute_policy(Permission::Deny, "*-rf*"),
+                ],
+            },
+        ];
+        let operation = fixture_execute_operation("rm -rf x; true");
+
+        let actual = fixture.map(|policy| policy.eval(&operation));
+
+        let expected = [
+            Some(Permission::Deny),
+            Some(Permission::Confirm),
+            Some(Permission::Deny),
+            Some(Permission::Deny),
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_policy_eval_not_deny_does_not_allow_appended_command() {
+        let fixture = Policy::Not {
+            not: Box::new(fixture_execute_policy(Permission::Deny, "git *")),
+        };
+
+        let actual = ["git status", "git status; rm -rf ."]
+            .map(|command| fixture.eval(&fixture_execute_operation(command)));
+
+        let expected = [Some(Permission::Allow), None];
+        assert_eq!(actual, expected);
     }
 
     #[test]

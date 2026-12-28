@@ -116,7 +116,32 @@ impl Rule {
             _ => false,
         }
     }
+
+    /// Checks if this rule matches a command only because a wildcard also
+    /// covers shell syntax that can run another command, for example `git *`
+    /// for `git status; rm -rf .`.
+    ///
+    /// Exact commands and the patterns that stand for every command do not
+    /// count.
+    ///
+    /// # Arguments
+    /// * `operation` - The operation that this rule matches
+    pub(super) fn may_cover_other_commands(&self, operation: &PermissionOperation) -> bool {
+        let (Rule::Execute(rule), PermissionOperation::Execute { command, .. }) = (self, operation)
+        else {
+            return false;
+        };
+        let pattern = rule.command.as_str();
+        let is_exact = pattern == command || pattern == Pattern::escape(command);
+        let is_everything = ["*", "**", "**/*"].contains(&pattern);
+        !is_exact && !is_everything && command.contains(COMMAND_SYNTAX)
+    }
 }
+
+/// Characters that can start another command or redirect output in one of the
+/// supported shells. `(` covers `$(...)`, `=(...)` of zsh and `(...)` of
+/// PowerShell.
+const COMMAND_SYNTAX: [char; 9] = [';', '&', '|', '<', '>', '`', '(', '\n', '\r'];
 
 /// Helper function to match a glob pattern against a path or string
 fn match_pattern<P: AsRef<Path>>(pattern: &str, target: P) -> bool {
@@ -365,6 +390,37 @@ mod tests {
         let actual = fixture.matches(&operation);
 
         assert_eq!(actual, true);
+    }
+
+    #[test]
+    fn test_may_cover_other_commands_of_each_syntax() {
+        let fixture = Rule::Execute(ExecuteRule { command: "git *".to_string(), dir: None });
+
+        let actual = [
+            "git status",
+            "git log --format=$HOME",
+            "git status; ls",
+            "git status && ls",
+            "git status | sh",
+            "git diff > file",
+            "git apply < file",
+            "git log `ls`",
+            "git log $(ls)",
+            "git log =(ls)",
+            "git status\nls",
+            "git status\rls",
+        ]
+        .map(|command| {
+            fixture.may_cover_other_commands(&PermissionOperation::Execute {
+                command: command.to_string(),
+                cwd: PathBuf::from("/home/user/project"),
+            })
+        });
+
+        let expected = [
+            false, false, true, true, true, true, true, true, true, true, true, true,
+        ];
+        assert_eq!(actual, expected);
     }
 
     #[test]

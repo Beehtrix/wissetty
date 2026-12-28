@@ -59,7 +59,9 @@ policies:
 | `url` | Web pages. The pattern must match the whole address, for example `https://example.com/*`. |
 | `mcp` | Tools of MCP servers, by name: `mcp_<server>_tool_<tool>`, in lower case with `_` in place of other characters. `mcp_github_tool_*` covers all tools of the server `github`, but also those of a server named `github_tool_enterprise`. |
 
-Add `dir` to a rule to apply it only when the current directory matches. For a command this is the directory it runs in. In patterns `*` stands for any text. A pattern such as `git status*` also matches `git status; rm -rf .`, so prefer exact commands.
+Add `dir` to a rule to apply it only when the current directory matches. For a command this is the directory it runs in. In patterns `*` stands for any text.
+
+An `allow` rule with a wildcard, such as `git status*`, does not allow a command line that contains `;`, `&`, `|`, `<`, `>`, `` ` ``, `(` or a line break, because these can run another command or write to a file. If no other rule matches, Wissetty asks, also for harmless ones such as `git commit -m "a; b"`. Exact commands and the pattern `*` alone are not affected, and `deny` and `confirm` rules still match. Prefer exact commands anyway: many programs can run others through their arguments, so `git *` is not a safe rule.
 
 How file paths are matched:
 
@@ -83,7 +85,7 @@ When it asks, you can accept, reject, or accept and remember. Without a terminal
 - **an MCP tool:** this one tool with any arguments
 - **a file:** all files with the same extension. For a file without an extension nothing is remembered.
 
-ForgeCode remembered commands with a `*` at the end, such as `git status*`. If you took over its `permissions.yaml`, replace these rules with exact commands.
+ForgeCode remembered commands with a `*` at the end, such as `git status*`. If you took over its `permissions.yaml`, these rules still allow any arguments. Replace them with exact commands.
 
 A `permissions.yaml` written before the `mcp` rule existed, or taken over from ForgeCode, has no rule for MCP tools, so restricted mode asks about them. To allow all of them as before, add:
 
