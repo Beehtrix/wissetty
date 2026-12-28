@@ -4507,6 +4507,16 @@
     "auth_methods": ["api_key"],
     "models": [
       {
+        "id": "accounts/fireworks/models/kimi-k3",
+        "name": "Kimi K3",
+        "description": "Kimi K3 model",
+        "context_length": 1048576,
+        "tools_supported": true,
+        "supports_parallel_tool_calls": false,
+        "supports_reasoning": true,
+        "input_modalities": ["text", "image"]
+      },
+      {
         "id": "accounts/fireworks/models/kimi-k2p6",
         "name": "Kimi K2.6",
         "description": "Kimi K2.6 model",

@@ -1162,6 +1162,36 @@ mod tests {
     }
 
     #[test]
+    fn test_fireworks_ai_offers_kimi_k3() {
+        let configs = get_provider_configs();
+        let fixture = configs
+            .iter()
+            .find(|config| config.id == ProviderId::FIREWORKS_AI)
+            .unwrap();
+
+        let actual = match fixture.models.as_ref().unwrap() {
+            Models::Hardcoded(models) => models
+                .iter()
+                .find(|model| model.id.as_str() == "accounts/fireworks/models/kimi-k3")
+                .cloned(),
+            Models::Url(_) => None,
+        };
+
+        let expected = forge_domain::Model::new("accounts/fireworks/models/kimi-k3")
+            .name("Kimi K3".to_string())
+            .description("Kimi K3 model".to_string())
+            .context_length(1_048_576_u64)
+            .tools_supported(true)
+            .supports_parallel_tool_calls(false)
+            .supports_reasoning(true)
+            .input_modalities(vec![
+                forge_app::domain::InputModality::Text,
+                forge_app::domain::InputModality::Image,
+            ]);
+        assert_eq!(actual, Some(expected));
+    }
+
+    #[test]
     fn test_provider_entry_with_static_models_converts_to_hardcoded() {
         let model = forge_domain::Model::new("Qwen3.6-35B-A3b-q3-mlx")
             .name("Qwen3.5-35B".to_string())
