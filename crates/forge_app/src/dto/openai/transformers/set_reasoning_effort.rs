@@ -50,6 +50,13 @@ impl Transformer for SetReasoningEffort {
     }
 }
 
+/// Checks if the reasoning config of the request turns reasoning off.
+pub(super) fn is_reasoning_off(request: &Request) -> bool {
+    request.reasoning.as_ref().is_some_and(|reasoning| {
+        reasoning.enabled == Some(false) || reasoning.effort == Some(Effort::None)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use forge_domain::{Effort, ReasoningConfig};

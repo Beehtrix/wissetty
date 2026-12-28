@@ -31,6 +31,10 @@ pub struct Model {
     pub supports_parallel_tool_calls: Option<bool>,
     /// Whether the model supports reasoning
     pub supports_reasoning: Option<bool>,
+    /// Whether the provider says that the model accepts the reasoning effort
+    /// `none`. It is `false` if this is not known.
+    #[serde(default)]
+    pub supports_reasoning_off: bool,
     /// Input modalities supported by the model (empty if they are not known)
     #[serde(default)]
     pub input_modalities: Vec<InputModality>,
@@ -75,6 +79,7 @@ impl Model {
             tools_supported: None,
             supports_parallel_tool_calls: None,
             supports_reasoning: None,
+            supports_reasoning_off: false,
             input_modalities: Vec::new(),
         }
     }

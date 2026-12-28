@@ -1,7 +1,8 @@
 use forge_domain::{
     ChatCompletionMessage, ChatResponse, Compact, Content, ContextMessage, EventValue,
-    FinishReason, Image, InputModality, InterruptionReason, Model, ProviderId, ReasoningConfig,
-    Role, TokenCount, ToolCallArguments, ToolCallFull, ToolCallId, ToolOutput, ToolResult, Usage,
+    FinishReason, Image, InputModality, InterruptionReason, Model, ModelId, ProviderId,
+    ReasoningConfig, Role, TokenCount, ToolCallArguments, ToolCallFull, ToolCallId, ToolOutput,
+    ToolResult, Usage,
 };
 use pretty_assertions::assert_eq;
 use serde_json::json;
@@ -497,39 +498,53 @@ async fn test_reasoning_not_supported_when_disabled() {
 
 #[tokio::test]
 async fn test_only_some_providers_are_told_that_reasoning_is_off() {
-    let off = ReasoningConfig::default().effort(forge_domain::Effort::None);
+    let fixture = [
+        ("vllm", "qwen4", false),
+        ("ollama", "qwen4", false),
+        ("lm_studio", "qwen4", false),
+        ("zai", "glm-5", false),
+        ("zai_coding", "glm-5", false),
+        ("deepseek", "deepseek-v4-pro", false),
+        ("opencode_go", "deepseek-v4-flash", false),
+        ("nvidia", "nvidia/nemotron-3-ultra-550b-a55b", false),
+        ("requesty", "openai/gpt-6-luna", true),
+        ("github_copilot", "gpt-6-luna", true),
+        ("openai", "gpt-6-luna", true),
+        ("opencode_go", "deepseek-v4-pro", false),
+        ("nvidia", "moonshotai/kimi-k3.1-pro", false),
+        ("requesty", "policy/sonnet", false),
+        ("requesty", "anthropic/claude-haiku-4-5", true),
+        ("github_copilot", "claude-sonnet-5.6", false),
+    ];
     let mut actual = Vec::new();
 
-    for provider in [
-        "vllm",
-        "ollama",
-        "lm_studio",
-        "zai",
-        "zai_coding",
-        "openai",
-        "deepseek",
-    ] {
-        let mut ctx = TestContext::default().mock_assistant_responses(vec![
-            ChatCompletionMessage::assistant(Content::full("Hello!"))
-                .finish_reason(FinishReason::Stop),
-        ]);
+    for (provider, model, advertised) in fixture {
+        let mut ctx = TestContext::default()
+            .model(ModelId::new(model))
+            .models(vec![
+                Model::new(model)
+                    .tools_supported(true)
+                    .supports_reasoning_off(advertised),
+            ])
+            .mock_assistant_responses(vec![
+                ChatCompletionMessage::assistant(Content::full("Hello!"))
+                    .finish_reason(FinishReason::Stop),
+            ]);
         ctx.agent = ctx
             .agent
+            .model(ModelId::new(model))
             .provider(ProviderId::from(provider.to_string()))
-            .reasoning(off.clone());
+            .reasoning(
+                ReasoningConfig::default()
+                    .enabled(false)
+                    .effort(forge_domain::Effort::High),
+            );
         ctx.run("Hi").await.unwrap();
         actual.push(ctx.output.requests.last().unwrap().reasoning.clone());
     }
 
-    let expected = vec![
-        Some(off.clone()),
-        Some(off.clone()),
-        Some(off.clone()),
-        Some(off.clone()),
-        Some(off),
-        None,
-        None,
-    ];
+    let off = Some(ReasoningConfig::default().effort(forge_domain::Effort::None));
+    let expected = [vec![off; 10], vec![None; 6]].concat();
     assert_eq!(actual, expected);
 }
 

@@ -1609,6 +1609,7 @@ mod tests {
             tools_supported,
             supports_parallel_tool_calls: None,
             supports_reasoning: None,
+            supports_reasoning_off: false,
             input_modalities: vec![InputModality::Text],
         }
     }
