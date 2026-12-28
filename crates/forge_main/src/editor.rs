@@ -13,12 +13,12 @@ use rustyline::hint::{Hinter, HistoryHinter};
 use rustyline::history::DefaultHistory;
 use rustyline::validate::Validator;
 use rustyline::{
-    Cmd, Context as RustylineContext, Editor, EventHandler, Helper, KeyCode, KeyEvent, Modifiers,
-    Prompt as RustylinePrompt,
+    Cmd, ConditionalEventHandler, Context as RustylineContext, Editor, Event, EventContext,
+    EventHandler, Helper, KeyCode, KeyEvent, Modifiers, Prompt as RustylinePrompt, RepeatCount,
 };
 
 use super::completer::InputCompleter;
-use super::shell::paste::wrap_pasted_text;
+use super::shell::paste::{is_long_paste, wrap_paths};
 use crate::highlighter::ForgeHighlighter;
 use crate::model::ForgeCommandManager;
 use crate::prompt::ForgePrompt;
@@ -30,12 +30,77 @@ pub struct ForgeEditor {
     editor: Editor<ForgeHelper, DefaultHistory>,
     history_file: PathBuf,
     pending_buffer: Option<String>,
+    pastes: Arc<Mutex<LongPastes>>,
+}
+
+/// Remembers the long texts that were pasted, so that their file paths are not
+/// attached when the line is sent. They are kept after that, because a line can
+/// come back from the history.
+#[derive(Debug, Default, PartialEq)]
+struct LongPastes {
+    /// The line and the cursor position before a paste that is not inserted yet
+    before: Option<(String, usize)>,
+    texts: Vec<String>,
+}
+
+impl LongPastes {
+    /// Stores the line and the cursor position at the start of a paste.
+    fn start(&mut self, line: &str, pos: usize) {
+        self.before = Some((line.to_string(), pos));
+    }
+
+    /// Finds the text that a paste added to the line and stores it if it is
+    /// long.
+    fn finish(&mut self, line: &str) {
+        let Some((before, pos)) = self.before.take() else {
+            return;
+        };
+        let pasted = before
+            .split_at_checked(pos)
+            .and_then(|(left, right)| line.strip_prefix(left)?.strip_suffix(right))
+            .map(str::trim);
+        if let Some(pasted) = pasted
+            && is_long_paste(pasted)
+        {
+            self.texts.push(pasted.to_string());
+        }
+    }
+
+    /// Wraps the file paths of a line, except those in long pasted texts.
+    fn wrap(&self, line: &str) -> String {
+        let found = self
+            .texts
+            .iter()
+            .find_map(|text| line.split_once(text).map(|parts| (text, parts)));
+        match found {
+            Some((text, (left, right))) => {
+                format!("{}{text}{}", self.wrap(left), self.wrap(right))
+            }
+            None => wrap_paths(line),
+        }
+    }
+}
+
+/// Notes the start of a paste. The editor then inserts the text as usual.
+struct PasteStart(Arc<Mutex<LongPastes>>);
+
+impl ConditionalEventHandler for PasteStart {
+    fn handle(&self, _: &Event, _: RepeatCount, _: bool, ctx: &EventContext) -> Option<Cmd> {
+        self.0
+            .lock()
+            .expect("paste mutex poisoned")
+            .start(ctx.line(), ctx.pos());
+        None
+    }
 }
 
 /// Result of reading one prompt interaction from the terminal.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ReadResult {
+    /// A prompt or a command
     Success(String),
+    /// A prompt that starts with a path and must not be read as a command
+    Message(String),
     Empty,
     Continue,
     Exit,
@@ -50,7 +115,8 @@ impl ForgeEditor {
         manager: Arc<ForgeCommandManager>,
     ) -> Self {
         let history_file = env.history_path(custom_history_path.as_ref());
-        let helper = ForgeHelper::new(env.cwd, manager);
+        let pastes = Arc::new(Mutex::new(LongPastes::default()));
+        let helper = ForgeHelper::new(env.cwd, manager, pastes.clone());
         let config = Config::builder()
             .max_history_size(HISTORY_CAPACITY)
             .expect("rustyline history capacity should be valid")
@@ -73,14 +139,19 @@ impl ForgeEditor {
             KeyEvent(KeyCode::Char('K'), Modifiers::CTRL),
             EventHandler::Simple(Cmd::ClearScreen),
         );
+        editor.bind_sequence(
+            KeyEvent(KeyCode::BracketedPasteStart, Modifiers::NONE),
+            EventHandler::Conditional(Box::new(PasteStart(pastes.clone()))),
+        );
         editor.set_helper(Some(helper));
         let _ = editor.load_history(&history_file);
-        Self { editor, history_file, pending_buffer: None }
+        Self { editor, history_file, pending_buffer: None, pastes }
     }
 
     fn normalize_result(&mut self, buffer: String) -> ReadResult {
-        let result = normalize_result_text(buffer);
-        if let ReadResult::Success(text) = &result {
+        let result =
+            normalize_result_text(buffer, &self.pastes.lock().expect("paste mutex poisoned"));
+        if let ReadResult::Success(text) | ReadResult::Message(text) = &result {
             let _ = self.editor.add_history_entry(text.as_str());
             let _ = self.editor.save_history(&self.history_file);
         }
@@ -117,12 +188,18 @@ impl ForgeEditor {
 #[error("failed to read line from terminal: {0}")]
 pub struct ReadLineError(RustyReadlineError);
 
-fn normalize_result_text(buffer: String) -> ReadResult {
+fn normalize_result_text(buffer: String, pastes: &LongPastes) -> ReadResult {
     let trimmed = buffer.trim();
     if trimmed.is_empty() {
         return ReadResult::Empty;
     }
-    ReadResult::Success(wrap_pasted_text(trimmed))
+    let text = pastes.wrap(trimmed);
+    // Without the wrapping, the path at the start of a long paste would look
+    // like a `/` command
+    if text.starts_with('/') && wrap_paths(trimmed).starts_with("@[") {
+        return ReadResult::Message(text);
+    }
+    ReadResult::Success(text)
 }
 
 fn render_prompt(prompt: &ForgePrompt) -> ResponsivePrompt {
@@ -185,14 +262,20 @@ struct ForgeHelper {
     completer: Mutex<InputCompleter>,
     highlighter: ForgeHighlighter,
     hinter: HistoryHinter,
+    pastes: Arc<Mutex<LongPastes>>,
 }
 
 impl ForgeHelper {
-    fn new(cwd: PathBuf, command_manager: Arc<ForgeCommandManager>) -> Self {
+    fn new(
+        cwd: PathBuf,
+        command_manager: Arc<ForgeCommandManager>,
+        pastes: Arc<Mutex<LongPastes>>,
+    ) -> Self {
         Self {
             completer: Mutex::new(InputCompleter::new(cwd, command_manager)),
             highlighter: ForgeHighlighter,
             hinter: HistoryHinter {},
+            pastes,
         }
     }
 }
@@ -237,6 +320,11 @@ impl Hinter for ForgeHelper {
     type Hint = String;
 
     fn hint(&self, line: &str, pos: usize, ctx: &RustylineContext<'_>) -> Option<Self::Hint> {
+        // The editor asks for a hint after each change of the line
+        self.pastes
+            .lock()
+            .expect("paste mutex poisoned")
+            .finish(line);
         self.hinter.hint(line, pos, ctx)
     }
 }
@@ -277,9 +365,46 @@ mod tests {
     fn test_normalize_result_wraps_existing_pasted_path() {
         let fixture = "/usr/bin/env".to_string();
 
-        let actual = normalize_result_text(fixture);
+        let actual = normalize_result_text(fixture, &LongPastes::default());
 
         let expected = ReadResult::Success("@[/usr/bin/env]".to_string());
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_normalize_result_keeps_paths_of_a_long_paste() {
+        let log = "error in /usr/bin/env\nand in /usr/bin/env";
+        let mut fixture = LongPastes::default();
+        fixture.start("see  now", 4);
+        fixture.finish(&format!("see {log}\n now"));
+        // A dropped file and typed text are not long
+        let line = format!("see {log}\n now /usr/bin/env");
+        fixture.start(&format!("see {log}\n now "), log.len() + 10);
+        fixture.finish(&line);
+        fixture.finish(&format!("{line} typed"));
+
+        let actual = normalize_result_text(line, &fixture);
+
+        let expected = ReadResult::Success(format!("see {log}\n now @[/usr/bin/env]"));
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_normalize_result_reads_a_long_paste_with_a_path_first_as_message() {
+        let log = "/usr/bin/env failed\nin two lines";
+        let command = "/review the text\nin two lines";
+        let mut fixture = LongPastes::default();
+        for paste in [log, command] {
+            fixture.start("", 0);
+            fixture.finish(paste);
+        }
+
+        let actual = [log, command].map(|line| normalize_result_text(line.to_string(), &fixture));
+
+        let expected = [
+            ReadResult::Message(log.to_string()),
+            ReadResult::Success(command.to_string()),
+        ];
         assert_eq!(actual, expected);
     }
 

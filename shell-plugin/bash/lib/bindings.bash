@@ -148,6 +148,14 @@ _wissetty_on_prefill() {
     _wissetty_remove_request
 }
 
+# Prints the pasted text $2 with its file paths in @[]. Only the pasted text is
+# sent, because a long one keeps its paths. Prints nothing directly after other
+# text $1, such as "@[", because the paste is a part of that word.
+_wissetty_format_paste() {
+    [[ -z "$1" || "$1" == *[[:space:]\]] ]] || return 0
+    command "$_WISSETTY_BIN" bash format --buffer="$2" 2>/dev/null </dev/null
+}
+
 # Reads a bracketed paste to its end and inserts it. Dropped file paths on a
 # line for wissetty are wrapped in @[] by `wissetty bash format`. Other lines
 # are not changed, so that `vim /some/path` stays as it is.
@@ -166,9 +174,11 @@ _wissetty_on_paste() {
     _wissetty_set_line "$_WISSETTY_LEFT$text" "$_WISSETTY_RIGHT"
 
     if [[ $_WISSETTY_AT_PROMPT == 1 && "$READLINE_LINE" == :* ]]; then
-        formatted="$(command "$_WISSETTY_BIN" bash format --buffer "$READLINE_LINE" 2>/dev/null </dev/null)"
-        if [[ -n "$formatted" && "$formatted" != "$READLINE_LINE" ]]; then
-            _wissetty_set_line "$formatted" ""
+        formatted="$(_wissetty_format_paste "$_WISSETTY_LEFT" "$text")"
+        if [[ -n "$formatted" ]]; then
+            # The substitution drops line breaks at the end
+            [[ -z "$_WISSETTY_RIGHT" ]] || formatted+="${text##*[!$'\n']}"
+            _wissetty_set_line "$_WISSETTY_LEFT$formatted" "$_WISSETTY_RIGHT"
         fi
     fi
 }

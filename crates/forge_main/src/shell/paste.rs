@@ -7,18 +7,52 @@
 
 use std::path::Path;
 
-/// Transforms pasted text by wrapping bare file paths in `@[...]` syntax.
+/// Longest pasted line in bytes whose paths are wrapped.
+const MAX_WRAPPED_PASTE_BYTES: usize = 512;
+
+/// Returns whether pasted text is a log or another long text, whose paths are
+/// not meant as attachments: it has several lines or more than 512 bytes.
+/// Whitespace around the text does not count.
 ///
-/// Called when a bracketed-paste event is received. The pasted content is
-/// normalised (CRLF to LF) and then checked for file paths. If the entire
-/// paste (after stripping whitespace/quotes) is a single existing absolute
-/// path it gets wrapped directly -- this handles paths with spaces. Otherwise
-/// the text is scanned token-by-token for quoted or unquoted absolute paths.
+/// # Arguments
+/// * `pasted` - The pasted text alone, without the line around it
+pub fn is_long_paste(pasted: &str) -> bool {
+    let trimmed = pasted.trim();
+    trimmed.contains(['\n', '\r']) || trimmed.len() > MAX_WRAPPED_PASTE_BYTES
+}
+
+/// Wraps the file paths of pasted text in `@[...]` syntax, unless the text is
+/// long. The line breaks are normalised in both cases.
+///
+/// # Arguments
+/// * `pasted` - The pasted text alone, without the line around it
+pub fn wrap_pasted_text(pasted: &str) -> String {
+    if is_long_paste(pasted) {
+        return normalise_line_breaks(pasted);
+    }
+    wrap_paths(pasted)
+}
+
+fn normalise_line_breaks(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// Transforms text of any length by wrapping bare file paths in `@[...]`
+/// syntax.
+///
+/// The content is normalised (CRLF to LF) and then checked for file paths. If
+/// the entire text (after stripping whitespace/quotes) is a single existing
+/// absolute path it gets wrapped directly -- this handles paths with spaces.
+/// Otherwise the text is scanned token-by-token for quoted or unquoted absolute
+/// paths.
 ///
 /// Already-wrapped `@[...]` references and non-existent paths are left
 /// untouched.
-pub fn wrap_pasted_text(pasted: &str) -> String {
-    let normalised = pasted.replace("\r\n", "\n").replace('\r', "\n");
+///
+/// # Arguments
+/// * `text` - The text to change
+pub fn wrap_paths(text: &str) -> String {
+    let normalised = normalise_line_breaks(text);
     let trimmed = normalised.trim();
 
     // If the whole paste is empty, just return normalised form
@@ -331,6 +365,25 @@ mod tests {
     fn test_strip_surrounding_quotes_single_char() {
         let actual = strip_surrounding_quotes("'");
         let expected = "'";
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_wrap_pasted_text_keeps_several_lines() {
+        let fixture = "error in /usr/bin/env\r\nand in /usr/bin/env";
+        let actual = wrap_pasted_text(fixture);
+        let expected = "error in /usr/bin/env\nand in /usr/bin/env";
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_wrap_pasted_text_keeps_a_long_line() {
+        let text = |length: usize| format!("{:x<length$}", "/usr/bin/env ");
+        let actual = (wrap_pasted_text(&text(512)), wrap_pasted_text(&text(513)));
+        let expected = (
+            text(512).replace("/usr/bin/env", "@[/usr/bin/env]"),
+            text(513),
+        );
         assert_eq!(actual, expected);
     }
 

@@ -167,6 +167,7 @@ Review @[app/[locale]/page.tsx]
 - A directory adds the names of its entries, not their contents.
 - `.png`, `.jpg`, `.jpeg` and `.webp` files are sent as images. The model must support images.
 - If a path does not exist, the prompt is not sent and the error names every missing path. Correct the paths and send it again.
+- If you paste or drop the absolute path of an existing file into a prompt, Wissetty adds the `@[…]` for you, except in PowerShell. A pasted text of several lines or more than 512 bytes, such as a log, stays as it is, so its paths are not attached.
 
 You do not have to attach everything. The agent can search and read files on its own.
 

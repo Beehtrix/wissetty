@@ -521,12 +521,14 @@ if (( ${+ZSH_AUTOSUGGEST_CLEAR_WIDGETS} )) &&
     ZSH_AUTOSUGGEST_CLEAR_WIDGETS+=(forge-accept-line)
 fi
 function forge-bracketed-paste() {
+    local left="$LBUFFER" pasted formatted
     zle .$WIDGET "$@"
-    if [[ "$BUFFER" == :* ]]; then
-        local formatted=$("$_WISSETTY_BIN" zsh format --buffer "$BUFFER")
-        if [[ -n "$formatted" && "$formatted" != "$BUFFER" ]]; then
-            BUFFER="$formatted"
-            CURSOR=${#BUFFER}
+    if [[ "$BUFFER" == :* && "$LBUFFER" == "$left"?* && ( -z "$left" || "$left" == *[[:space:]\]] ) ]]; then
+        pasted="${LBUFFER#"$left"}"
+        formatted="$("$_WISSETTY_BIN" zsh format --buffer="$pasted" 2>/dev/null </dev/null)"
+        if [[ -n "$formatted" ]]; then
+            [[ -z "$RBUFFER" ]] || formatted+="${pasted##*[^$'\n']}"
+            LBUFFER="$left$formatted"
         fi
     fi
     zle reset-prompt
