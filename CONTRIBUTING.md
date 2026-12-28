@@ -38,9 +38,10 @@ Review snapshot changes with `cargo insta review` before you commit them.
   | any type with `!`, such as `feat!: description` | Breaking Changes | major |
 
   Do not add a scope such as `fix(zsh)`. Name the affected part in the description. Only Dependabot uses a scope, `chore(deps)`.
+- Fill in the sections of the template in the description. Remove the optional ones that you do not need.
 - Two labels change the draft: `type: security` moves a pull request to the Security section, and `release: skip changelog` leaves it out.
 - Keep one topic per pull request and add tests for behaviour changes.
-- The Title check fails when the title does not have the form `type: description`. Edit the title, and the check runs again.
+- The Title check fails when the title does not have the form `type: description`, and the pull request cannot be merged. Edit the title, and the check runs again.
 - Update the matching page in `docs/` in the same pull request when users can see the change. `AGENTS.md` lists which page covers what.
 - The files in `.github/workflows` that start with a generated-file warning come from `crates/forge_ci`. Change the generator, not the YAML.
 

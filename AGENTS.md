@@ -154,6 +154,12 @@ A change that users can see must update the matching page in `docs/` in the same
 - Before the merge, move lasting decisions to `docs/decisions/` (its `README.md` says how to number and date a record), behaviour to `docs/` and unfinished work to an issue. Then remove the plan. Never remove it without moving its content.
 - Never put credentials, private data or details of an unfixed vulnerability in a plan.
 
+## Pull requests
+
+- Write the title as `type: description` without a scope, for example `docs: describe the built-in tools`. The types are listed in `CONTRIBUTING.md`. The Title check blocks the merge of any other title.
+- Write the description with the sections of `.github/PULL_REQUEST_TEMPLATE.md`, also for a small change. Read the file first, because `gh pr create` does not add it when you pass `--body` or `--body-file`. Remove optional sections that stay empty.
+- Add the label `release: skip changelog` when users of Wissetty do not notice the change, for example for CI or the removal of a plan.
+
 ## Issues
 
 - Use the `create-issue` skill to report a bug or propose a feature. If your tool does not find it, follow `.wissetty/skills/create-issue/SKILL.md`.
