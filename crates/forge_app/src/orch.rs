@@ -335,6 +335,16 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
             )
             .await?;
 
+            // Tools and subagents can run for minutes before the next request
+            if *message.usage.total_tokens > 0 {
+                self.send(ChatResponse::ContextUsage {
+                    tokens: message.usage.total_tokens,
+                    compaction_limit: self.agent.compact.token_threshold,
+                    context_window,
+                })
+                .await?;
+            }
+
             // Fire the Response lifecycle event
             let response_event = LifecycleEvent::Response(EventData::new(
                 self.agent.clone(),

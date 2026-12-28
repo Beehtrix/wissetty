@@ -140,9 +140,11 @@ While the agent works, a line below the waiting animation shows what it uses, al
 
 - The parts are the agent, the provider and model, the directory, the Git branch, the tokens in the context out of the context window, and the number of tokens at which the automatic compaction starts.
 - The percentage is the share of the compaction limit that is used, not of the context window. The limit comes from the [`[compact]` settings](configuration.md#compact-shorten-long-conversations). The line does not show limits for messages or turns.
-- `~` marks an estimate from the messages, without the tool definitions. The numbers change before each request to the model.
+- The tokens are those that the provider counted for the last answer. `~` marks a number that contains an estimate, for the messages after this answer. Before the first answer and directly after a compaction, or when the provider reports no usage, everything is estimated from the messages, without the tool definitions, and the number is too low.
+- The numbers change before each request to the model and after its answer.
+- While subagents work, the line also shows their number and the largest of their contexts, for example `3 subagents · max ctx ~82.4k/1.0M`. Each subagent has its own context and is compacted on its own.
 - At 100% the compaction can still wait, if it would free too little.
-- In a narrow terminal parts are left out, first the directory and the branch. Unknown values are left out too.
+- In a narrow terminal parts are left out, first the directory and the branch, last the subagents. Unknown values are left out too.
 
 ## Attach files and images
 

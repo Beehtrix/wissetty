@@ -16,7 +16,8 @@ Decisions that explain why the project is the way it is, in the order in which t
 | 0010 | 2026-12-27 | [A conversation has one summary of limited size](0010-2026-12-27-one-compaction-summary.md) | in force | [#138](https://github.com/aigent-ist/wissetty/issues/138) |
 | 0011 | 2026-12-27 | [PowerShell integration only in the Windows program](0011-2026-12-27-powershell-on-windows.md) | in force | [#87](https://github.com/aigent-ist/wissetty/issues/87) |
 | 0012 | 2026-12-27 | [The agent asks only in restricted mode](0012-2026-12-27-restricted-mode-asks.md) | in force | [#189](https://github.com/aigent-ist/wissetty/issues/189) |
-| 0013 | 2026-12-28 | [The status line shows the share of the compaction limit](0013-2026-12-28-status-line.md) | in force | [#215](https://github.com/aigent-ist/wissetty/issues/215) |
+| 0013 | 2026-12-28 | [The status line shows the share of the compaction limit](0013-2026-12-28-status-line.md) | replaced by [0014](0014-2026-12-28-reported-context-size.md) | [#215](https://github.com/aigent-ist/wissetty/issues/215) |
+| 0014 | 2026-12-28 | [The status line and the compaction use the reported context size](0014-2026-12-28-reported-context-size.md) | in force | [#215](https://github.com/aigent-ist/wissetty/issues/215) |
 
 ## Add a record
 

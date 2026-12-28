@@ -166,21 +166,19 @@ impl Compactor {
                 _ => None,
             });
 
-        // Accumulate usage from all messages in the compaction range before
-        // they are destroyed
-        let compacted_usage = context.messages.get(start..=end).and_then(|slice| {
-            slice
-                .iter()
-                .filter_map(|entry| entry.usage.as_ref())
-                .cloned()
-                .reduce(|a, b| a.accumulate(&b))
-        });
+        // Move the usage of all messages to the summary. The usage of the kept
+        // messages describes the larger context before the compaction and must
+        // not count as the size of the new one.
+        let accumulated_usage = context
+            .messages
+            .iter_mut()
+            .filter_map(|entry| entry.usage.take())
+            .reduce(|a, b| a.accumulate(&b));
 
-        // Replace the range with the summary, transferring the accumulated
-        // usage
+        // Replace the range with the summary
         let summary = TextMessage::new(Role::User, summary).summary(context_summary);
         let mut summary_entry = MessageEntry::from(ContextMessage::Text(summary));
-        summary_entry.usage = compacted_usage;
+        summary_entry.usage = accumulated_usage;
         context
             .messages
             .splice(start..=end, std::iter::once(summary_entry));
@@ -976,25 +974,9 @@ mod tests {
             "Expected 3 messages after compaction: summary + 2 remaining messages"
         );
 
-        // The summary entry at index 0 should carry the accumulated usage from
-        // indices 1 and 3 (inside_usage + inside_usage2)
-        let expected_compacted_usage = Usage {
-            total_tokens: TokenCount::Actual(50000),
-            prompt_tokens: TokenCount::Actual(45000),
-            completion_tokens: TokenCount::Actual(5000),
-            cached_tokens: TokenCount::Actual(0),
-            cost: Some(1.5),
-        };
-
-        assert_eq!(
-            compacted.messages[0].usage,
-            Some(expected_compacted_usage),
-            "Summary message should carry accumulated usage from compacted messages"
-        );
-
-        // accumulate_usage() must sum both the compacted range usage (on the
-        // summary message) and the surviving outside_usage — total =
-        // inside + inside2 + outside
+        // The summary entry at index 0 carries the usage of all messages:
+        // inside + inside2 + outside. The kept answer has none, because its
+        // usage does not describe the smaller context.
         let expected_total_usage = Usage {
             total_tokens: TokenCount::Actual(100000),
             prompt_tokens: TokenCount::Actual(90000),
@@ -1003,6 +985,15 @@ mod tests {
             cost: Some(3.0),
         };
 
+        assert_eq!(
+            compacted
+                .messages
+                .iter()
+                .map(|entry| entry.usage)
+                .collect::<Vec<_>>(),
+            vec![Some(expected_total_usage), None, None],
+            "Only the summary message should carry usage"
+        );
         assert_eq!(
             compacted.accumulate_usage(),
             Some(expected_total_usage),

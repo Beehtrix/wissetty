@@ -100,10 +100,8 @@ impl ContextMessage {
                 .output
                 .values
                 .iter()
-                .map(|result| match result {
-                    ToolValue::Text(text) => text.chars().count(),
-                    _ => 0,
-                })
+                .filter_map(|result| result.as_str())
+                .map(|text| text.chars().count())
                 .sum(),
             _ => 0,
         };
@@ -654,21 +652,19 @@ impl Context {
             .add_tool_results(tool_results)
     }
 
-    /// Returns the token count for context: the count of the provider when the
-    /// last message is an answer with usage, otherwise an approximation from
-    /// the messages.
+    /// Returns the token count for context: the count of the provider for the
+    /// last answer with usage, plus an approximation of the newer messages.
+    /// Without such an answer all messages are approximated.
     pub fn token_count(&self) -> TokenCount {
-        let actual = self
-            .messages
-            .last()
-            .and_then(|entry| entry.request_usage())
-            .map(|u| u.total_tokens)
-            .unwrap_or_default();
-
-        match actual {
-            TokenCount::Actual(actual) if actual > 0 => TokenCount::Actual(actual),
-            _ => TokenCount::Approx(self.token_count_approx()),
+        let mut newer = 0;
+        for entry in self.messages.iter().rev() {
+            match entry.request_usage().map(|usage| usage.total_tokens) {
+                Some(tokens) if *tokens > 0 && newer == 0 => return tokens,
+                Some(tokens) if *tokens > 0 => return tokens + TokenCount::Approx(newer),
+                _ => newer += entry.token_count_approx(),
+            }
         }
+        TokenCount::Approx(newer)
     }
 
     pub fn token_count_approx(&self) -> usize {
@@ -1140,6 +1136,27 @@ mod tests {
     }
 
     #[test]
+    fn test_context_token_count_adds_newer_messages_to_last_usage() {
+        let usage = Usage {
+            total_tokens: TokenCount::Actual(50_000),
+            ..Default::default()
+        };
+        let result = ToolResult::new("read").success("r".repeat(4_000));
+        let fixture = Context::default()
+            .add_message(ContextMessage::user("Task", None))
+            .add_entry(
+                MessageEntry::from(ContextMessage::assistant("Reading", None, None, None))
+                    .usage(usage),
+            )
+            .add_message(ContextMessage::tool_result(result));
+
+        let actual = fixture.token_count();
+
+        let expected = TokenCount::Approx(51_000);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
     fn test_context_token_count_uses_last_message_usage() {
         // Setup: Create multiple messages with different usage values
         let first_usage = Usage { total_tokens: TokenCount::Actual(100), ..Default::default() };
@@ -1529,6 +1546,17 @@ mod tests {
             ContextMessage::assistant("Hello! How can I help you today?", None, None, None);
         let actual = fixture.token_count_approx();
         let expected = 8; // 32 chars / 4 = 8 tokens
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_context_message_token_count_approx_result_of_subagent() {
+        let output = ToolOutput::ai(ConversationId::generate(), "a".repeat(400));
+        let fixture = ContextMessage::tool_result(ToolResult::new("task").output(Ok(output)));
+
+        let actual = fixture.token_count_approx();
+
+        let expected = 100;
         assert_eq!(actual, expected);
     }
 
