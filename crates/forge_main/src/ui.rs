@@ -4360,8 +4360,21 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> A + Send + Sync> UI
                 status.tokens = Some(tokens);
                 status.compaction_limit = compaction_limit;
                 status.context_window = context_window;
+                // The agent asks the model again only after all its subagents
+                // have ended.
+                status.subagents.clear();
                 // The agent can switch the branch while it works.
                 status.branch = get_git_branch(&self.state.cwd);
+                self.spinner.set_status(status.parts());
+            }
+            ChatResponse::SubagentContextUsage { conversation_id, tokens, context_window } => {
+                status
+                    .subagents
+                    .insert(conversation_id, (tokens, context_window));
+                self.spinner.set_status(status.parts());
+            }
+            ChatResponse::SubagentFinished { conversation_id } => {
+                status.subagents.remove(&conversation_id);
                 self.spinner.set_status(status.parts());
             }
             ChatResponse::TaskComplete => {

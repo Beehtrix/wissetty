@@ -5,7 +5,7 @@ use std::time::Duration;
 use chrono::Local;
 use tokio::sync::Notify;
 
-use crate::{TokenCount, ToolCallFull, ToolName, ToolResult};
+use crate::{ConversationId, TokenCount, ToolCallFull, ToolName, ToolResult};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ChatResponseContent {
@@ -60,8 +60,8 @@ pub enum ChatResponse {
         content: String,
     },
     TaskComplete,
-    /// Size of the context, sent before each iteration of the agent loop asks
-    /// the model.
+    /// Size of the context, sent before each request to the model and again
+    /// when the answer reports its usage.
     ContextUsage {
         /// Tokens in the context of the request.
         tokens: TokenCount,
@@ -69,6 +69,20 @@ pub enum ChatResponse {
         compaction_limit: Option<usize>,
         /// Size of the context window of the model in tokens.
         context_window: Option<u64>,
+    },
+    /// Size of the context of a subagent, sent like `ContextUsage`.
+    SubagentContextUsage {
+        /// Conversation of the subagent.
+        conversation_id: ConversationId,
+        /// Tokens in the context of the request.
+        tokens: TokenCount,
+        /// Size of the context window of the model in tokens.
+        context_window: Option<u64>,
+    },
+    /// A subagent has ended, also after an error.
+    SubagentFinished {
+        /// Conversation of the subagent.
+        conversation_id: ConversationId,
     },
     ToolCallStart {
         tool_call: ToolCallFull,

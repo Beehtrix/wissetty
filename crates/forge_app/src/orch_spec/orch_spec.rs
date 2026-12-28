@@ -1,6 +1,7 @@
 use forge_domain::{
     ChatCompletionMessage, ChatResponse, Compact, Content, EventValue, FinishReason, Model,
-    ProviderId, ReasoningConfig, Role, ToolCallArguments, ToolCallFull, ToolOutput, ToolResult,
+    ProviderId, ReasoningConfig, Role, TokenCount, ToolCallArguments, ToolCallFull, ToolOutput,
+    ToolResult, Usage,
 };
 use pretty_assertions::assert_eq;
 use serde_json::json;
@@ -162,6 +163,41 @@ async fn test_context_usage_is_sent_before_each_request() {
         })
         .collect();
     let expected = vec![(true, Some(90_000), Some(200_000)); 2];
+    assert_eq!(actual, expected);
+}
+
+#[tokio::test]
+async fn test_context_usage_follows_the_reported_usage() {
+    let tool_call = ToolCallFull::new("fs_read")
+        .arguments(ToolCallArguments::from(json!({"path": "test.txt"})));
+    let tool_result = ToolResult::new("fs_read").output(Ok(ToolOutput::text("r".repeat(4_000))));
+    let usage = Usage {
+        total_tokens: TokenCount::Actual(50_000),
+        ..Default::default()
+    };
+    let mut fixture = TestContext::default()
+        .mock_tool_call_responses(vec![(tool_call.clone(), tool_result)])
+        .mock_assistant_responses(vec![
+            ChatCompletionMessage::assistant("Reading file")
+                .tool_calls(vec![tool_call.into()])
+                .usage(usage),
+            ChatCompletionMessage::assistant("Done").finish_reason(FinishReason::Stop),
+        ]);
+
+    fixture.run("Read a file").await.unwrap();
+
+    // Without the estimate before the first request
+    let actual: Vec<_> = fixture
+        .output
+        .chat_responses
+        .iter()
+        .filter_map(|response| match response {
+            Ok(ChatResponse::ContextUsage { tokens, .. }) => Some(*tokens),
+            _ => None,
+        })
+        .skip(1)
+        .collect();
+    let expected = vec![TokenCount::Actual(50_000), TokenCount::Approx(51_000)];
     assert_eq!(actual, expected);
 }
 

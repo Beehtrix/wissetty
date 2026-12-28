@@ -1,5 +1,7 @@
+use std::collections::HashMap;
+
 use derive_setters::Setters;
-use forge_domain::TokenCount;
+use forge_domain::{ConversationId, TokenCount};
 use forge_spinner::StatusPart;
 
 use crate::ui::escape_control_characters;
@@ -25,12 +27,15 @@ pub struct StatusLine {
     pub compaction_limit: Option<usize>,
     /// Size of the context window of the model in tokens.
     pub context_window: Option<u64>,
+    /// Tokens in the context and context window of each working subagent.
+    pub subagents: HashMap<ConversationId, (TokenCount, Option<u64>)>,
 }
 
 impl StatusLine {
     /// Builds the parts in display order. The rank sets what a narrow terminal
-    /// loses first: directory, branch, model, agent, compaction limit and at
-    /// last the use of the context.
+    /// loses first: directory, branch, model, agent, compaction limit, use of
+    /// the context and at last the subagents, because only their numbers change
+    /// while they work.
     pub fn parts(&self) -> Vec<StatusPart> {
         let model = match (&self.provider, &self.model) {
             (Some(provider), Some(model)) => Some(format!("{provider}/{model}")),
@@ -44,6 +49,7 @@ impl StatusLine {
             (self.branch.clone(), 2),
             (self.context(), 6),
             (self.compaction(), 5),
+            (self.subagent_context(), 7),
         ]
         .into_iter()
         .filter_map(|(text, rank)| {
@@ -53,13 +59,17 @@ impl StatusLine {
     }
 
     fn context(&self) -> Option<String> {
-        let tokens = match self.tokens.as_ref()? {
-            TokenCount::Actual(count) => humanize_number(*count),
-            TokenCount::Approx(count) => format!("~{}", humanize_number(*count)),
-        };
-        Some(match self.context_window {
-            Some(window) => format!("ctx {tokens}/{}", humanize_number(window as usize)),
-            None => format!("ctx {tokens}"),
+        let tokens = self.tokens.as_ref()?;
+        Some(format_context(tokens, self.context_window))
+    }
+
+    /// Number of working subagents and the largest of their contexts.
+    fn subagent_context(&self) -> Option<String> {
+        let (tokens, window) = self.subagents.values().max_by_key(|(tokens, _)| **tokens)?;
+        let context = format_context(tokens, *window);
+        Some(match self.subagents.len() {
+            1 => format!("1 subagent · {context}"),
+            count => format!("{count} subagents · max {context}"),
         })
     }
 
@@ -77,6 +87,18 @@ impl StatusLine {
             Some(percentage) => format!("{text} ({percentage}%)"),
             None => text,
         })
+    }
+}
+
+/// Formats the use of a context; `~` marks an estimate.
+fn format_context(tokens: &TokenCount, window: Option<u64>) -> String {
+    let tokens = match tokens {
+        TokenCount::Actual(count) => humanize_number(*count),
+        TokenCount::Approx(count) => format!("~{}", humanize_number(*count)),
+    };
+    match window {
+        Some(window) => format!("ctx {tokens}/{}", humanize_number(window as usize)),
+        None => format!("ctx {tokens}"),
     }
 }
 
@@ -138,6 +160,25 @@ mod tests {
         let expected = vec![
             StatusPart::new("ctx 900", 6),
             StatusPart::new("compact at 0", 5),
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_parts_show_the_largest_context_of_the_subagents() {
+        let subagent = |tokens| (ConversationId::generate(), (tokens, Some(262_144)));
+        let first = subagent(TokenCount::Actual(12_000));
+        let second = subagent(TokenCount::Approx(182_400));
+
+        let actual = [vec![first], vec![first, second]].map(|subagents| {
+            StatusLine::default()
+                .subagents(subagents.into_iter().collect::<HashMap<_, _>>())
+                .parts()
+        });
+
+        let expected = [
+            vec![StatusPart::new("1 subagent · ctx 12.0k/262.1k", 7)],
+            vec![StatusPart::new("2 subagents · max ctx ~182.4k/262.1k", 7)],
         ];
         assert_eq!(actual, expected);
     }

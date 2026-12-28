@@ -76,12 +76,32 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> AgentEx
                 .await?;
             conversation
         };
+
+        let output = self.run(agent_id, task, ctx, conversation.id).await;
+        ctx.send(ChatResponse::SubagentFinished { conversation_id: conversation.id })
+            .await?;
+        output
+    }
+
+    /// Runs the task in the conversation of the subagent, forwards its events
+    /// and returns its answer.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the chat fails, is interrupted or ends without an answer.
+    async fn run(
+        &self,
+        agent_id: AgentId,
+        task: String,
+        ctx: &ToolCallContext,
+        conversation_id: ConversationId,
+    ) -> anyhow::Result<ToolOutput> {
         // Execute the request through the ForgeApp
         let app = crate::ForgeApp::new(self.services.clone());
         let mut response_stream = app
             .chat(
                 agent_id.clone(),
-                ChatRequest::new(Event::new(task.clone()), conversation.id),
+                ChatRequest::new(Event::new(task.clone()), conversation_id),
             )
             .await?;
 
@@ -109,8 +129,17 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> AgentEx
                 },
                 ChatResponse::TaskReasoning { .. } => {}
                 ChatResponse::TaskComplete => {}
-                // The UI shows the context of the main agent only.
-                ChatResponse::ContextUsage { .. } => {}
+                ChatResponse::ContextUsage { tokens, context_window, .. } => {
+                    ctx.send(ChatResponse::SubagentContextUsage {
+                        conversation_id,
+                        tokens,
+                        context_window,
+                    })
+                    .await?
+                }
+                // Subagents can start subagents of their own
+                ChatResponse::SubagentContextUsage { .. }
+                | ChatResponse::SubagentFinished { .. } => ctx.send(message).await?,
                 ChatResponse::ToolCallStart { .. } => ctx.send(message).await?,
                 ChatResponse::ToolCallEnd(_) => ctx.send(message).await?,
                 ChatResponse::RetryAttempt { .. } => ctx.send(message).await?,
@@ -129,7 +158,7 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> AgentEx
         if !output.is_empty() {
             // Create tool output
             Ok(ToolOutput::ai(
-                conversation.id,
+                conversation_id,
                 Element::new("task_completed")
                     .attr("task", &task)
                     .append(Element::new("output").text(output)),

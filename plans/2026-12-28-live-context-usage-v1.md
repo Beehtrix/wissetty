@@ -13,18 +13,18 @@ Follow-up to issue #215. During a run with tools the status line shows an estima
 
 ## Status
 
-- Done: nothing yet
-- Next: task 1
+- Done: tasks 1 to 6. The number is also sent when an answer reports its usage, and results of subagents count in the estimate; they counted as 0.
+- Next: remove this plan, the decisions are in `docs/decisions/0014-2026-12-28-reported-context-size.md`
 - Open questions: none
 
 ## Implementation Plan
 
-- [ ] 1. In `Context::token_count` (`crates/forge_domain/src/context.rs`) take the usage of the last answer that has one and add the estimate of the newer messages. Without such an answer, estimate everything as today. Tests in the same file.
-- [ ] 2. In `Compactor::compress_single_sequence` (`crates/forge_app/src/compact.rs`) move the usage of the kept messages to the summary. It describes the larger context from before and would trigger the next compaction at once. The totals stay the same. Tests in `compact.rs` and `hooks/compaction.rs`.
-- [ ] 3. Add events to `ChatResponse` for the context of a subagent and for its end, send them from `crates/forge_app/src/agent_executor.rs`, also for nested subagents and after an error. Depends on task 1.
-- [ ] 4. Show the number of working subagents and the largest context in `crates/forge_main/src/status_line.rs` and `ui.rs`. Tests in `status_line.rs`. Depends on task 3.
-- [ ] 5. Update `docs/usage.md`, `docs/configuration.md`, the release notes and the decision records.
-- [ ] 6. Run all checks and look at a run with parallel subagents in a real terminal.
+- [x] 1. In `Context::token_count` (`crates/forge_domain/src/context.rs`) take the usage of the last answer that has one and add the estimate of the newer messages. Without such an answer, estimate everything as today. Tests in the same file.
+- [x] 2. In `Compactor::compress_single_sequence` (`crates/forge_app/src/compact.rs`) move the usage of the kept messages to the summary. It describes the larger context from before and would trigger the next compaction at once. The totals stay the same. Tests in `compact.rs` and `hooks/compaction.rs`.
+- [x] 3. Add events to `ChatResponse` for the context of a subagent and for its end, send them from `crates/forge_app/src/agent_executor.rs`, also for nested subagents and after an error. Depends on task 1.
+- [x] 4. Show the number of working subagents and the largest context in `crates/forge_main/src/status_line.rs` and `ui.rs`. Tests in `status_line.rs`. Depends on task 3.
+- [x] 5. Update `docs/usage.md`, `docs/configuration.md`, the release notes and the decision records.
+- [x] 6. Run all checks and look at a run with parallel subagents in a real terminal.
 
 ## Verification Criteria
 

@@ -63,7 +63,8 @@ mod tests {
     use forge_config::ForgeConfig;
     use forge_domain::{
         AgentId, ChatCompletionMessageFull, Compact, Context, ContextMessage, FinishReason,
-        MessageEntry, ModelId, ProviderId, ToolCallFull, ToolCallId, ToolResult, Usage,
+        MessageEntry, ModelId, ProviderId, Role, TokenCount, ToolCallFull, ToolCallId, ToolResult,
+        Usage,
     };
     use pretty_assertions::assert_eq;
     use serde_json::json;
@@ -174,13 +175,14 @@ mod tests {
         }
     }
 
-    /// Number of messages at the end that are the same in both lists
+    /// Number of messages at the end that are the same in both lists, apart
+    /// from their usage, which a compaction moves to the summary
     fn kept(before: &[MessageEntry], after: &[MessageEntry]) -> usize {
         before
             .iter()
             .rev()
             .zip(after.iter().rev())
-            .take_while(|(before, after)| before == after)
+            .take_while(|(before, after)| before.message == after.message)
             .count()
     }
 
@@ -252,6 +254,29 @@ mod tests {
         }
 
         let expected = vec![160, 100, 6, 0, 150];
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_reported_usage_starts_one_compaction() {
+        // The estimate of the messages stays far below the limit
+        let mut fixture = Run::new(fixture_configured(6, 0.5), 1);
+        (0..95).for_each(|_| fixture.append());
+        let context = fixture.conversation.context.as_mut().unwrap();
+        let answer = context
+            .messages
+            .iter_mut()
+            .rfind(|entry| entry.has_role(Role::Assistant))
+            .unwrap();
+        answer.usage = Some(Usage {
+            total_tokens: TokenCount::Actual(120_000),
+            ..Default::default()
+        });
+
+        // The usage from before the compaction must not start another one
+        let actual = [fixture.hook().await, fixture.hook().await];
+
+        let expected = [true, false];
         assert_eq!(actual, expected);
     }
 
