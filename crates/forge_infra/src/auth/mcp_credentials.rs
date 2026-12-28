@@ -4,13 +4,24 @@
 //! Credentials are bound to specific MCP server URLs.
 
 use std::collections::HashMap;
+use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use anyhow::Result;
 use forge_domain::Environment;
 use serde::{Deserialize, Serialize};
-use tokio::fs;
 
 use crate::private_file::replace_private_file;
+
+/// Held from reading the file to the end of the write, so that changes in this
+/// process follow one another. Other processes are not kept out.
+static FILE_LOCK: Mutex<()> = Mutex::new(());
+
+/// Takes the lock of the file. It guards no data, so a panic of another holder
+/// does not matter.
+fn lock_file() -> MutexGuard<'static, ()> {
+    FILE_LOCK.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// MCP OAuth tokens for a single server.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -59,29 +70,68 @@ impl McpCredentialStore {
     /// * `Err(...)` - If there was an error reading or parsing the file
     pub async fn load(env: &Environment) -> Result<Self> {
         let path = Self::credential_path(env);
+        tokio::task::spawn_blocking(move || Self::read(&path)).await?
+    }
+
+    /// Reads the file, or returns an empty store if it does not exist
+    fn read(path: &Path) -> Result<Self> {
         if !path.exists() {
             return Ok(Self::default());
         }
-        let content = fs::read_to_string(&path).await?;
+        let content = std::fs::read_to_string(path)?;
         Ok(serde_json::from_str(&content)?)
     }
 
-    /// Save the credential store to disk
+    /// Changes the credentials on disk and returns the new state
     ///
-    /// Replaces the file in one step, so that an interrupted write or a
-    /// parallel read never leaves or sees a part of it. On Unix only the owner
-    /// can read the file (`0o600`), from its creation on.
+    /// Reads the file directly before the change, so that changes made since
+    /// an earlier load, such as new tokens of other servers, are kept. Replaces
+    /// the file in one step, so that an interrupted write or a parallel read
+    /// never leaves or sees a part of it. On Unix only the owner can read the
+    /// file (`0o600`), from its creation on.
+    ///
+    /// # Arguments
+    /// * `env` - The environment containing the base path for storage
+    /// * `change` - Changes the store. It blocks other changes, so it must not
+    ///   wait for anything
+    ///
+    /// # Errors
+    /// Fails when the file cannot be read, parsed or written. An existing file
+    /// is unchanged then.
+    pub async fn update(
+        env: &Environment,
+        change: impl FnOnce(&mut Self) + Send + 'static,
+    ) -> Result<Self> {
+        let path = Self::credential_path(env);
+        // In one blocking task, because it also finishes when the caller is
+        // cancelled
+        tokio::task::spawn_blocking(move || {
+            let _guard = lock_file();
+            let mut store = Self::read(&path)?;
+            change(&mut store);
+            replace_private_file(&path, &serde_json::to_vec_pretty(&store)?)?;
+            Ok(store)
+        })
+        .await?
+    }
+
+    /// Deletes the file with the credentials of all servers, if it exists
     ///
     /// # Arguments
     /// * `env` - The environment containing the base path for storage
     ///
     /// # Errors
-    /// Fails when the file cannot be written. An existing file is unchanged
-    /// then.
-    pub async fn save(&self, env: &Environment) -> Result<()> {
+    /// Fails when the file cannot be deleted.
+    pub async fn delete(env: &Environment) -> Result<()> {
         let path = Self::credential_path(env);
-        let content = serde_json::to_vec_pretty(self)?;
-        tokio::task::spawn_blocking(move || replace_private_file(&path, &content)).await?
+        tokio::task::spawn_blocking(move || {
+            let _guard = lock_file();
+            if path.exists() {
+                std::fs::remove_file(&path)?;
+            }
+            Ok(())
+        })
+        .await?
     }
 
     /// Get the path to the credential file
@@ -136,7 +186,6 @@ mod tests {
     async fn test_credential_store_save_load() {
         let tmp = TempDir::new().unwrap();
         let env = test_env(tmp.path().to_path_buf());
-        let mut store = McpCredentialStore::default();
 
         let entry = McpCredentialEntry {
             server_url: "https://api.example.com/mcp".to_string(),
@@ -149,8 +198,9 @@ mod tests {
             client_registration: None,
         };
 
-        store.set(entry);
-        store.save(&env).await.unwrap();
+        McpCredentialStore::update(&env, |store| store.set(entry))
+            .await
+            .unwrap();
 
         let loaded = McpCredentialStore::load(&env).await.unwrap();
         assert!(loaded.has_credentials("https://api.example.com/mcp"));
@@ -202,11 +252,11 @@ mod tests {
 
     #[cfg(unix)]
     #[tokio::test]
-    async fn test_save_creates_private_file_and_leaves_no_other() {
+    async fn test_update_creates_private_file_and_leaves_no_other() {
         let tmp = TempDir::new().unwrap();
         let env = test_env(tmp.path().join("missing"));
 
-        McpCredentialStore::default().save(&env).await.unwrap();
+        McpCredentialStore::update(&env, |_| {}).await.unwrap();
 
         let files = std::fs::read_dir(&env.base_path).unwrap().count();
         let actual = (mode(&McpCredentialStore::credential_path(&env)), files);
@@ -218,23 +268,48 @@ mod tests {
     /// replaced and not written in place.
     #[cfg(unix)]
     #[tokio::test]
-    async fn test_save_replaces_readable_file() {
+    async fn test_update_replaces_readable_file() {
         use std::io::Read;
         use std::os::unix::fs::PermissionsExt;
 
         let tmp = TempDir::new().unwrap();
         let env = test_env(tmp.path().to_path_buf());
         let path = McpCredentialStore::credential_path(&env);
-        std::fs::write(&path, "old content").unwrap();
+        let content = r#"{"credentials":{}}"#;
+        std::fs::write(&path, content).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
         let mut reader = std::fs::File::open(&path).unwrap();
 
-        McpCredentialStore::default().save(&env).await.unwrap();
+        McpCredentialStore::update(&env, |_| {}).await.unwrap();
 
         let mut old = String::new();
         reader.read_to_string(&mut old).unwrap();
         let actual = (mode(&path), old);
-        let expected = (0o600, "old content".to_string());
+        let expected = (0o600, content.to_string());
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_parallel_updates_are_all_saved() {
+        let tmp = TempDir::new().unwrap();
+        let env = test_env(tmp.path().to_path_buf());
+        let expected: Vec<String> = (10..30).map(|n| format!("https://{n}.example")).collect();
+
+        let updates = expected.iter().map(|url| {
+            let server_url = url.clone();
+            McpCredentialStore::update(&env, |store| {
+                store.set(McpCredentialEntry {
+                    server_url,
+                    tokens: McpOAuthTokens::default(),
+                    client_registration: None,
+                })
+            })
+        });
+        futures::future::try_join_all(updates).await.unwrap();
+
+        let store = McpCredentialStore::load(&env).await.unwrap();
+        let mut actual: Vec<String> = store.credentials.into_keys().collect();
+        actual.sort();
         assert_eq!(actual, expected);
     }
 }
