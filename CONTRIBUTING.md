@@ -28,6 +28,7 @@ Review snapshot changes with `cargo insta review` before you commit them.
 - Branch from `main` and name the branch `feat/...` or `fix/...`.
 - Use [Conventional Commits](https://www.conventionalcommits.org/) for titles.
 - Keep one topic per pull request and add tests for behaviour changes.
+- The Title check fails when the title does not have the form `type: description`. Edit the title, and the check runs again.
 - Update the matching page in `docs/` in the same pull request when users can see the change. `AGENTS.md` lists which page covers what.
 - The files in `.github/workflows` that start with a generated-file warning come from `crates/forge_ci`. Change the generator, not the YAML.
 

@@ -127,3 +127,19 @@ fn test_workflow_actions_are_pinned_to_commits() {
     let expected: Vec<&str> = Vec::new();
     assert_eq!(actual, expected);
 }
+
+/// GitHub does not start workflows with this trigger in public repositories by
+/// default, and it gives code of a fork access to secrets
+#[test]
+fn test_workflows_do_not_use_pull_request_target() {
+    let fixture = workflows();
+
+    let actual: Vec<_> = fixture
+        .iter()
+        .filter(|(_, content)| content.contains("pull_request_target"))
+        .map(|(path, _)| path)
+        .collect();
+
+    let expected: Vec<&PathBuf> = Vec::new();
+    assert_eq!(actual, expected);
+}

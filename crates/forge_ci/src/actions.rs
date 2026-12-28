@@ -83,15 +83,6 @@ pub fn release_drafter() -> Step<Use> {
     Step::new("Release Drafter").uses("release-drafter", "release-drafter", RELEASE_DRAFTER)
 }
 
-/// Labels pull requests with the rules of the release drafter.
-pub fn autolabeler() -> Step<Use> {
-    Step::new("Auto Labeler").uses(
-        "release-drafter",
-        "release-drafter/autolabeler",
-        RELEASE_DRAFTER,
-    )
-}
-
 /// Installs a toolchain for the target of the build matrix.
 pub fn cross_toolchain() -> Step<Use> {
     Step::new("Setup Cross Toolchain").uses(

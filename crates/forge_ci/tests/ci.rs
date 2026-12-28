@@ -59,3 +59,8 @@ fn test_sign_off_workflow() {
 fn test_plans_workflow() {
     workflow::generate_plans_workflow();
 }
+
+#[test]
+fn test_title_workflow() {
+    workflow::generate_title_workflow();
+}
