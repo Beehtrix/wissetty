@@ -15,8 +15,12 @@
 Wissetty is an AI agent that works in your terminal. Describe a task in plain language, and it reads your files, runs commands, changes code and explains what it did. You choose the AI model, and you can stay in the shell and the editor you already use.
 
 ```console
-$ cargo test 2>&1 | wissetty -p "Find out why this test fails and fix it"
+$ wissetty -p "Find out why nginx does not start and fix it"
+$ git diff | wissetty -p "Review this change"
+$ : run the tests again and explain the error
 ```
+
+The last line works at your normal shell prompt after you set up the plugin for [ZSH](docs/zsh.md), [Bash](docs/bash.md) or [PowerShell](docs/powershell.md).
 
 Use it to write software and scripts, set up systems and tools, debug problems, review changes and handle routine work in the shell. There are three ways to work with it:
 
