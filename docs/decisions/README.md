@@ -4,24 +4,24 @@ Decisions that explain why the project is the way it is, in the order in which t
 
 | No. | Date | Decision | Status | Source |
 | --- | --- | --- | --- | --- |
-| 0001 | 2026-12-25 | [Old ForgeCode names keep working](0001-2026-12-25-forgecode-names.md) | in force | [#18](https://github.com/aigent-ist/wissetty/pull/18) |
-| 0002 | 2026-12-26 | [The agent does not ask by default](0002-2026-12-26-permissions-off-by-default.md) | replaced by [0012](0012-2026-12-27-restricted-mode-asks.md) | [#78](https://github.com/aigent-ist/wissetty/pull/78) |
-| 0003 | 2026-12-26 | [Plans live on branches](0003-2026-12-26-plans-on-branches.md) | in force | [#77](https://github.com/aigent-ist/wissetty/pull/77), [#78](https://github.com/aigent-ist/wissetty/pull/78) |
-| 0004 | 2026-12-26 | [The database stores workspace paths](0004-2026-12-26-workspace-paths.md) | in force | [#96](https://github.com/aigent-ist/wissetty/pull/96), [#97](https://github.com/aigent-ist/wissetty/pull/97) |
-| 0005 | 2026-12-26 | [The new MCP protocol is set explicitly](0005-2026-12-26-mcp-protocol-version.md) | in force | [#102](https://github.com/aigent-ist/wissetty/pull/102), [#103](https://github.com/aigent-ist/wissetty/pull/103) |
-| 0006 | 2026-12-26 | [Each shell has its own plugin scripts](0006-2026-12-26-shell-integrations.md) | in force | [#70](https://github.com/aigent-ist/wissetty/issues/70) |
-| 0007 | 2026-12-26 | [Slow MCP servers do not hold up a message](0007-2026-12-26-slow-mcp-servers.md) | in force | [#85](https://github.com/aigent-ist/wissetty/issues/85) |
-| 0008 | 2026-12-27 | [An automatic compaction keeps the recent half and must be worth it](0008-2026-12-27-compaction-windows.md) | replaced by [0015](0015-2026-12-28-compaction-reaches-the-limit.md) | [#122](https://github.com/aigent-ist/wissetty/issues/122), [#123](https://github.com/aigent-ist/wissetty/issues/123) |
-| 0009 | 2026-12-27 | [Every shell has its own directory in shell-plugin](0009-2026-12-27-shell-plugin-directories.md) | in force | [#131](https://github.com/aigent-ist/wissetty/issues/131) |
-| 0010 | 2026-12-27 | [A conversation has one summary of limited size](0010-2026-12-27-one-compaction-summary.md) | in force | [#138](https://github.com/aigent-ist/wissetty/issues/138) |
-| 0011 | 2026-12-27 | [PowerShell integration only in the Windows program](0011-2026-12-27-powershell-on-windows.md) | in force | [#87](https://github.com/aigent-ist/wissetty/issues/87) |
-| 0012 | 2026-12-27 | [The agent asks only in restricted mode](0012-2026-12-27-restricted-mode-asks.md) | in force | [#189](https://github.com/aigent-ist/wissetty/issues/189) |
-| 0013 | 2026-12-28 | [The status line shows the share of the compaction limit](0013-2026-12-28-status-line.md) | replaced by [0014](0014-2026-12-28-reported-context-size.md) | [#215](https://github.com/aigent-ist/wissetty/issues/215) |
-| 0014 | 2026-12-28 | [The status line and the compaction use the reported context size](0014-2026-12-28-reported-context-size.md) | in force | [#215](https://github.com/aigent-ist/wissetty/issues/215) |
-| 0015 | 2026-12-28 | [The compaction runs before each request and aims below the token limit](0015-2026-12-28-compaction-reaches-the-limit.md) | in force | [#233](https://github.com/aigent-ist/wissetty/issues/233) |
-| 0016 | 2026-12-28 | [The status line shows the speed while an answer is streamed](0016-2026-12-28-generation-speed.md) | replaced by [0017](0017-2026-12-28-last-known-speed.md) | [#241](https://github.com/aigent-ist/wissetty/issues/241) |
-| 0017 | 2026-12-28 | [The status line keeps the last known speed](0017-2026-12-28-last-known-speed.md) | in force | [#246](https://github.com/aigent-ist/wissetty/issues/246) |
-| 0018 | 2026-12-28 | [Commands of the agent keep the terminal](0018-2026-12-28-commands-keep-the-terminal.md) | in force | [#216](https://github.com/aigent-ist/wissetty/issues/216) |
+| 0001 | 2026-12-25 | [Old ForgeCode names keep working](0001-2026-12-25-forgecode-names.md) | in force | [#18](https://github.com/aigentist/wissetty/pull/18) |
+| 0002 | 2026-12-26 | [The agent does not ask by default](0002-2026-12-26-permissions-off-by-default.md) | replaced by [0012](0012-2026-12-27-restricted-mode-asks.md) | [#78](https://github.com/aigentist/wissetty/pull/78) |
+| 0003 | 2026-12-26 | [Plans live on branches](0003-2026-12-26-plans-on-branches.md) | in force | [#77](https://github.com/aigentist/wissetty/pull/77), [#78](https://github.com/aigentist/wissetty/pull/78) |
+| 0004 | 2026-12-26 | [The database stores workspace paths](0004-2026-12-26-workspace-paths.md) | in force | [#96](https://github.com/aigentist/wissetty/pull/96), [#97](https://github.com/aigentist/wissetty/pull/97) |
+| 0005 | 2026-12-26 | [The new MCP protocol is set explicitly](0005-2026-12-26-mcp-protocol-version.md) | in force | [#102](https://github.com/aigentist/wissetty/pull/102), [#103](https://github.com/aigentist/wissetty/pull/103) |
+| 0006 | 2026-12-26 | [Each shell has its own plugin scripts](0006-2026-12-26-shell-integrations.md) | in force | [#70](https://github.com/aigentist/wissetty/issues/70) |
+| 0007 | 2026-12-26 | [Slow MCP servers do not hold up a message](0007-2026-12-26-slow-mcp-servers.md) | in force | [#85](https://github.com/aigentist/wissetty/issues/85) |
+| 0008 | 2026-12-27 | [An automatic compaction keeps the recent half and must be worth it](0008-2026-12-27-compaction-windows.md) | replaced by [0015](0015-2026-12-28-compaction-reaches-the-limit.md) | [#122](https://github.com/aigentist/wissetty/issues/122), [#123](https://github.com/aigentist/wissetty/issues/123) |
+| 0009 | 2026-12-27 | [Every shell has its own directory in shell-plugin](0009-2026-12-27-shell-plugin-directories.md) | in force | [#131](https://github.com/aigentist/wissetty/issues/131) |
+| 0010 | 2026-12-27 | [A conversation has one summary of limited size](0010-2026-12-27-one-compaction-summary.md) | in force | [#138](https://github.com/aigentist/wissetty/issues/138) |
+| 0011 | 2026-12-27 | [PowerShell integration only in the Windows program](0011-2026-12-27-powershell-on-windows.md) | in force | [#87](https://github.com/aigentist/wissetty/issues/87) |
+| 0012 | 2026-12-27 | [The agent asks only in restricted mode](0012-2026-12-27-restricted-mode-asks.md) | in force | [#189](https://github.com/aigentist/wissetty/issues/189) |
+| 0013 | 2026-12-28 | [The status line shows the share of the compaction limit](0013-2026-12-28-status-line.md) | replaced by [0014](0014-2026-12-28-reported-context-size.md) | [#215](https://github.com/aigentist/wissetty/issues/215) |
+| 0014 | 2026-12-28 | [The status line and the compaction use the reported context size](0014-2026-12-28-reported-context-size.md) | in force | [#215](https://github.com/aigentist/wissetty/issues/215) |
+| 0015 | 2026-12-28 | [The compaction runs before each request and aims below the token limit](0015-2026-12-28-compaction-reaches-the-limit.md) | in force | [#233](https://github.com/aigentist/wissetty/issues/233) |
+| 0016 | 2026-12-28 | [The status line shows the speed while an answer is streamed](0016-2026-12-28-generation-speed.md) | replaced by [0017](0017-2026-12-28-last-known-speed.md) | [#241](https://github.com/aigentist/wissetty/issues/241) |
+| 0017 | 2026-12-28 | [The status line keeps the last known speed](0017-2026-12-28-last-known-speed.md) | in force | [#246](https://github.com/aigentist/wissetty/issues/246) |
+| 0018 | 2026-12-28 | [Commands of the agent keep the terminal](0018-2026-12-28-commands-keep-the-terminal.md) | in force | [#216](https://github.com/aigentist/wissetty/issues/216) |
 
 ## Add a record
 

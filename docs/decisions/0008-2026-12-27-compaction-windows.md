@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-27
 - **Status:** replaced by [0015](0015-2026-12-28-compaction-reaches-the-limit.md)
-- **Source:** [#122](https://github.com/aigent-ist/wissetty/issues/122), [#123](https://github.com/aigent-ist/wissetty/issues/123)
+- **Source:** [#122](https://github.com/aigentist/wissetty/issues/122), [#123](https://github.com/aigentist/wissetty/issues/123)
 
 ## Decision
 

@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: 📖 Documentation
-    url: https://github.com/aigent-ist/wissetty#readme
+    url: https://github.com/aigentist/wissetty#readme
     about: Read the documentation
   - name: 🔒 Security
-    url: https://github.com/aigent-ist/wissetty/security
+    url: https://github.com/aigentist/wissetty/security
     about: Report a vulnerability privately

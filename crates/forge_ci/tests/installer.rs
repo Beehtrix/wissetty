@@ -10,7 +10,7 @@ use std::process::{Command, Output};
 use pretty_assertions::assert_eq;
 use tempfile::TempDir;
 
-const RELEASES: &str = "https://github.com/aigent-ist/wissetty/releases";
+const RELEASES: &str = "https://github.com/aigentist/wissetty/releases";
 const LINUX_BINARY: &str = "wissetty-x86_64-unknown-linux-musl";
 
 fn root() -> PathBuf {

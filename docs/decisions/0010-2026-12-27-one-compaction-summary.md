@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-27
 - **Status:** in force
-- **Source:** [#138](https://github.com/aigent-ist/wissetty/issues/138)
+- **Source:** [#138](https://github.com/aigentist/wissetty/issues/138)
 
 ## Decision
 
@@ -24,7 +24,7 @@
 - **Keeping the last two summaries:** has no size limit when single summaries are large.
 - **Reading the data back from the text:** breaks when the text changes or a message contains similar text.
 - **A setting for the limit:** nobody needs it so far.
-- **A summary written by a model:** a separate feature, [#162](https://github.com/aigent-ist/wissetty/issues/162).
+- **A summary written by a model:** a separate feature, [#162](https://github.com/aigentist/wissetty/issues/162).
 
 ## Consequences
 

@@ -201,7 +201,7 @@ fn decision_faults(number: usize, name: &str, record: &str, index: &str) -> Vec<
     let is_date = date.len() == 10
         && date.split('-').map(str::len).eq([4, 2, 2])
         && date.chars().all(|c| c.is_ascii_digit() || c == '-');
-    let source = "https://github.com/aigent-ist/wissetty/";
+    let source = "https://github.com/aigentist/wissetty/";
     let sections: Vec<&str> = record
         .split("\n## ")
         .skip(1)

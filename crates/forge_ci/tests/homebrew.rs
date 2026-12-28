@@ -65,7 +65,7 @@ fn test_formula_has_the_address_and_sum_of_every_system() {
         .flat_map(|(index, name)| {
             [
                 format!(
-                    "url \"https://github.com/aigent-ist/wissetty/releases/download/v1.2.3/{name}\""
+                    "url \"https://github.com/aigentist/wissetty/releases/download/v1.2.3/{name}\""
                 ),
                 format!("sha256 \"{}\"", sum(index)),
             ]

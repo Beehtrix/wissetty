@@ -85,7 +85,7 @@
 
             meta = {
               description = "Wissetty: AI assistant for developers, DevOps, SysOps, SRE and everyone else who works in the terminal";
-              homepage = "https://github.com/aigent-ist/wissetty";
+              homepage = "https://github.com/aigentist/wissetty";
               license = lib.licenses.asl20;
               mainProgram = "wissetty";
               platforms = lib.platforms.unix;

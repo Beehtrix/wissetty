@@ -68,7 +68,7 @@ The npm workflow publishes the binaries of a published release as `@wissetty/cli
 There is no npm token in this repository. Each of the eight packages has the workflow file `npm.yml` as its trusted publisher in the npm settings. npm can only trust a workflow for a package that exists, so the owner of the npm account `wissetty` publishes the first version by hand, with Node.js 24:
 
 ```bash
-gh release download v1.0.0 --repo aigent-ist/wissetty --dir files
+gh release download v1.0.0 --repo aigentist/wissetty --dir files
 node packaging/npm/build.mjs v1.0.0 files packages
 npm login
 packaging/npm/publish.sh packages
@@ -76,10 +76,10 @@ packaging/npm/publish.sh packages
 
 ### Homebrew
 
-`packaging/homebrew/formula.sh` prints the formula for a published release. The formula belongs in `Formula/wissetty.rb` in the `aigent-ist/homebrew-tap` repository. To update it, run this in a clone of that repository, with the path to this one:
+`packaging/homebrew/formula.sh` prints the formula for a published release. The formula belongs in `Formula/wissetty.rb` in the `aigentist/homebrew-tap` repository. To update it, run this in a clone of that repository, with the path to this one:
 
 ```bash
-gh release download v1.0.0 --repo aigent-ist/wissetty --pattern '*.sha256' --dir /tmp/wissetty-sums
+gh release download v1.0.0 --repo aigentist/wissetty --pattern '*.sha256' --dir /tmp/wissetty-sums
 mkdir -p Formula
 ../wissetty/packaging/homebrew/formula.sh v1.0.0 /tmp/wissetty-sums > Formula/wissetty.rb
 ```

@@ -33,7 +33,7 @@ Use it to write software and scripts, set up systems and tools, debug problems, 
 - **Your choice of model.** Anthropic, OpenAI, Google, GitHub Copilot, OpenRouter, Ollama and others: see the [list of more than 40 providers](docs/providers.md#supported-providers), or add your own compatible endpoint. You can change the model in the middle of a conversation.
 - **Agents for different work.** `wissetty` does the work, `sage` researches without changing anything, and `muse` writes a plan. You can [define your own](docs/customization.md) with their own instructions, model and tools.
 - **Work in parallel.** An agent can hand parts of a task to several other agents that run at the same time. Separate Git worktrees keep experiments away from your working copy.
-- **Skills, commands and project instructions** are Markdown files that you can share in your repository. Skills for planning, pull request descriptions and writing your own agents are built in, and [wissetty-extras](https://github.com/aigent-ist/wissetty-extras) has more skills, agents and commands to copy.
+- **Skills, commands and project instructions** are Markdown files that you can share in your repository. Skills for planning, pull request descriptions and writing your own agents are built in, and [wissetty-extras](https://github.com/aigentist/wissetty-extras) has more skills, agents and commands to copy.
 - **[MCP servers](docs/mcp.md)** connect external tools.
 - **Your data stays under your control.** No telemetry; conversations are stored on your computer, and prompts go directly to the provider you choose.
 
@@ -62,7 +62,7 @@ Wissetty runs on:
 On Linux and macOS:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/aigent-ist/wissetty/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/aigentist/wissetty/main/scripts/install.sh | sh
 ```
 
 On Windows, or anywhere with Node.js:
@@ -121,7 +121,7 @@ By default the agent changes files and runs commands **without asking first**. R
 
 ## Community and contributing
 
-Ask questions on [Discord](https://discord.gg/2HmEMf9YKv). Report bugs and suggest features in [GitHub issues](https://github.com/aigent-ist/wissetty/issues).
+Ask questions on [Discord](https://discord.gg/2HmEMf9YKv). Report bugs and suggest features in [GitHub issues](https://github.com/aigentist/wissetty/issues).
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before you send a change. Report vulnerabilities as described in [SECURITY.md](SECURITY.md), not in a public issue. Everyone who takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 

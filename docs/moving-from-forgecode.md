@@ -4,7 +4,7 @@ Wissetty reads the settings of ForgeCode, so you can try it before you change an
 
 ## What is different from ForgeCode
 
-Compared with the last state of ForgeCode, commit `a22b49288` of 31 October 2026. Features that no longer exist are [listed below](#legacy-names-and-removed-features). Changes between versions of Wissetty are described in its [releases](https://github.com/aigent-ist/wissetty/releases).
+Compared with the last state of ForgeCode, commit `a22b49288` of 31 October 2026. Features that no longer exist are [listed below](#legacy-names-and-removed-features). Changes between versions of Wissetty are described in its [releases](https://github.com/aigentist/wissetty/releases).
 
 ### Shell
 
@@ -147,4 +147,4 @@ If you ran `wissetty config migrate`, your ForgeCode directory still holds every
 - **Wissetty still uses another directory after the copy:** `WISSETTY_CONFIG` or `FORGE_CONFIG` is set and takes precedence. Remove it from your shell configuration.
 - **`:` commands still start `forge`:** the ForgeCode plugin is still loaded in `.zshrc`, see [Switch the ZSH integration](#switch-the-zsh-integration).
 
-For other problems see [Troubleshooting](troubleshooting.md), or report them in [GitHub issues](https://github.com/aigent-ist/wissetty/issues).
+For other problems see [Troubleshooting](troubleshooting.md), or report them in [GitHub issues](https://github.com/aigentist/wissetty/issues).

@@ -166,7 +166,7 @@ A skill of your own with the same name replaces the built-in one.
 
 ### More skills, agents and commands
 
-[wissetty-extras](https://github.com/aigent-ist/wissetty-extras) has files that are useful in any project and that you can change as you like:
+[wissetty-extras](https://github.com/aigentist/wissetty-extras) has files that are useful in any project and that you can change as you like:
 
 - skills, for example to resolve merge conflicts or to work through review comments,
 - the agents `reviewer` and `test-writer`,

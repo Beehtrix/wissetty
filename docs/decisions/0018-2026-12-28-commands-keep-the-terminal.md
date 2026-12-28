@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-28
 - **Status:** in force
-- **Source:** [#216](https://github.com/aigent-ist/wissetty/issues/216)
+- **Source:** [#216](https://github.com/aigentist/wissetty/issues/216)
 
 ## Decision
 
