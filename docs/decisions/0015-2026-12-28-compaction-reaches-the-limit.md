@@ -31,4 +31,5 @@
 
 - When the limit cannot be reached, for example with a large system prompt, a compaction summarises all it may and waits until it can free a tenth of the limit again.
 - The results of one step are always sent in full, so a single step can still exceed the limit, or the window of the model.
+- New messages are counted with the plain estimate until the next answer. If it is too low, a request can exceed the limit: in a test with 1.7 times as many reported as estimated tokens, requests reached 105,000 tokens with a limit of 100,000.
 - The size after a compaction can be off until the next answer. If it was too low, the next request compacts again.
