@@ -8,27 +8,27 @@ After `max_requests_per_turn` or `max_tool_failure_per_turn` is reached, the age
 
 - The interface code in `crates/forge_main/src/ui.rs`: once the loop ends, the stream ends too, so "no" stops the agent and "yes" starts the only loop.
 - The rule that decides when `PendingTodosHandler` adds a reminder.
-- Known limit: `crates/forge_app/src/app.rs:192` saves the same conversation once more after the interrupt is sent. This local write ends long before a person has answered the question.
 
 ## Status
 
-- Done: three reviews; one blocking finding is left
-- Next: the user decides on the open question, then task 1
-- Open questions: skip the save in `crates/forge_app/src/app.rs:192` when `Orchestrator::run` succeeded? It repeats the last save of the loop and could, if it is delayed, overwrite a continued turn. Recommended: yes, and then remove the known limit.
+- Done: all tasks; all checks pass
+- Next: pull request
+- Open questions: none
 
 ## Implementation Plan
 
-- [ ] 1. Add three tests to `crates/forge_app/src/orch_spec/orch_spec.rs` and see them fail.
+- [x] 1. Add three tests to `crates/forge_app/src/orch_spec/orch_spec.rs` and see them fail.
   - All start with one open todo. They compare the number of requests and of interrupts with the expected values.
   - Request limit: with `max_requests_per_turn` of 2, a model that keeps calling a tool gets 2 requests and causes 1 interrupt.
   - Reminder at the request limit: with a limit of 1, a model that stops in its first answer gets 1 request and causes 1 interrupt, because the reminder asks for more work.
   - Tool failure limit: the runner allows 3 failures (`crates/forge_app/src/orch_spec/orch_runner.rs:138`), so failing calls of one tool give 3 requests and 1 interrupt.
-- [ ] 2. Stop the loop in `Orchestrator::run` in `crates/forge_app/src/orch.rs`. Depends on task 1, whose tests prove it.
+- [x] 2. Stop the loop in `Orchestrator::run` in `crates/forge_app/src/orch.rs`. Depends on task 1, whose tests prove it.
   - Keep the reason of the interruption in a local variable where the two interrupts are sent today (lines 401 and 431), instead of sending them there.
   - After the End hook (line 463), continue only when there is no reason yet and `request_count` is below the limit. When the hook added a message and the request limit is reached, the request limit becomes the reason. This also covers a model that stopped or asked a follow-up question in its last allowed request.
   - After the loop and its last save, send the interrupt if there is a reason, otherwise `TaskComplete` when `is_complete` is true, as today.
-- [ ] 3. Add one line on this to the section "Editing and terminal" of `docs/releases/v1.0.0.md`, which also lists fixes compared with ForgeCode.
-- [ ] 4. Run all checks of the `run-quality-check` skill, then remove this plan in the last commit.
+  - In `crates/forge_app/src/app.rs:192`, save the conversation only when `Orchestrator::run` failed. After a success the loop has just saved the same content, and a delayed second save could overwrite a continued turn.
+- [x] 3. Add one line on this to the section "Editing and terminal" of `docs/releases/v1.0.0.md`, which also lists fixes compared with ForgeCode.
+- [x] 4. Run all checks of the `run-quality-check` skill, then remove this plan in the last commit.
 
 ## Verification Criteria
 
@@ -40,6 +40,7 @@ After `max_requests_per_turn` or `max_tool_failure_per_turn` is reached, the age
 
 - The End hook still runs after a limit, so that the title is saved and the reminder is in the context if the user continues.
 - The interrupt is sent after the End hook and the save, so that a continued turn loads the complete conversation. This needs no change in the interface.
+- The repeated save after a successful run is removed. The user decided this after the third review, whose last blocking finding it resolves.
 - The request limit causes an interrupt only when there is more to do. A model that finishes in its last allowed request without a reminder ends normally, as today.
 - `docs/configuration.md` and `docs/troubleshooting.md` stay as they are, because they already describe the behaviour after the fix.
 
