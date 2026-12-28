@@ -13,9 +13,12 @@ fi"#;
 /// Replaces the generated text of the draft with the notes in
 /// `docs/releases/<tag>.md` on `main`, if that file exists. Without it the
 /// generated list of changes stays.
+///
+/// The tag is sent as well: a draft that is changed without it can lose its tag
+/// and get an `untagged-` name, and then the release workflow does not find it.
 const RELEASE_NOTES_SCRIPT: &str = r#"set -euo pipefail
 if gh api -H "Accept: application/vnd.github.raw+json" "repos/$GH_REPO/contents/docs/releases/$TAG.md?ref=main" > notes.md 2> error.txt; then
-  gh api -X PATCH "repos/$GH_REPO/releases/$RELEASE_ID" -F body=@notes.md --silent
+  gh api -X PATCH "repos/$GH_REPO/releases/$RELEASE_ID" -f tag_name="$TAG" -F body=@notes.md --silent
 elif grep -q "HTTP 404" error.txt; then
   echo "No notes for $TAG, keeping the generated text"
 else
