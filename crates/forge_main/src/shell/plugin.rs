@@ -120,6 +120,22 @@ mod tests {
         assert_eq!(actual, expected);
     }
 
+    /// Plugin managers such as zinit load the plugin inside a function, where
+    /// `typeset` without `-g` declares a local variable.
+    #[cfg(not(windows))]
+    #[test]
+    fn test_zsh_plugin_declares_global_variables() {
+        let fixture = Shell::Zsh.plugin().unwrap();
+
+        let actual = fixture
+            .lines()
+            .filter(|line| line.starts_with("typeset ") && !line.starts_with("typeset -g"))
+            .collect::<Vec<_>>();
+
+        let expected: Vec<&str> = vec![];
+        assert_eq!(actual, expected);
+    }
+
     /// `zle reset-prompt` moves up by the height of the prompt and erases the
     /// output of an action. Only widgets without output may call it.
     #[cfg(not(windows))]

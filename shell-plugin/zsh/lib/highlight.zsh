@@ -4,6 +4,11 @@
 # Style the conversation pattern with appropriate highlighting
 # Keywords in yellow, rest in default white
 
+# Declared globally, so that they survive when the plugin is loaded inside a
+# function, and with the types that zsh-syntax-highlighting uses
+typeset -gA ZSH_HIGHLIGHT_PATTERNS
+typeset -ga ZSH_HIGHLIGHT_HIGHLIGHTERS
+
 # Style tagged files
 ZSH_HIGHLIGHT_PATTERNS+=('@\[[^]]#\]' 'fg=cyan,bold')
 

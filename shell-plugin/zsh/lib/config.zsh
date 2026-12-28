@@ -1,45 +1,48 @@
 #!/usr/bin/env zsh
 
 # Configuration variables for wissetty plugin
-# Using typeset to keep variables local to plugin scope and prevent public exposure
+# `typeset -g` keeps them when a plugin manager loads the plugin inside a function
+# (zinit, zsh-defer).
 
 # Every public WISSETTY_* variable falls back to its FORGE_* name from before
 # the rename. FORGE_BIN only counts when it points to a wissetty binary, since
 # it may still be set for the original forge.
-typeset -h _WISSETTY_BIN="${WISSETTY_BIN:-wissetty}"
+typeset -gh _WISSETTY_BIN="${WISSETTY_BIN:-wissetty}"
 if [[ -z "$WISSETTY_BIN" && "${FORGE_BIN:t}" == wissetty* ]]; then
     _WISSETTY_BIN="$FORGE_BIN"
 fi
-typeset -h _WISSETTY_CONVERSATION_PATTERN=":"
-typeset -h _WISSETTY_MAX_COMMIT_DIFF="${WISSETTY_MAX_COMMIT_DIFF:-${FORGE_MAX_COMMIT_DIFF:-100000}}"
+typeset -gh _WISSETTY_CONVERSATION_PATTERN=":"
+typeset -gh _WISSETTY_MAX_COMMIT_DIFF="${WISSETTY_MAX_COMMIT_DIFF:-${FORGE_MAX_COMMIT_DIFF:-100000}}"
 
-typeset -h _WISSETTY_COMMANDS=""
+typeset -gh _WISSETTY_COMMANDS=""
 
 # Hidden variables to be used only via the ForgeCLI
-typeset -h _WISSETTY_CONVERSATION_ID
-typeset -h _WISSETTY_ACTIVE_AGENT
+typeset -gh _WISSETTY_CONVERSATION_ID
+typeset -gh _WISSETTY_ACTIVE_AGENT
 
 # Previous conversation ID for :conversation - (like cd -)
-typeset -h _WISSETTY_PREVIOUS_CONVERSATION_ID
+typeset -gh _WISSETTY_PREVIOUS_CONVERSATION_ID
 
 # Session-scoped model and provider overrides (set via :model / :m).
 # When non-empty, these are passed as --model / --provider to every wissetty
 # invocation for the lifetime of the current shell session.
-typeset -h _WISSETTY_SESSION_MODEL
-typeset -h _WISSETTY_SESSION_PROVIDER
+typeset -gh _WISSETTY_SESSION_MODEL
+typeset -gh _WISSETTY_SESSION_PROVIDER
 
 # Session-scoped reasoning effort override (set via :reasoning-effort / :re).
 # When non-empty, exported as WISSETTY_REASONING__EFFORT for every wissetty invocation.
-typeset -h _WISSETTY_SESSION_REASONING_EFFORT
+typeset -gh _WISSETTY_SESSION_REASONING_EFFORT
 
 # Terminal context capture settings
 # Master switch for terminal context capture (preexec/precmd hooks)
-typeset -h _WISSETTY_TERM="${WISSETTY_TERM:-${FORGE_TERM:-true}}"
+typeset -gh _WISSETTY_TERM="${WISSETTY_TERM:-${FORGE_TERM:-true}}"
 # Maximum number of commands to keep in the ring buffer (metadata: cmd + exit code)
-typeset -h _WISSETTY_TERM_MAX_COMMANDS="${WISSETTY_TERM_MAX_COMMANDS:-${FORGE_TERM_MAX_COMMANDS:-5}}"
+typeset -gh _WISSETTY_TERM_MAX_COMMANDS="${WISSETTY_TERM_MAX_COMMANDS:-${FORGE_TERM_MAX_COMMANDS:-5}}"
 # OSC 133 semantic prompt marker emission: "auto", "on", or "off"
-typeset -h _WISSETTY_TERM_OSC133="${WISSETTY_TERM_OSC133:-${FORGE_TERM_OSC133:-auto}}"
-# Ring buffer arrays for context capture
-typeset -ha _WISSETTY_TERM_COMMANDS=()
-typeset -ha _WISSETTY_TERM_EXIT_CODES=()
-typeset -ha _WISSETTY_TERM_TIMESTAMPS=()
+typeset -gh _WISSETTY_TERM_OSC133="${WISSETTY_TERM_OSC133:-${FORGE_TERM_OSC133:-auto}}"
+# Ring buffer arrays for context capture. ZSH 5.0 cannot declare and fill an
+# array in one command.
+typeset -gha _WISSETTY_TERM_COMMANDS _WISSETTY_TERM_EXIT_CODES _WISSETTY_TERM_TIMESTAMPS
+_WISSETTY_TERM_COMMANDS=()
+_WISSETTY_TERM_EXIT_CODES=()
+_WISSETTY_TERM_TIMESTAMPS=()
