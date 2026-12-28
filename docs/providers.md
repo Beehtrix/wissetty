@@ -111,6 +111,18 @@ With vLLM, Ollama, llama.cpp and Jan only `none` has an effect. With the other l
 
 Z.AI can only turn thinking on or off: `none` turns it off, the other levels have no effect. GLM-5.3 and GLM-5.4 always think, so `none` has no effect for them.
 
+Some providers let a model think by default, so Wissetty tells them when you choose `none`:
+
+| Provider | Models that are told |
+| --- | --- |
+| DeepSeek | all |
+| OpenCode Go | DeepSeek V4 Flash |
+| Requesty | models whose entry in the model list of Requesty names the effort `none`, except Claude |
+| GitHub Copilot | models for which GitHub lists the effort `none` |
+| NVIDIA | Nemotron 3 Ultra, Nemotron 3.5 Super VL and Nemotron 3.5 Bolt |
+
+Other models of these providers get no reasoning setting with `none`, so their own default applies and they may still think.
+
 An [agent](customization.md#define-an-agent) can have its own provider and model.
 
 ## Configure custom endpoints
