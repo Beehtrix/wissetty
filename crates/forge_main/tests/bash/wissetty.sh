@@ -38,9 +38,10 @@ if [ "$name" = "-p" ] && [ -e "$HOME/wait" ]; then
     exec sleep 30
 fi
 
-# `select command` prints the file `out-select-command` and so on
+# `select command` prints the file `out-select-command` and so on, and
+# `conversation stats` prints `out-conversation-stats`
 file="$HOME/out-$name"
-if [ "$name" = select ]; then
+if [ "$name" = select ] || [ "$1 $2" = "conversation stats" ]; then
     file="$file-$2"
 fi
 if [ -e "$file" ]; then

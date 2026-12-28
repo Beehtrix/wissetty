@@ -50,7 +50,7 @@ Text you type is sent to the agent. Commands start with `/` or `:`, and `!` runs
 | `/retry`, `/r` | Repeat the last request |
 | `/conversation-compact`, `/compact` | Shorten the conversation to free context |
 | `/conversation-rename <name>`, `/rename`, `/rn` | Name the current conversation |
-| `/conversation-rename <id> <name>` | Name the given conversation. Without text after the command, choose one and type its name. |
+| `/conversation-rename <id> <name>` | Name the given conversation. Without text after the command, choose one and edit its name. |
 | `/conversation-delete [id]`, `/delete` | Delete a conversation after a question. This cannot be undone. |
 | `/conversation-clone [id]`, `/clone` | Copy a conversation and continue in the copy |
 | `/copy` | Copy the last answer to the clipboard |

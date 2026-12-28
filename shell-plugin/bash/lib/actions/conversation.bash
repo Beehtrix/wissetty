@@ -137,13 +137,16 @@ _wissetty_action_conversation_rename() {
         if [[ -z "$conversation_id" ]]; then
             return 0
         fi
-        printf 'Enter new name: '
-        # Ctrl+D is no answer, even after typed text
-        read -r new_name </dev/tty || new_name=""
-        if [[ -z "$new_name" ]]; then
-            _wissetty_log error "No name provided, rename cancelled"
-            return 0
-        fi
+        # Put the command with the current name into the command line to edit it
+        local line title_pattern='^conversation +title +(.*)$'
+        while IFS= read -r line; do
+            if [[ "$line" =~ $title_pattern ]]; then
+                new_name="${BASH_REMATCH[1]}"
+                break
+            fi
+        done <<<"$("$_WISSETTY_BIN" conversation stats "$conversation_id" --porcelain </dev/null 2>/dev/null)"
+        _WISSETTY_PREFILL=":conversation-rename $conversation_id $new_name"
+        return 0
     elif [[ "$new_name" =~ $pattern ]]; then
         # Only a first word in the form of an ID selects another conversation
         conversation_id="${BASH_REMATCH[1]}"

@@ -428,7 +428,11 @@ fn test_rename_selects_the_conversation() {
     }
     let id = "0198C9A2-7f5e-7c31-9d4b-2f6a1e8b3c5d";
     let mut fixture = session()
-        .file("out-select-conversation", "picked")
+        .file("out-select-conversation", id)
+        .file(
+            "out-conversation-stats",
+            "conversation  id     x\nconversation  title  old  $(title) *",
+        )
         .start()
         .unwrap();
     let without_conversation = fixture
@@ -440,8 +444,8 @@ fn test_rename_selects_the_conversation() {
     fixture.run(&format!(":rename   {id}  spaced title "));
     let without_name = fixture.run(&format!(":rename {id}")).contains("Usage:");
     fixture.send(":conversation-rename\r");
-    fixture.wait_for("Enter new name: ");
-    fixture.send("typed title\r");
+    fixture.wait_for(&format!(":conversation-rename {id} old  $(title) *"));
+    fixture.send(" and new\r");
     fixture.wait_for_prompt();
     let actual = (
         without_conversation,
@@ -461,7 +465,7 @@ fn test_rename_selects_the_conversation() {
             vec!["c1".to_string(), "my  title".to_string()],
             vec![id.to_string(), "other title".to_string()],
             vec![id.to_string(), "spaced title".to_string()],
-            vec!["picked".to_string(), "typed title".to_string()],
+            vec![id.to_string(), "old  $(title) * and new".to_string()],
         ],
     );
     assert_eq!(actual, expected);

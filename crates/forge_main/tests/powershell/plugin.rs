@@ -319,7 +319,16 @@ fn test_every_action_calls_wissetty() {
 #[test]
 fn test_rename_chooses_the_conversation() {
     let id = "0c7d5a3e-1111-4222-8333-444455556666";
-    let Some(mut fixture) = session().start() else {
+    let Some(mut fixture) = session()
+        .answers(vec![
+            ("select conversation", id),
+            (
+                "conversation stats",
+                "conversation  id     x\nconversation  title  old  $(title) *",
+            ),
+        ])
+        .start()
+    else {
         return;
     };
     let inactive = fixture.run(":rename a b");
@@ -331,8 +340,8 @@ fn test_rename_chooses_the_conversation() {
     let unnamed = fixture.run(&format!(":conversation-rename {id}"));
     assert!(unnamed.contains("Usage: :conversation-rename"));
     fixture.send(":rename\r");
-    fixture.wait_for("Enter new name");
-    fixture.send("typed name\r");
+    fixture.wait_for(&format!(":conversation-rename {id} old  $(title) *"));
+    fixture.send(" and new\r");
     fixture.wait_for_prompt();
     let actual: Vec<String> = fixture
         .calls()
@@ -347,7 +356,7 @@ fn test_rename_chooses_the_conversation() {
         "id-1|a  b".to_string(),
         "id-1|id-3 c".to_string(),
         format!("{id}|c d"),
-        "id-9|typed name".to_string(),
+        format!("{id}|old  $(title) * and new"),
     ];
     assert_eq!(actual, expected);
 }

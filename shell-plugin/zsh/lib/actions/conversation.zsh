@@ -215,7 +215,6 @@ function _forge_action_copy() {
 function _forge_action_conversation_rename() {
     local new_name=""
     local conversation_id="$_WISSETTY_CONVERSATION_ID"
-    local REPLY
 
     # Spaces around the text must not hide an ID or become part of the name
     if [[ "$1" =~ "^[[:space:]]*(.*[^[:space:]])" ]]; then
@@ -230,13 +229,17 @@ function _forge_action_conversation_rename() {
         if [[ -z "$conversation_id" ]]; then
             return 0
         fi
-        echo -n "Enter new name: "
-        _forge_read_line
-        new_name="$REPLY"
-        if [[ -z "$new_name" ]]; then
-            _forge_log error "No name provided, rename cancelled"
-            return 0
-        fi
+        # Put the command with the current name into the command line to edit it
+        local line
+        for line in "${(@f)$($_WISSETTY_BIN conversation stats "$conversation_id" --porcelain </dev/null 2>/dev/null)}"; do
+            if [[ "$line" =~ "^conversation +title +(.*)$" ]]; then
+                new_name="${match[1]}"
+                break
+            fi
+        done
+        BUFFER=":conversation-rename $conversation_id $new_name"
+        CURSOR=${#BUFFER}
+        return 0
     elif [[ "$new_name" =~ "^([0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})([[:space:]]+(.*))?$" ]]; then
         # Only a first word in the form of an ID selects another conversation
         conversation_id="${match[1]}"
