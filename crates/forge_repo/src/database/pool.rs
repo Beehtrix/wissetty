@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use backon::{BlockingRetryable, ExponentialBuilder};
+use derive_setters::Setters;
 use diesel::prelude::*;
 use diesel::r2d2::{ConnectionManager, CustomizeConnection, Pool, PooledConnection};
 use diesel::sqlite::SqliteConnection;
@@ -15,7 +16,8 @@ pub const MIGRATIONS: EmbeddedMigrations = embed_migrations!("src/database/migra
 pub type DbPool = Pool<ConnectionManager<SqliteConnection>>;
 pub type PooledSqliteConnection = PooledConnection<ConnectionManager<SqliteConnection>>;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Setters)]
+#[setters(strip_option, into)]
 pub struct PoolConfig {
     pub max_size: u32,
     pub min_idle: Option<u32>,
@@ -80,7 +82,8 @@ impl DatabasePool {
         )
     }
 
-    /// Retries a blocking database pool operation with exponential backoff.
+    /// Retries a blocking database pool operation with exponential backoff. A
+    /// damaged database is not retried, because it stays damaged.
     fn retry_with_backoff<T>(
         max_retries: usize,
         message: &'static str,
@@ -94,6 +97,7 @@ impl DatabasePool {
                     .with_jitter(),
             )
             .sleep(std::thread::sleep)
+            .when(|error| !is_damaged(error))
             .notify(|err, dur| {
                 warn!(
                     error = %err,
@@ -229,7 +233,8 @@ impl TryFrom<PoolConfig> for DatabasePool {
 
         // Ensure the parent directory exists
         if let Some(parent) = config.database_path.parent() {
-            std::fs::create_dir_all(parent)?;
+            std::fs::create_dir_all(parent)
+                .with_context(|| format!("Failed to create the directory {}", parent.display()))?;
         }
 
         // Retry pool creation with exponential backoff to handle transient
@@ -240,6 +245,50 @@ impl TryFrom<PoolConfig> for DatabasePool {
             "Failed to create database pool, retrying",
             || Self::build_pool(&config),
         )
+        .map_err(|error| {
+            let path = config.database_path.display();
+            let message = if is_damaged(&error) {
+                format!(
+                    "The database {path} is damaged. To start with an empty one, move it to \
+                     another directory, together with the files next to it that have the same \
+                     name and end in -wal or -shm. Do not delete it, because it contains your \
+                     conversations"
+                )
+            } else {
+                format!(
+                    "Failed to open the database {path}. Close other Wissetty processes that may \
+                     be using it and check that you may write to the file and its directory"
+                )
+            };
+            error.context(message)
+        })
+    }
+}
+
+/// Returns whether SQLite reported that the database file is damaged. The pool
+/// passes on only the text of an error, not its code.
+fn is_damaged(error: &anyhow::Error) -> bool {
+    let error = format!("{error:#}");
+    error.contains("file is not a database") || error.contains("malformed")
+}
+
+/// Reads the schema once without the pool, which would try to open a damaged
+/// file again until its timeout.
+///
+/// # Errors
+/// Returns an error only if the file is damaged. The pool handles all others,
+/// such as a lock.
+fn check_damage(database_url: &str) -> Result<()> {
+    let result = SqliteConnection::establish(database_url)
+        .map_err(anyhow::Error::from)
+        .and_then(|mut connection| {
+            diesel::sql_query("SELECT count(*) FROM sqlite_master")
+                .execute(&mut connection)
+                .map_err(anyhow::Error::from)
+        });
+    match result {
+        Err(error) if is_damaged(&error) => Err(error),
+        _ => Ok(()),
     }
 }
 
@@ -247,6 +296,7 @@ impl DatabasePool {
     /// Builds the connection pool and runs migrations.
     fn build_pool(config: &PoolConfig) -> Result<Self> {
         let database_url = config.database_path.to_string_lossy().to_string();
+        check_damage(&database_url)?;
         let manager = ConnectionManager::<SqliteConnection>::new(&database_url);
 
         let mut builder = Pool::builder()
@@ -279,5 +329,87 @@ impl DatabasePool {
 
         debug!(database_path = %config.database_path.display(), "created connection pool");
         Ok(Self { pool, max_retries: config.max_retries })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant;
+
+    use pretty_assertions::assert_eq;
+    use tempfile::TempDir;
+
+    use super::*;
+
+    /// Returns the message for the user and the time until the error.
+    fn open_error(config: PoolConfig) -> (String, Duration) {
+        let start = Instant::now();
+        let error = DatabasePool::try_from(config).err().unwrap();
+        (error.to_string(), start.elapsed())
+    }
+
+    fn damaged_message(path: &Path) -> String {
+        format!(
+            "The database {} is damaged. To start with an empty one, move it to another \
+             directory, together with the files next to it that have the same name and end in \
+             -wal or -shm. Do not delete it, because it contains your conversations",
+            path.display()
+        )
+    }
+
+    #[test]
+    fn test_file_that_is_no_database_fails_without_retry() {
+        let home = TempDir::new().unwrap();
+        let path = home.path().join("test.db");
+        std::fs::write(&path, "no database ".repeat(1000)).unwrap();
+        let fixture = PoolConfig::new(path.clone());
+        let timeout = fixture.connection_timeout;
+
+        let (actual, elapsed) = open_error(fixture);
+
+        let expected = damaged_message(&path);
+        assert_eq!(actual, expected);
+        assert!(elapsed < timeout);
+    }
+
+    #[test]
+    fn test_malformed_database_fails_without_retry() {
+        let home = TempDir::new().unwrap();
+        let path = home.path().join("test.db");
+        drop(DatabasePool::try_from(PoolConfig::new(path.clone())).unwrap());
+        let mut content = std::fs::read(&path).unwrap();
+        // The schema starts after the file header of 100 bytes
+        content.iter_mut().skip(100).for_each(|byte| *byte = 0xff);
+        std::fs::write(&path, content).unwrap();
+        let fixture = PoolConfig::new(path.clone());
+        let timeout = fixture.connection_timeout;
+
+        let (actual, elapsed) = open_error(fixture);
+
+        let expected = damaged_message(&path);
+        assert_eq!(actual, expected);
+        assert!(elapsed < timeout);
+    }
+
+    #[test]
+    fn test_locked_database_names_the_file() {
+        let home = TempDir::new().unwrap();
+        let path = home.path().join("test.db");
+        let mut lock = SqliteConnection::establish(&path.to_string_lossy()).unwrap();
+        diesel::sql_query("BEGIN EXCLUSIVE")
+            .execute(&mut lock)
+            .unwrap();
+        let fixture = PoolConfig::new(path.clone())
+            .connection_timeout(Duration::from_millis(200))
+            .max_retries(0_usize);
+
+        let (actual, _) = open_error(fixture);
+
+        let expected = format!(
+            "Failed to open the database {}. Close other Wissetty processes that may be using it \
+             and check that you may write to the file and its directory",
+            path.display()
+        );
+        assert_eq!(actual, expected);
     }
 }

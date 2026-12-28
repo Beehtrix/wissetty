@@ -54,11 +54,19 @@ impl<
         + HttpInfra,
 > ForgeRepo<F>
 {
-    pub fn new(infra: Arc<F>) -> Self {
+    /// Creates the repositories and opens the conversation database.
+    ///
+    /// # Arguments
+    /// * `infra` - Infrastructure the repositories use
+    ///
+    /// # Errors
+    /// Returns an error if the database cannot be opened.
+    pub fn new(infra: Arc<F>) -> anyhow::Result<Self> {
         let env = infra.get_environment();
         let file_snapshot_service = Arc::new(ForgeFileSnapshotService::new(env.clone()));
-        let db_pool =
-            Arc::new(DatabasePool::try_from(PoolConfig::new(env.database_path())).unwrap());
+        let db_pool = Arc::new(DatabasePool::try_from(PoolConfig::new(
+            env.database_path(),
+        ))?);
         let conversation_repository = Arc::new(ConversationRepositoryImpl::new(
             db_pool.clone(),
             env.workspace_hash(),
@@ -76,7 +84,7 @@ impl<
         let agent_repository = Arc::new(ForgeAgentRepository::new(infra.clone()));
         let skill_repository = Arc::new(ForgeSkillRepository::new(infra.clone()));
         let validation_repository = LocalValidationRepository;
-        Self {
+        Ok(Self {
             infra,
             file_snapshot_service,
             conversation_repository,
@@ -86,7 +94,7 @@ impl<
             agent_repository,
             skill_repository,
             validation_repository,
-        }
+        })
     }
 }
 
