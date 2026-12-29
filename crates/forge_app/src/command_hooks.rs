@@ -66,7 +66,8 @@ fn hook_tool(call: &ToolCallFull) -> anyhow::Result<(ToolName, Value)> {
 }
 
 /// Runs a tool call between its `PreToolUse` and `PostToolUse` hooks. The tool
-/// does not run if the first ones block it.
+/// does not run if the first ones block it, and runs another command if they
+/// change it.
 ///
 /// # Arguments
 ///
@@ -74,16 +75,16 @@ fn hook_tool(call: &ToolCallFull) -> anyhow::Result<(ToolName, Value)> {
 /// * `agent` - Agent that calls the tool
 /// * `context` - Context of the call
 /// * `call` - The tool call
-/// * `run` - Runs the tool
+/// * `run` - Runs the tool, with the changed call if a hook changed it
 pub(crate) async fn call_with_hooks<S: CommandHookService + EnvironmentInfra>(
     services: &S,
     agent: &Agent,
     context: &ToolCallContext,
     call: &ToolCallFull,
-    run: impl Future<Output = anyhow::Result<ToolRun>>,
+    run: impl AsyncFnOnce(Option<ToolCallFull>) -> anyhow::Result<ToolRun>,
 ) -> ToolResult {
     let result = ToolResult::from(call.clone());
-    let (tool_name, tool_input) = match hook_tool(call) {
+    let (tool_name, mut tool_input) = match hook_tool(call) {
         Ok(tool) => tool,
         Err(err) => return result.failure(err),
     };
@@ -112,7 +113,13 @@ pub(crate) async fn call_with_hooks<S: CommandHookService + EnvironmentInfra>(
         return result.output(Ok(ToolOutput::hook_blocked(&reason)));
     }
 
-    let (mut result, is_executed) = match run.await {
+    let changed = pre.command.map(|command| {
+        if let Some(fields) = tool_input.as_object_mut() {
+            fields.insert("command".to_string(), command.into());
+        }
+        call.clone().arguments(tool_input.clone())
+    });
+    let (mut result, is_executed) = match run(changed).await {
         Ok(ToolRun::Executed(output)) => (result.output(Ok(output)), true),
         Ok(ToolRun::Denied(output)) => (result.output(Ok(output)), false),
         Err(err) => (result.failure(err), false),
@@ -299,14 +306,14 @@ mod tests {
     async fn call(
         services: &MockHooks,
         call: ToolCallFull,
-        run: impl Future<Output = anyhow::Result<ToolRun>>,
+        run: impl AsyncFnOnce(Option<ToolCallFull>) -> anyhow::Result<ToolRun>,
     ) -> ToolResult {
         let agent = Agent::new("muse", ProviderId::ANTHROPIC, ModelId::new("model"));
         let context = ToolCallContext::new(Default::default());
         call_with_hooks(services, &agent, &context, &call, run).await
     }
 
-    async fn executed() -> anyhow::Result<ToolRun> {
+    async fn executed(_changed: Option<ToolCallFull>) -> anyhow::Result<ToolRun> {
         Ok(ToolRun::Executed(ToolOutput::text("files")))
     }
 
@@ -326,13 +333,50 @@ mod tests {
     async fn test_blocked_tool_does_not_run() {
         let fixture = MockHooks::new([CommandHookOutcome::default().block("Not here")]);
 
-        let result = call(&fixture, shell_call(), async { panic!("The tool ran") }).await;
+        let result = call(&fixture, shell_call(), async |_| panic!("The tool ran")).await;
 
         let actual = (result, event_names(&fixture.events()));
         let expected = (
             ToolResult::from(shell_call()).output(Ok(ToolOutput::hook_blocked("Not here"))),
             vec!["pre"],
         );
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_changed_command_runs_and_reaches_the_post_hook() {
+        let mut actual = vec![];
+        for outcome in [
+            CommandHookOutcome::default().command("rtk ls"),
+            CommandHookOutcome::default(),
+        ] {
+            let fixture = MockHooks::new([outcome]);
+            let mut ran = None;
+            let result = call(&fixture, shell_call(), async |changed| {
+                ran = changed;
+                executed(None).await
+            })
+            .await;
+            let ran = ran.map(|call| ToolCatalog::try_from(call).unwrap());
+            let posted = fixture.events().into_iter().find_map(|event| match event {
+                CommandHookEvent::PostToolUse { tool_input, .. } => {
+                    Some(tool_input["command"].clone())
+                }
+                _ => None,
+            });
+            actual.push((result, ran, posted));
+        }
+
+        let result = ToolResult::from(shell_call()).output(Ok(ToolOutput::text("files")));
+        let changed = shell_call().arguments(json!({"command": "rtk ls"}));
+        let expected = vec![
+            (
+                result.clone(),
+                Some(ToolCatalog::try_from(changed).unwrap()),
+                Some(json!("rtk ls")),
+            ),
+            (result, None, Some(json!("ls"))),
+        ];
         assert_eq!(actual, expected);
     }
 
@@ -345,7 +389,7 @@ mod tests {
                 .context("after"),
         ]);
 
-        let result = call(&fixture, shell_call(), executed()).await;
+        let result = call(&fixture, shell_call(), executed).await;
 
         let actual = result.output.as_str().unwrap().to_string();
         let expected = "files\n\nRun the linter\nafter\n\nbefore";
@@ -356,9 +400,9 @@ mod tests {
     async fn test_hooks_get_the_normalized_call() {
         let fixture = MockHooks::default();
 
-        call(&fixture, shell_call(), executed()).await;
+        call(&fixture, shell_call(), executed).await;
         let mcp = ToolCallFull::new("mcp__github__search").arguments(json!({"q": "a"}));
-        call(&fixture, mcp, executed()).await;
+        call(&fixture, mcp, executed).await;
 
         let actual: Vec<_> = fixture
             .events()
@@ -386,15 +430,15 @@ mod tests {
     async fn test_post_hook_runs_only_after_a_successful_run() {
         let fixture = MockHooks::default();
 
-        call(&fixture, shell_call(), async {
+        call(&fixture, shell_call(), async |_| {
             Ok(ToolRun::Denied(ToolOutput::text("denied")))
         })
         .await;
-        call(&fixture, shell_call(), async {
+        call(&fixture, shell_call(), async |_| {
             Err(anyhow::anyhow!("failed"))
         })
         .await;
-        call(&fixture, shell_call(), async {
+        call(&fixture, shell_call(), async |_| {
             Ok(ToolRun::Executed(ToolOutput::text("error").is_error(true)))
         })
         .await;
@@ -408,7 +452,7 @@ mod tests {
     async fn test_wrong_arguments_fail_without_a_hook() {
         let fixture = MockHooks::default();
 
-        let result = call(&fixture, ToolCallFull::new("shell"), executed()).await;
+        let result = call(&fixture, ToolCallFull::new("shell"), executed).await;
 
         let actual = (result.is_error(), fixture.events());
         let expected = (true, vec![]);

@@ -278,7 +278,10 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
         if let Err(err) = Self::validate_tool_call(agent, &call.name) {
             return ToolResult::from(call).failure(err.into());
         }
-        let run = self.call_inner(call.clone(), context);
+        let run = async |changed: Option<ToolCallFull>| {
+            self.call_inner(changed.unwrap_or_else(|| call.clone()), context)
+                .await
+        };
         call_with_hooks(&*self.services, agent, context, &call, run).await
     }
 
