@@ -82,10 +82,12 @@ Use it with `wissetty --agent reviewer`, `/agent` or `:reviewer`.
 | `user_prompt` | Template for your prompts, optional. Without it the agent receives your message, or the text of a [custom command](#create-and-run-a-custom-command) with its parameters filled in. A template passes this text on with `{{event.value}}`, as in the example. |
 | `custom_rules` | Additional rules for the system prompt |
 | `reasoning` | `enabled`, `effort`, `max_tokens`, `exclude` |
-| `temperature`, `top_p`, `top_k`, `max_tokens` | Settings for the model |
-| `max_turns`, `max_requests_per_turn`, `max_tool_failure_per_turn` | Limits |
+| `temperature`, `top_p`, `top_k`, `max_tokens` | Settings for the model: `temperature` from 0 to 2, `top_p` from 0 to 1, `top_k` from 1 to 1000, `max_tokens` from 1 to 100000. A value outside the range makes the agent file invalid. |
+| `max_requests_per_turn`, `max_tool_failure_per_turn` | Limits |
 | `compact` | [Compaction settings](configuration.md#compact-shorten-long-conversations) for this agent. Values that you leave out come from the configuration. |
 | `tool_supported` | `false` for models without tool calls |
+
+A model, reasoning or limit setting in the agent file has priority over the same key in the [configuration](configuration.md). The configuration fills in the settings that the file leaves out. For example, an agent with `reasoning.enabled: true` reasons even when the configuration has `reasoning.enabled = false`.
 
 Tool names: `fs_search`, `read`, `write`, `patch`, `multi_patch`, `undo`, `remove`, `shell`, `fetch`, `followup`, `skill`, `plan`, `todo_write`, `todo_read`, `task`, `mcp_*` for all MCP tools, and the ID of another agent to call that agent. `*` stands for any text in a name. The old names `search` (for `fs_search`) and capitalized `Read`, `Write`, `Task` are still accepted. What every tool does is described in [Tools](tools.md).
 
