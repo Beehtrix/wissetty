@@ -18,6 +18,23 @@ use forge_domain::{AgentId, Effort, ModelId, TokenCount};
 use super::style::{PromptColor, PromptStyle};
 use crate::utils::humanize_number;
 
+/// Returns whether the prompt shows the icons of a Nerd Font.
+///
+/// `NERD_FONT` has priority over `USE_NERD_FONT`. The values `1` and `true`
+/// turn the icons on and any other value turns them off. An empty variable
+/// counts as not set, and without both variables the icons are on. The doctor
+/// scripts of the shell plugins follow the same rules.
+///
+/// # Arguments
+/// * `variable` - Looks up an environment variable.
+pub fn nerd_font_enabled(variable: impl Fn(&str) -> Option<String>) -> bool {
+    ["NERD_FONT", "USE_NERD_FONT"]
+        .into_iter()
+        .filter_map(variable)
+        .find(|value| !value.is_empty())
+        .is_none_or(|value| value == "1" || value == "true")
+}
+
 /// Shell prompt status displaying agent, model, token count and reasoning
 /// effort.
 ///
@@ -212,6 +229,34 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn test_nerd_font_enabled() {
+        let fixture = [
+            (None, None),
+            (Some("1"), None),
+            (Some("true"), None),
+            (Some("0"), None),
+            (Some(""), None),
+            (Some(""), Some("0")),
+            (None, Some("true")),
+            (Some("0"), Some("1")),
+            (Some("1"), Some("0")),
+        ];
+
+        let actual = fixture.map(|(nerd_font, use_nerd_font)| {
+            nerd_font_enabled(|name| {
+                match name {
+                    "NERD_FONT" => nerd_font,
+                    _ => use_nerd_font,
+                }
+                .map(str::to_string)
+            })
+        });
+
+        let expected = [true, true, true, false, true, false, true, false, true];
+        assert_eq!(actual, expected);
+    }
 
     #[test]
     fn test_rprompt_init_state() {

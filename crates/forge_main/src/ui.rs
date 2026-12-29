@@ -44,7 +44,7 @@ use crate::input::Console;
 use crate::model::{AppCommand, ForgeCommandManager, RenameTarget};
 use crate::porcelain::Porcelain;
 use crate::prompt::{ForgePrompt, get_git_branch};
-use crate::shell::{SetupOptions, Shell, ShellRPrompt, ShellSpec};
+use crate::shell::{SetupOptions, Shell, ShellRPrompt, ShellSpec, nerd_font_enabled};
 use crate::state::UIState;
 use crate::status_line::StatusLine;
 use crate::stream_renderer::{SharedSpinner, StreamingWriter};
@@ -4882,12 +4882,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
             None
         };
 
-        // Check if nerd fonts should be used (NERD_FONT or USE_NERD_FONT set to
-        // "1")
-        let use_nerd_font = std::env::var("NERD_FONT")
-            .or_else(|_| std::env::var("USE_NERD_FONT"))
-            .map(|val| val == "1")
-            .unwrap_or(true); // Default to true
+        let use_nerd_font = nerd_font_enabled(|name| std::env::var(name).ok());
 
         // Read terminal width from COLUMNS (propagated by the shell plugin)
         // so the rprompt can pick a compact or full-length reasoning effort

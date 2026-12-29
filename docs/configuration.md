@@ -194,7 +194,7 @@ These settings exist only as variables:
 | `WISSETTY_EDITOR` | `$EDITOR`, then `nano`, on Windows `notepad.exe` | Editor for prompts, the configuration file and hooks |
 | `WISSETTY_BANNER` | Wissetty logo | Text shown instead of the logo at the start |
 | `WISSETTY_LOG` | `forge=info` | [Log level](troubleshooting.md#collect-and-redact-logs), for example `forge=debug` |
-| `NERD_FONT`, `USE_NERD_FONT` | on | `0` shows no icons in the shell prompt |
+| `NERD_FONT`, `USE_NERD_FONT` | on | `1` or `true` shows icons in the shell prompt, any other value such as `0` hides them. An empty value counts as not set. `NERD_FONT` has priority. |
 | `SHELL` | `/bin/sh` | Shell that runs the agent's commands. On Windows it is `COMSPEC`. |
 
 The variables of the shell plugins are described in [ZSH integration](zsh.md#terminal-context), and `WISSETTY_PROMPT_LAYOUT` in [Status in your own prompt](prompt.md). The names from ForgeCode that start with `FORGE_` still work; `WISSETTY_` wins if both are set.
