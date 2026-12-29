@@ -213,7 +213,7 @@ An agent or command file that is invalid, for example because of an error in the
 
 ## Run your own commands with hooks
 
-A hook is a command that Wissetty runs at a fixed point, for example before every shell command. Unlike an instruction in `AGENTS.md`, it does not depend on the model. It can block the action or give the agent more information.
+A hook is a command that Wissetty runs at a fixed point, for example before every shell command. Unlike an instruction in `AGENTS.md`, it does not depend on the model. It can block the action, change a shell command or give the agent more information.
 
 | Event | Runs | A block |
 | --- | --- | --- |
@@ -301,6 +301,19 @@ The command gets a JSON object on standard input:
 
 `additionalContext` is text for the agent. A `Stop` hook can use it only together with a block. The decision `allow` does not skip a permission rule. Reasons and context are cut to 10,000 characters.
 
+A `PreToolUse` hook can also replace the command of the `shell` tool, for example to run it through a program that shortens the output:
+
+```json
+{ "hookSpecificOutput": { "updatedInput": { "command": "wrapper git status" } } }
+```
+
+- Only `command` can change. Other fields of the input can be left out or returned as they were. Any other change, or one for another tool or event, counts as a failed hook.
+- Every hook gets the original command. If several change it, the last one counts, and a block still stops the tool.
+- `PostToolUse` hooks get the command that ran.
+- The permission rules are checked for [both commands](security-and-privacy.md#commands-changed-by-a-hook).
+
+Tools that work this way and have been tried are in the [list of integrations](https://github.com/aigentist/wissetty-extras/blob/main/integrations/README.md).
+
 An event can have any number of hooks, as several entries in one `hooks` list or in several groups. They run one after another in the order of the file, those from the data directory before those of the project. The first block ends the event, and the hooks after it do not run.
 
 ### Hooks from Claude Code
@@ -308,7 +321,7 @@ An event can have any number of hooks, as several entries in one `hooks` list or
 The format is that of Claude Code, but not everything is supported:
 
 - Hooks with other events, other types than `command`, or the fields `if`, `args`, `shell`, `async` or `asyncRewake` are skipped with a warning. Other unknown fields are ignored.
-- The answers `ask`, `defer`, `updatedInput`, a changed tool output and `continue: false` count as a failed hook.
+- The answers `ask`, `defer`, a changed tool output, `continue: false` and an `updatedInput` that changes more than a shell command count as a failed hook.
 - MCP tools have other names, so change matchers such as `mcp__github__search`.
 
 ### List hooks

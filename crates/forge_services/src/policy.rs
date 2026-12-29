@@ -76,18 +76,47 @@ fn follow_operation_links(
     (followed != *operation).then_some(followed)
 }
 
-/// Returns the stricter decision of an operation as it was requested and of the
-/// same operation with its links followed.
+/// Returns the strictest decision of an operation as it was requested, of the
+/// same operation with its links followed, and of the forms of the operation
+/// that a hook put in its place. A changed form counts only if a rule matches
+/// it.
 fn decide(
     policies: &PolicyConfig,
     operation: &PermissionOperation,
     followed: Option<&PermissionOperation>,
+    changed: &[PermissionOperation],
 ) -> Permission {
     let engine = PolicyEngine::new(policies);
     let requested = engine.can_perform(operation);
-    match followed.map(|followed| engine.can_perform(followed)) {
-        Some(real) if real.restrictiveness() > requested.restrictiveness() => real,
-        _ => requested,
+    let others = followed
+        .map(|followed| engine.can_perform(followed))
+        .into_iter()
+        .chain(
+            changed
+                .iter()
+                .filter_map(|form| engine.find_permission(form)),
+        );
+    others.fold(requested, |strictest, other| {
+        if other.restrictiveness() > strictest.restrictiveness() {
+            other
+        } else {
+            strictest
+        }
+    })
+}
+
+/// Describes the command of a question. If a hook changed it, the question
+/// names the command that runs and the original one.
+fn describe_command(command: &str, changed: Option<&PermissionOperation>) -> String {
+    let original = shorten_command(command);
+    match changed {
+        Some(PermissionOperation::Execute { command, .. }) => {
+            format!(
+                "`{}` (changed by a hook from `{original}`)",
+                shorten_command(command)
+            )
+        }
+        _ => format!("`{original}`"),
     }
 }
 
@@ -247,13 +276,20 @@ where
     async fn check_operation_permission(
         &self,
         operation: &PermissionOperation,
+        changed: Option<&PermissionOperation>,
     ) -> anyhow::Result<PolicyDecision> {
         let (policies, path) = self.get_or_create_policies().await?;
 
         let base = self.infra.get_environment().cwd;
         let followed = follow_operation_links(operation, &base);
 
-        match decide(&policies, operation, followed.as_ref()) {
+        let changed_forms: Vec<_> = changed
+            .into_iter()
+            .flat_map(|form| [Some(form.clone()), follow_operation_links(form, &base)])
+            .flatten()
+            .collect();
+
+        match decide(&policies, operation, followed.as_ref(), &changed_forms) {
             Permission::Deny => Ok(PolicyDecision { allowed: false, path }),
             Permission::Allow => Ok(PolicyDecision { allowed: true, path }),
             Permission::Confirm => {
@@ -268,8 +304,8 @@ where
                     }
                     PermissionOperation::Execute { command, .. } => {
                         format!(
-                            "Run command: `{}`{location}. How would you like to proceed?",
-                            shorten_command(command)
+                            "Run command: {}{location}. How would you like to proceed?",
+                            describe_command(command, changed)
                         )
                     }
                     PermissionOperation::Fetch { message, .. } => {
@@ -463,7 +499,7 @@ mod tests {
         let actual = ["src/a.rs", "src/inside", "src/outside", "src/notes"].map(|path| {
             let operation = read_fixture(base.join(path), &base);
             let followed = follow_operation_links(&operation, &base);
-            decide(&file_policies_fixture(), &operation, followed.as_ref())
+            decide(&file_policies_fixture(), &operation, followed.as_ref(), &[])
         });
 
         let expected = [
@@ -472,6 +508,55 @@ mod tests {
             Permission::Confirm,
             Permission::Deny,
         ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_rules_for_the_original_and_the_changed_command_apply() {
+        let rule = |permission, command: &str| Policy::Simple {
+            permission,
+            rule: Rule::Execute(ExecuteRule { command: command.to_string(), dir: None }),
+        };
+        let allow = rule(Permission::Allow, "git push");
+        let fixture = [
+            vec![],
+            vec![allow.clone()],
+            vec![rule(Permission::Allow, "rtk git push")],
+            vec![rule(Permission::Deny, "git push")],
+            vec![allow.clone(), rule(Permission::Confirm, "rtk *")],
+            vec![allow, rule(Permission::Deny, "rtk *")],
+        ];
+
+        let actual = fixture.map(|rules| {
+            let policies = rules
+                .into_iter()
+                .fold(PolicyConfig::new(), PolicyConfig::add_policy);
+            let changed = [execute_fixture("rtk git push")];
+            decide(&policies, &execute_fixture("git push"), None, &changed)
+        });
+
+        let expected = [
+            Permission::Confirm,
+            Permission::Allow,
+            Permission::Confirm,
+            Permission::Deny,
+            Permission::Confirm,
+            Permission::Deny,
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_describe_command_names_both_commands() {
+        let fixture = execute_fixture("rtk git push");
+
+        let actual = [None, Some(&fixture)].map(|changed| describe_command("git push", changed));
+
+        let expected = [
+            "`git push`",
+            "`rtk git push` (changed by a hook from `git push`)",
+        ]
+        .map(str::to_string);
         assert_eq!(actual, expected);
     }
 

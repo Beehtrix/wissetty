@@ -497,9 +497,16 @@ pub trait PolicyService: Send + Sync {
     /// Check if an operation is allowed and handle user confirmation if needed
     /// Returns PolicyDecision with allowed flag and optional policy file path
     /// (only when created)
+    ///
+    /// # Arguments
+    ///
+    /// * `operation` - The operation that the agent asked for
+    /// * `changed` - The operation that runs instead, if a hook changed it. The
+    ///   rules that match it apply as well
     async fn check_operation_permission(
         &self,
         operation: &forge_domain::PermissionOperation,
+        changed: Option<&forge_domain::PermissionOperation>,
     ) -> anyhow::Result<PolicyDecision>;
 }
 
@@ -983,9 +990,10 @@ impl<I: Services> PolicyService for I {
     async fn check_operation_permission(
         &self,
         operation: &forge_domain::PermissionOperation,
+        changed: Option<&forge_domain::PermissionOperation>,
     ) -> anyhow::Result<PolicyDecision> {
         self.policy_service()
-            .check_operation_permission(operation)
+            .check_operation_permission(operation, changed)
             .await
     }
 }

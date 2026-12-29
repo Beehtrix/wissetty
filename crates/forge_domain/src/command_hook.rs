@@ -78,6 +78,30 @@ impl CommandHookEvent {
             Self::UserPromptSubmit { .. } | Self::Stop { .. } => None,
         }
     }
+
+    /// Returns the command from an `updatedInput`, or `None` if it is the same
+    /// as before.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the input asks for more than another command of the `shell`
+    /// tool.
+    fn changed_command(&self, updated: &Value) -> Result<Option<String>, &'static str> {
+        const ERROR: &str = "'updatedInput' can change only the command of the shell tool";
+        let Self::PreToolUse { tool_name, tool_input, .. } = self else {
+            return Err(ERROR);
+        };
+        let fields = updated.as_object().ok_or(ERROR)?;
+        let command = fields.get("command").and_then(Value::as_str).ok_or(ERROR)?;
+        let is_rest_unchanged = fields
+            .iter()
+            .all(|(name, value)| name == "command" || tool_input.get(name) == Some(value));
+        if tool_name.as_str() != "shell" || !is_rest_unchanged {
+            return Err(ERROR);
+        }
+        let is_changed = tool_input.get("command").and_then(Value::as_str) != Some(command);
+        Ok(is_changed.then(|| command.to_string()))
+    }
 }
 
 /// Data that a command hook reads as JSON from its standard input.
@@ -122,15 +146,18 @@ pub struct CommandHookOutcome {
     pub block: Option<String>,
     /// Text for the model
     pub context: Option<String>,
+    /// Command that the `shell` tool runs instead of the original one
+    pub command: Option<String>,
     /// Messages about hooks that failed or were skipped, for the user
     pub warnings: Vec<String>,
 }
 
 impl CommandHookOutcome {
-    /// Adds the result of the next hook.
+    /// Adds the result of the next hook. Its command replaces an earlier one.
     pub fn extend(&mut self, next: CommandHookOutcome) {
         self.block = self.block.take().or(next.block);
         self.context = join_texts([self.context.take(), next.context]);
+        self.command = next.command.or(self.command.take());
         self.warnings.extend(next.warnings);
     }
 
@@ -139,7 +166,7 @@ impl CommandHookOutcome {
         Self {
             block: self.block.map(|text| shorten(&text, MAX_TEXT_CHARS)),
             context: self.context.map(|text| shorten(&text, MAX_TEXT_CHARS)),
-            warnings: self.warnings,
+            ..self
         }
     }
 
@@ -291,17 +318,19 @@ impl CommandHook {
     ///
     /// # Arguments
     ///
+    /// * `event` - Event for which the command ran
     /// * `exit_code` - Exit code, or `None` if a signal ended the command
     /// * `stdout` - Standard output: a JSON object, or plain text
     /// * `stderr` - Standard error, which is the reason for exit code 2
     pub fn read_output(
         &self,
+        event: &CommandHookEvent,
         exit_code: Option<i32>,
         stdout: &str,
         stderr: &str,
     ) -> CommandHookOutcome {
         match exit_code {
-            Some(0) => self.read_stdout(stdout.trim()),
+            Some(0) => self.read_stdout(event, stdout.trim()),
             Some(2) => CommandHookOutcome::default().block(self.reason(stderr)),
             Some(code) => self.failure(&with_details(format!("exit code {code}"), stderr)),
             None => self.failure(&with_details("ended by a signal".to_string(), stderr)),
@@ -331,7 +360,7 @@ impl CommandHook {
         }
     }
 
-    fn read_stdout(&self, stdout: &str) -> CommandHookOutcome {
+    fn read_stdout(&self, event: &CommandHookEvent, stdout: &str) -> CommandHookOutcome {
         if !stdout.starts_with('{') {
             let is_context = self.kind == CommandHookKind::UserPromptSubmit && !stdout.is_empty();
             return CommandHookOutcome {
@@ -348,6 +377,13 @@ impl CommandHook {
         }
 
         let specific = output.hook_specific_output.unwrap_or_default();
+        let command = match specific.updated_input {
+            Some(updated) => match event.changed_command(&updated) {
+                Ok(command) => command,
+                Err(cause) => return self.failure(cause),
+            },
+            None => None,
+        };
         let is_blocked = output.decision == Some(Decision::Block)
             || specific.permission_decision == Some(PermissionDecision::Deny);
         let reason = specific
@@ -359,6 +395,7 @@ impl CommandHook {
             context: specific
                 .additional_context
                 .filter(|text| !text.trim().is_empty()),
+            command,
             warnings: Vec::new(),
         }
     }
@@ -567,9 +604,6 @@ impl HookOutput {
             Some(PermissionDecision::Defer) => return Some("the decision 'defer'"),
             Some(PermissionDecision::Allow | PermissionDecision::Deny) | None => {}
         }
-        if specific.updated_input.is_some() {
-            return Some("'updatedInput'");
-        }
         (specific.updated_tool_output.is_some() || specific.updated_mcp_tool_output.is_some())
             .then_some("a changed tool output")
     }
@@ -777,14 +811,15 @@ mod tests {
     #[test]
     fn test_exit_codes() {
         let fixture = hook("PreToolUse", json!({}));
+        let event = tool_event("shell");
 
         let actual = vec![
-            fixture.read_output(Some(0), "", "noise"),
-            fixture.read_output(Some(0), "plain text", ""),
-            fixture.read_output(Some(2), "", " not allowed \n"),
-            fixture.read_output(Some(2), "", ""),
-            fixture.read_output(Some(1), "", "broken"),
-            fixture.read_output(None, "", ""),
+            fixture.read_output(&event, Some(0), "", "noise"),
+            fixture.read_output(&event, Some(0), "plain text", ""),
+            fixture.read_output(&event, Some(2), "", " not allowed \n"),
+            fixture.read_output(&event, Some(2), "", ""),
+            fixture.read_output(&event, Some(1), "", "broken"),
+            fixture.read_output(&event, None, "", ""),
         ];
 
         let warning = |text: &str| CommandHookOutcome::default().warnings(vec![text.to_string()]);
@@ -808,7 +843,8 @@ mod tests {
         ]
         .map(|fields| hook("PreToolUse", fields));
 
-        let actual = fixture.map(|hook| hook.read_output(Some(1), "", "one\n  two\n"));
+        let actual =
+            fixture.map(|hook| hook.read_output(&tool_event("shell"), Some(1), "", "one\n  two\n"));
 
         let cut = "x".repeat(MAX_SHOWN_COMMAND_CHARS - 1);
         let expected = ["first".to_string(), cut].map(|command| {
@@ -822,7 +858,13 @@ mod tests {
     #[test]
     fn test_json_decisions() {
         let fixture = hook("PreToolUse", json!({}));
-        let read = |output: Value| fixture.read_output(Some(0), &output.to_string(), "");
+        let event = CommandHookEvent::PreToolUse {
+            tool_name: ToolName::new("shell"),
+            tool_input: json!({"command": "git push", "cwd": "/project"}),
+            tool_use_id: None,
+        };
+        let read = |output: Value| fixture.read_output(&event, Some(0), &output.to_string(), "");
+        let update = |input: Value| read(json!({"hookSpecificOutput": {"updatedInput": input}}));
 
         let actual = vec![
             read(json!({"decision": "block", "reason": "no"})),
@@ -835,12 +877,18 @@ mod tests {
                 "permissionDecision": "allow",
                 "additionalContext": "note",
             }})),
+            update(json!({"command": "rtk git push", "cwd": "/project"})),
+            update(json!({"command": "rtk git push"})),
+            update(json!({"command": "git push"})),
         ];
 
         let expected = vec![
             CommandHookOutcome::default().block("no"),
             CommandHookOutcome::default().block("denied"),
             CommandHookOutcome::default().context("note"),
+            CommandHookOutcome::default().command("rtk git push"),
+            CommandHookOutcome::default().command("rtk git push"),
+            CommandHookOutcome::default(),
         ];
         assert_eq!(actual, expected);
     }
@@ -848,17 +896,39 @@ mod tests {
     #[test]
     fn test_output_that_is_not_understood_blocks_when_configured() {
         let fixture = hook("PreToolUse", json!({"onFailure": "block"}));
+        let update =
+            |input: Value| json!({"hookSpecificOutput": {"updatedInput": input}}).to_string();
         let outputs = [
             json!({"continue": false}).to_string(),
             json!({"decision": "maybe"}).to_string(),
             json!({"hookSpecificOutput": {"permissionDecision": "ask"}}).to_string(),
             json!({"hookSpecificOutput": {"permissionDecision": "defer"}}).to_string(),
-            json!({"hookSpecificOutput": {"updatedInput": {}}}).to_string(),
+            update(json!({})),
+            update(json!("rtk ls")),
+            update(json!({"command": 1})),
+            update(json!({"command": "rtk ls", "cwd": "/other"})),
             json!({"hookSpecificOutput": {"updatedToolOutput": "x"}}).to_string(),
             "{broken".to_string(),
         ];
 
-        let actual = outputs.map(|output| fixture.read_output(Some(0), &output, "").block);
+        let other_event = CommandHookEvent::PostToolUse {
+            tool_name: ToolName::new("shell"),
+            tool_input: json!({"command": "ls"}),
+            tool_use_id: None,
+            tool_response: String::new(),
+        };
+        let changed = update(json!({"command": "rtk ls"}));
+
+        let mut actual = outputs
+            .map(|output| {
+                fixture
+                    .read_output(&tool_event("shell"), Some(0), &output, "")
+                    .block
+            })
+            .to_vec();
+        for event in [tool_event("read"), other_event] {
+            actual.push(fixture.read_output(&event, Some(0), &changed, "").block);
+        }
 
         assert!(actual.iter().all(Option::is_some), "{actual:?}");
     }
@@ -866,14 +936,16 @@ mod tests {
     #[test]
     fn test_plain_text_is_context_for_a_prompt() {
         let fixture = hook("UserPromptSubmit", json!({}));
-        let actual = fixture.read_output(Some(0), "branch: main\n", "");
+        let event = CommandHookEvent::UserPromptSubmit { prompt: "Hi".to_string() };
+        let actual = fixture.read_output(&event, Some(0), "branch: main\n", "");
         let expected = CommandHookOutcome::default().context("branch: main");
         assert_eq!(actual, expected);
     }
 
     #[test]
     fn test_outcomes_are_combined_and_shortened() {
-        let mut fixture = CommandHookOutcome::default().context("a");
+        let mut fixture = CommandHookOutcome::default().context("a").command("first");
+        fixture.extend(CommandHookOutcome::default().command("second"));
         fixture.extend(CommandHookOutcome::default().warnings(vec!["w".to_string()]));
         fixture.extend(
             CommandHookOutcome::default()
@@ -885,6 +957,7 @@ mod tests {
 
         let expected = CommandHookOutcome::default()
             .context("a\nb")
+            .command("second")
             .block(format!("{}…", "ż".repeat(MAX_TEXT_CHARS - 1)))
             .warnings(vec!["w".to_string()]);
         assert_eq!(actual, expected);

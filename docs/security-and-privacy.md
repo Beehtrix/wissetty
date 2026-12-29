@@ -121,11 +121,22 @@ policies:
 
 The rules do **not** cover:
 
-- [hooks](customization.md#run-your-own-commands-with-hooks): their commands run without a question. A hook can block a tool, but not allow what a rule denies.
+- [hooks](customization.md#run-your-own-commands-with-hooks): their commands run without a question. A hook can block a tool, but not allow what a rule denies. It can also [change a shell command](#commands-changed-by-a-hook).
 - undoing a change, plans written to `plans/`, skills and the task list
 - files you attach with `@[…]` and commands you run yourself with `!`
 
 The rules check the tool, not its effect. An allowed command can read a file that a `read` rule denies, and a search in a directory can show lines from such a file. Treat restricted mode as a safeguard against mistakes, not as a security boundary.
+
+### Commands changed by a hook
+
+A [hook](customization.md#what-a-hook-can-answer) can replace a shell command, for example `git push` with `wrapper git push`. The rules then work like this:
+
+- They decide about the original command, so your existing rules keep their meaning.
+- A rule that matches the changed command counts too, and the stricter decision wins.
+- If no rule matches the changed command, the decision about the original one applies. A hook can therefore replace an allowed command with one that no rule names. Use only hooks you trust.
+- A question names both commands. "Accept and Remember" saves the original one.
+
+The agent can also write such a command itself. Then there is no original command, and a `deny` for `git push*` does not match `wrapper git push`, but one for `*git push*` does. An `allow` for every command of a wrapper, such as `wrapper *`, allows whatever the wrapper can run.
 
 ## Data sent to providers and tools
 
