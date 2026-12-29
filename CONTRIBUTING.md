@@ -77,11 +77,11 @@ Release Drafter keeps a draft of the next release, starting at v1.0.0. To releas
 1. Review the version and the notes of the draft. Do not publish it by hand, because it has no binaries yet.
 2. Run the Release workflow on `main` with the tag of the draft.
 
-The workflow builds every binary, starts those that its runners can start, and uploads them with their SHA-256 sums. It publishes the draft only if every step succeeds.
+The workflow builds every binary, starts those that its runners can start, and uploads them with their SHA-256 sums. It publishes the draft only if every step succeeds, and then starts the npm workflow. Homebrew is updated by hand.
 
 ### npm
 
-The npm workflow publishes the binaries of a published release as `@wissetty/cli`. Run it on `main` with the tag of the release. It can be run again for the same tag, because it skips the packages that are already published.
+The npm workflow publishes the binaries of a published release as `@wissetty/cli`. The Release workflow starts it at the end. If it fails, the release on GitHub stays published: correct the cause and run the npm workflow on `main` with the tag of the release. It skips the packages that are already published.
 
 There is no npm token in this repository. Each of the eight packages has the workflow file `npm.yml` as its trusted publisher in the npm settings. npm can only trust a workflow for a package that exists, so the owner of the npm account `wissetty` publishes the first version by hand, with Node.js 24:
 

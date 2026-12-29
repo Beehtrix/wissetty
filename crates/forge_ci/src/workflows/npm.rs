@@ -7,9 +7,9 @@ const RELEASE_TAG: &str = "${{ inputs.tag }}";
 
 /// Generate the workflow that publishes the binaries of a release to npm.
 ///
-/// It is separate from the release, so a problem with npm cannot stop a
-/// release, and it can be run again for the same tag. The settings of the npm
-/// packages contain the file name of this workflow.
+/// The release starts it at the end. It is a separate workflow, so a problem
+/// with npm cannot stop a release, and it can be run again for the same tag.
+/// The settings of the npm packages contain the file name of this workflow.
 pub fn generate_npm_workflow() {
     let tag = WorkflowDispatchInput::default()
         .description("Tag of the published release, for example v1.0.0")

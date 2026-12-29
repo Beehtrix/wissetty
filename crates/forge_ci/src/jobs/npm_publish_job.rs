@@ -23,6 +23,27 @@ if [ "$actual" != "wissetty ${RELEASE_TAG#v}" ]; then
   exit 1
 fi"#;
 
+/// Create a job that starts the npm workflow for a published release
+///
+/// It starts the workflow instead of calling it, because npm checks the file
+/// name of the workflow that was started. `workflow_dispatch` is one of the few
+/// events that the token of a workflow can trigger.
+///
+/// # Arguments
+///
+/// * `release_tag` - Tag of the published release
+pub fn npm_start_job(release_tag: &str) -> Job {
+    Job::new("Start npm")
+        .permissions(Permissions::default().actions(Level::Write))
+        .add_step(
+            Step::new("Start npm")
+                .run(r#"gh workflow run npm.yml --ref main -f "tag=$RELEASE_TAG""#)
+                .add_env(("GH_TOKEN", "${{ secrets.GITHUB_TOKEN }}"))
+                .add_env(("GH_REPO", "${{ github.repository }}"))
+                .add_env(("RELEASE_TAG", release_tag)),
+        )
+}
+
 /// Create a job that publishes the binaries of a release to npm
 ///
 /// There is no npm token. npm trusts this workflow and checks its identity
