@@ -1,0 +1,17 @@
+---
+source: crates/forge_markdown_stream/src/lib.rs
+expression: actual
+---
+# IN ~/A
+
+cp ~/a ~/b ~/c d (https://e.f/~g) ~5 old
+
+• ~/h
+
+│ ~/i
+
+cp ~/j ~/k
+
+~/l
+
+~/m
