@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -19,6 +20,36 @@ const OUTPUT_GRACE_PERIOD: Duration = Duration::from_secs(1);
 
 /// Most bytes that are kept from each output stream of a command.
 const MAX_CAPTURED_BYTES: usize = 10 * 1024 * 1024;
+
+/// Variables that make common programs print colors although their output is
+/// not a terminal.
+const COLOR_VARIABLES: [(&str, &str); 6] = [
+    ("CLICOLOR_FORCE", "1"),
+    ("FORCE_COLOR", "true"),
+    ("SBT_OPTS", "-Dsbt.color=always"),
+    ("JAVA_OPTS", "-Dsbt.color=always"),
+    ("GIT_CONFIG_PARAMETERS", "'color.ui=always'"),
+    ("GREP_OPTIONS", "--color=always"),
+];
+
+/// Returns the color variables to add to the environment of a command.
+/// Variables of the user are kept, and a `NO_COLOR` that is not empty turns
+/// all of them off.
+///
+/// # Arguments
+/// * `user_variable` - Looks up a variable in the environment of the user.
+fn color_variables(
+    user_variable: impl Fn(&str) -> Option<OsString>,
+) -> Vec<(&'static str, &'static str)> {
+    if user_variable("NO_COLOR").is_some_and(|value| !value.is_empty()) {
+        return Vec::new();
+    }
+
+    COLOR_VARIABLES
+        .into_iter()
+        .filter(|(name, _)| user_variable(name).is_none())
+        .collect()
+}
 
 /// Service for executing shell commands
 #[derive(Clone, Debug)]
@@ -66,22 +97,7 @@ impl ForgeCommandExecutorService {
     ) -> Command {
         let mut command = self.shell_command(command_str, working_dir);
 
-        // Core color settings for general commands
-        command
-            .env("CLICOLOR_FORCE", "1")
-            .env("FORCE_COLOR", "true")
-            .env_remove("NO_COLOR");
-
-        // Language/program specific color settings
-        command
-            .env("SBT_OPTS", "-Dsbt.color=always")
-            .env("JAVA_OPTS", "-Dsbt.color=always");
-
-        // enabled Git colors
-        command.env("GIT_CONFIG_PARAMETERS", "'color.ui=always'");
-
-        // Other common tools
-        command.env("GREP_OPTIONS", "--color=always"); // GNU grep
+        command.envs(color_variables(|name| std::env::var_os(name)));
 
         // Configure the command for output
         command
@@ -510,6 +526,46 @@ mod tests {
 
     fn test_printer() -> Arc<StdConsoleWriter> {
         Arc::new(StdConsoleWriter::default())
+    }
+
+    #[test]
+    fn test_color_variables_without_user_variables() {
+        let fixture = |_: &str| None;
+
+        let actual = color_variables(fixture);
+
+        let expected = COLOR_VARIABLES.to_vec();
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_color_variables_keep_user_variables() {
+        let fixture = |name: &str| match name {
+            "JAVA_OPTS" => Some(OsString::from("-Xmx4g")),
+            "FORCE_COLOR" => Some(OsString::from("0")),
+            "NO_COLOR" => Some(OsString::new()),
+            _ => None,
+        };
+
+        let actual = color_variables(fixture);
+
+        let expected = vec![
+            ("CLICOLOR_FORCE", "1"),
+            ("SBT_OPTS", "-Dsbt.color=always"),
+            ("GIT_CONFIG_PARAMETERS", "'color.ui=always'"),
+            ("GREP_OPTIONS", "--color=always"),
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_color_variables_with_no_color() {
+        let fixture = |name: &str| (name == "NO_COLOR").then(|| OsString::from("1"));
+
+        let actual = color_variables(fixture);
+
+        let expected = Vec::new();
+        assert_eq!(actual, expected);
     }
 
     #[tokio::test]
