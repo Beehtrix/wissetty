@@ -315,18 +315,28 @@ where
         })
     }
 
-    async fn run_hook(&self, hook: &CommandHook, cwd: &Path, input: String) -> CommandHookOutcome {
+    async fn run_hook(
+        &self,
+        hook: &CommandHook,
+        input: &CommandHookInput,
+        json: String,
+    ) -> CommandHookOutcome {
         let output = self
             .infra
             .execute_command_with_input(
                 hook.command().to_string(),
-                cwd.to_path_buf(),
-                input,
+                input.cwd.clone(),
+                json,
                 hook.timeout(),
             )
             .await;
         match output {
-            Ok(output) => hook.read_output(output.exit_code, &output.stdout, &output.stderr),
+            Ok(output) => hook.read_output(
+                &input.event,
+                output.exit_code,
+                &output.stdout,
+                &output.stderr,
+            ),
             Err(err) => hook.failure(&format!("{err:#}")),
         }
     }
@@ -356,7 +366,7 @@ where
 
         for hook in hooks.iter().filter(|hook| hook.matches(&input.event)) {
             let next = match serde_json::to_string(&input) {
-                Ok(json) => self.run_hook(hook, &input.cwd, json).await,
+                Ok(json) => self.run_hook(hook, &input, json).await,
                 Err(err) => hook.failure(&err.to_string()),
             };
             outcome.extend(next);
