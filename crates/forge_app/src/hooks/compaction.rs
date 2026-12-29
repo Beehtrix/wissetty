@@ -359,11 +359,12 @@ mod tests {
             .retention_window(6_usize)
             .eviction_window(0.2);
         let mut actual = vec![];
-        for (limits, system) in [
-            (windows.clone().message_threshold(200_usize), 20_000),
-            (windows.clone().token_threshold(30_000_usize), 20_000),
-            // The system prompt alone exceeds the limit
-            (windows.clone().token_threshold(30_000_usize), 140_000),
+        for (limits, system, responses) in [
+            (windows.clone().message_threshold(200_usize), 20_000, 400),
+            (windows.clone().token_threshold(30_000_usize), 20_000, 400),
+            // The system prompt alone exceeds the limit. Every request then
+            // tries a compaction, so more responses would make the test slow
+            (windows.clone().token_threshold(30_000_usize), 140_000, 100),
         ] {
             let mut fixture = Run::new(limits, 1);
             fixture.conversation.context = Some(
@@ -371,7 +372,7 @@ mod tests {
                     .add_message(ContextMessage::system("s".repeat(system)))
                     .add_message(ContextMessage::user("Do the task", None)),
             );
-            let compactions = fixture.responses(400).await;
+            let compactions = fixture.responses(responses).await;
             // The second summary takes over the fixed text of the first one, so
             // the first gap can be shorter
             let shortest = intervals(&compactions).into_iter().skip(1).min().unwrap();
