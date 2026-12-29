@@ -307,6 +307,12 @@ pub struct ForgeConfig {
     #[serde(default)]
     pub research_subagent: bool,
 
+    /// Experimental: whether the main agent can start a fork with the `task`
+    /// tool. A fork is a subagent that starts with a copy of the
+    /// conversation. Defaults to `false`.
+    #[serde(default)]
+    pub fork_subagent: bool,
+
     /// Whether the wissetty agent has the `task` tool to delegate work to
     /// other agents. It never has the `sage` tool, with either value.
     #[serde(default)]

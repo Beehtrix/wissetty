@@ -72,6 +72,7 @@ mod tests {
             stream: None,
             response_format: None,
             initiator: None,
+            fork: false,
         };
 
         let request = Request::from(context);

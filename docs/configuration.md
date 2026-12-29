@@ -81,6 +81,7 @@ max_attempts = 5
 | `tool_timeout_secs` | `300` | Time limit for a tool call, including shell commands |
 | `subagents` | `true` | Let the agent delegate work to other agents |
 | `research_subagent` | `false` | Suggest `sage` to the model for delegated work |
+| `fork_subagent` | `false` | Experimental: let the agent start [forks](tools.md#forks-experimental), subagents that know the conversation so far |
 | `verify_todos` | `true` | Remind the agent of open items on its task list before it finishes |
 | `disable_hooks` | `false` | Do not run any [hooks](customization.md#run-your-own-commands-with-hooks) |
 | `use_forge_committer` | `true` | Set Wissetty as the committer in `wissetty commit` |

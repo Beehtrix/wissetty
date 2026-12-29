@@ -145,6 +145,20 @@ Hands work to another agent, which runs in its own context and returns its resul
 
 Which agents an agent can call is decided by its `tools` field: the [ID of another agent](customization.md#define-an-agent) listed there becomes a tool. The built-in `wissetty` agent receives `task` when [`subagents = true`](configuration.md#agent-behaviour) in the configuration.
 
+#### Forks (experimental)
+
+An agent started with `task` normally knows only the text of its task. With [`fork_subagent = true`](configuration.md#agent-behaviour) in the configuration, or `WISSETTY_FORK_SUBAGENT=true` for one start, `task` also takes the parameter `context`:
+
+- `fresh`, the default: the agent starts without the conversation, as described above.
+- `fork`: the agent is a copy of the current one. It has the same model and tools, knows the whole conversation and the files that were read, and returns only its last message.
+
+The model chooses the value, and it does not always choose well. You can ask for a fork in your prompt.
+
+- Only the main conversation can start a fork, and only of its own agent. A finished fork cannot be continued with `session_id`.
+- Every request of a fork contains the whole conversation. A prompt cache of the provider lowers the cost, but a fork of a long conversation still costs more than a fresh agent. If the conversation is near the limit for [compaction](configuration.md#compact-shorten-long-conversations), the fork may work with a summary.
+- Forks that run in parallel use the same directory and can change the same files.
+- Forks were tried with GLM and a local Qwen model, not yet with the models of Anthropic and OpenAI.
+
 ### Tools of MCP servers
 
 The tools of [MCP servers](mcp.md) join the built-in ones. Their names are `mcp_<server>_tool_<tool>`, in lower case with `_` in place of every other character. In `tools`, `mcp_*` gives an agent the tools of every server, and a name with a wildcard only those of one server. In restricted mode they are checked against the `mcp` rules.

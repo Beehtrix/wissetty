@@ -1,4 +1,4 @@
-use forge_domain::{ConversationId, InterruptionReason, ToolCallArgumentError, ToolName};
+use forge_domain::{AgentId, ConversationId, InterruptionReason, ToolCallArgumentError, ToolName};
 
 #[derive(thiserror::Error, Debug)]
 pub enum Error {
@@ -39,6 +39,29 @@ pub enum Error {
 
     #[error("Agent '{0}' not found")]
     AgentNotFound(forge_domain::AgentId),
+
+    #[error("Forks are turned off. Leave out `context` and describe the task completely")]
+    ForkDisabled,
+
+    #[error(
+        "The session '{id}' is a finished fork and cannot be continued. Leave out `session_id` to start a new agent"
+    )]
+    ForkFinished { id: ConversationId },
+
+    #[error(
+        "A fork always starts from this conversation. Leave out `session_id`, or use `context: \"fresh\"` to continue an earlier agent"
+    )]
+    ForkWithSession,
+
+    #[error(
+        "A fork runs the same agent as this conversation. Use `agent_id: \"{agent}\"` for a fork, or `context: \"fresh\"` for the agent '{requested}'"
+    )]
+    ForkWithOtherAgent { agent: AgentId, requested: String },
+
+    #[error(
+        "Only the main conversation can start a fork. Do the task yourself, or use `context: \"fresh\"` with a complete description"
+    )]
+    ForkInSubagent,
 
     #[error("Conversation '{id}' not found")]
     ConversationNotFound { id: ConversationId },

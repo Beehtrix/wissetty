@@ -16,15 +16,26 @@ When NOT to use the {{tool_names.task}} tool:
 - If you are searching for code within a specific file or set of 2-3 files, use the {{tool_names.read}} tool instead of the {{tool_names.task}} tool, to find the match more quickly
 - Other tasks that are not related to the agent descriptions above
 
+{{#if config.forkSubagent}}
+Choosing `context` (decide this before you write the task):
+- "fork": the task continues this conversation. The agent is a copy of you and already knows everything that was read, found, decided and discussed here. Use it to carry out a part of an agreed plan, to follow up on a finding, or whenever the task depends on decisions made here. Write only what to do. Do not repeat the background.
+- "fresh" (default): the task stands on its own. The agent knows only the text of the task. Use it for searches, research, lookups and other independent work, and for a review that should not be influenced by this conversation.
+- If you would have to retell decisions, findings or file contents from this conversation in the task, use "fork" instead of retelling them. A retelling costs time and loses details.
+- A fork needs your own agent_id and no `session_id`. A fork cannot start another fork, and it cannot be resumed when it is done.
+{{/if}}
 
 Usage notes:
 - `tasks` is a list of plain strings, not of objects. Each string starts one agent and holds its complete instructions, beginning with a short summary (3-5 words) of what the agent will do
 - Launch multiple agents concurrently whenever possible, to maximize performance; to do that, use a single message with multiple tool uses
 - When the agent is done, it will return a single message back to you. The result returned by the agent is not visible to the user. To show the user the result, you should send a text message back to the user with a concise summary of the result.
+{{#if config.forkSubagent}}
+- An agent that was started with `context` "fresh" can be resumed using the \`session_id\` parameter by passing the agent ID from a previous invocation. When resumed, the agent continues with its full previous context preserved. When NOT resuming, it needs a detailed task description with all necessary context.
+- When the agent is done, it will return a single message back to you along with its agent ID. You can use the ID of a "fresh" agent to resume it later if needed for follow-up work.
+{{else}}
 - Agents can be resumed using the \`session_id\` parameter by passing the agent ID from a previous invocation. When resumed, the agent continues with its full previous context preserved. When NOT resuming, each invocation starts fresh and you should provide a detailed task description with all necessary context.
 - When the agent is done, it will return a single message back to you along with its agent ID. You can use this ID to resume the agent later if needed for follow-up work.
+{{/if}}
 - Provide clear, detailed prompts so the agent can work autonomously and return exactly the information you need.
-- Agents with "access to current context" can see the full conversation history before the tool call. When using these agents, you can write concise prompts that reference earlier context (e.g., "investigate the error discussed above") instead of repeating information. The agent will receive all prior messages and understand the context.
 - The agent's outputs should generally be trusted
 - Clearly tell the agent whether you expect it to write code or just to do research (search, file reads, web fetches, etc.), since it is not aware of the user's intent
 - If the agent description mentions that it should be used proactively, then you should try your best to use it without the user having to ask for it first. Use your judgement.

@@ -319,6 +319,14 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
                 context = updated_context.clone();
             }
 
+            // Only the main conversation can be forked
+            let can_fork = self.config.fork_subagent
+                && !self.is_subagent
+                && context.initiator.as_deref() != Some("agent");
+            let tool_context = tool_context
+                .clone()
+                .fork_context(can_fork.then(|| Arc::new(context.clone())));
+
             self.send(ChatResponse::ContextUsage {
                 tokens: context.token_count(),
                 compaction_limit: self.agent.compact.token_threshold,

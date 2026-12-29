@@ -434,6 +434,10 @@ pub struct Context {
     /// Used for GitHub Copilot billing optimization.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub initiator: Option<String>,
+    /// Marks the copy of a conversation that a forked subagent works in. It
+    /// is stored, so that the fork is still known after it has finished.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fork: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub messages: Vec<MessageEntry>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

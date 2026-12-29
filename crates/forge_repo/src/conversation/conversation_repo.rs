@@ -816,6 +816,21 @@ mod tests {
     }
 
     #[test]
+    fn test_context_record_keeps_the_mark_of_a_fork() {
+        let fixture = [Context::default(), Context::default().fork(true)];
+
+        let actual = fixture.clone().map(|context| {
+            let json = serde_json::to_string(&ContextRecord::from(&context)).unwrap();
+            let record: ContextRecord = serde_json::from_str(&json).unwrap();
+            (json.contains("fork"), Context::try_from(record).unwrap())
+        });
+
+        let [plain, fork] = fixture;
+        let expected = [(false, plain), (true, fork)];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
     fn test_context_record_conversion_preserves_all_fields() {
         let tool_def = ToolDefinition::new("test_tool").description("A test tool");
 

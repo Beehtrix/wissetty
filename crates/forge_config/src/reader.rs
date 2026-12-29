@@ -497,4 +497,26 @@ mod tests {
 
         assert_eq!(actual.use_forge_committer, false);
     }
+
+    #[test]
+    fn test_fork_subagent_is_off_until_the_variable_turns_it_on() {
+        let read = || {
+            ConfigReader::default()
+                .read_defaults()
+                .read_env()
+                .build()
+                .unwrap()
+                .fork_subagent
+        };
+        let without = {
+            let _guard = EnvGuard::set_and_remove(&[], &["WISSETTY_FORK_SUBAGENT"]);
+            read()
+        };
+        let _guard = EnvGuard::set(&[("WISSETTY_FORK_SUBAGENT", "true")]);
+
+        let actual = [without, read()];
+
+        let expected = [false, true];
+        assert_eq!(actual, expected);
+    }
 }

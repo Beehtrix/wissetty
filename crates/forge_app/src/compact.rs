@@ -576,6 +576,7 @@ mod tests {
                 agent_id: agent_id.to_string(),
                 tasks: vec!["Research the code".to_string()],
                 session_id: None,
+                context: Default::default(),
             }))
         };
         // `Some(is_error)` for a call with a result, `None` without one

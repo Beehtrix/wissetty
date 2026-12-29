@@ -71,6 +71,11 @@
       "type": "boolean",
       "default": false
     },
+    "fork_subagent": {
+      "description": "Experimental: whether the main agent can start a fork with the `task`\ntool. A fork is a subagent that starts with a copy of the\nconversation. Defaults to `false`.",
+      "type": "boolean",
+      "default": false
+    },
     "fuzzy_search_fallback": {
       "description": "Reserved for a future local fuzzy-matching fallback in the patch tool.\nCurrently has no effect: when the search text is not found exactly, the\npatch fails and the file is left unchanged.",
       "type": "boolean",
