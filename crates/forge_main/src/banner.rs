@@ -2,7 +2,6 @@ use std::{fmt, io};
 
 use colored::Colorize;
 use forge_domain::env_var;
-use forge_tracker::VERSION;
 
 const BANNER: &str = include_str!("banner");
 
@@ -61,7 +60,7 @@ pub fn display(cli_mode: bool) -> io::Result<()> {
         .unwrap_or_else(|| BANNER.to_string());
 
     // Always show version
-    let version_label = ("Version:", VERSION);
+    let version_label = ("Version:", env!("CARGO_PKG_VERSION"));
 
     // Build tips based on mode
     let tips: Vec<(&str, &str)> = if cli_mode {

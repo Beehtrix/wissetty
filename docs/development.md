@@ -38,7 +38,16 @@ In a trial shell, both `wissetty` and the `:` commands use the tried build, so y
 | Option | Use |
 | --- | --- |
 | `--no-build` | Start the last successful build of this worktree |
+| `--reset` | Delete the trial data first, except the login |
 | `--data DIR` | Use another data directory than `~/.wissetty-dev` |
+
+You can change between the shells and the interactive mode at any time, also with several trials open. All of them share the login, the settings and the conversations.
+
+## See which build you are trying
+
+The script, the banner, `:info` and `wissetty --version` show the branch and the commit of a development build, for example `0.1.0-dev+feat/304-dev-script.7bc5fd2b`. Put the number of the issue into the name of the branch, then you see it here too.
+
+The commit is the last one before the build. Changes that were not committed yet are part of the build but not of the version. Requests to model providers and MCP servers never contain the branch or the commit.
 
 ## Work next to an agent
 
@@ -68,15 +77,23 @@ An empty data directory shows what a new user sees:
 scripts/dev.sh --data "$(mktemp -d)"
 ```
 
-## Delete the trial data
+To keep an experiment, give it a directory of its own, such as `--data ~/.wissetty-dev-test`. It needs its own login.
 
-End all trials, then delete the directory. The next trial needs a new login:
+## Reset the trial data
+
+End all trials first. This deletes the settings, conversations and everything else in `~/.wissetty-dev`, keeps the login of the provider and starts a new trial:
+
+```bash
+scripts/dev.sh zsh --reset
+```
+
+A reset does not undo what an agent changed in a project. To delete the login too, delete the directory:
 
 ```bash
 rm -r ~/.wissetty-dev
 ```
 
-Do the same when a trial fails because another branch has changed the database.
+Reset the data also when a trial fails because another branch has changed the database.
 
 ## Limits
 

@@ -34,6 +34,7 @@ The script builds the worktree that contains it and starts in the current direct
   - Start zsh with a temporary `ZDOTDIR`, bash with `--rcfile` and pwsh with `-NoProfile`. The temporary startup file puts the copy first in `PATH`, keeps the shell history in the temporary directory, so that the real history files stay unchanged, and loads the plugin and theme from the copy by its absolute path.
   - Print the data directory before the start.
 - [x] 2. In `crates/forge_main/build.rs`, watch `shell-plugin/`, so that a new plugin file is part of the next build.
+- [x] 4. After the first trial of the developer: `--reset` empties `~/.wissetty-dev` except the login, never a directory of `--data`. The version of a development build names the branch and commit, only where it is shown locally. The number of a pull request is left out, because it needs a request to GitHub and does not exist yet during most trials.
 - [x] 3. Write the manual for contributors, `docs/development.md`: first start and login, interactive mode and each shell, working next to an agent, `--no-build` and `--data`, a trial in another project, deleting the trial data, and the limits. Link it from `CONTRIBUTING.md` and `docs/README.md`. In `AGENTS.md`, add two lines: after a change that users can see, tell the developer the exact command and what to look at; for own trials use `--data` with a temporary directory, never the real data.
 
 ## Verification Criteria

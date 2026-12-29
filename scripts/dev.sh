@@ -8,12 +8,13 @@ set -euo pipefail
 
 usage() {
     cat <<'USAGE'
-Usage: scripts/dev.sh [zsh|bash|pwsh] [--no-build] [--data DIR]
+Usage: scripts/dev.sh [zsh|bash|pwsh] [--no-build] [--reset | --data DIR]
 
 Without a shell, starts the interactive mode in the current directory.
 
   zsh|bash|pwsh  start a clean shell with the plugin of this build
   --no-build     use the last successful build of this worktree
+  --reset        delete the trial data first, except the login
   --data DIR     use another data directory than ~/.wissetty-dev
 USAGE
 }
@@ -23,11 +24,12 @@ fail() {
     exit 1
 }
 
-shell="" build=true data="$HOME/.wissetty-dev"
+shell="" build=true reset=false data=""
 while (($#)); do
     case "$1" in
         zsh | bash | pwsh) shell="$1" ;;
         --no-build) build=false ;;
+        --reset) reset=true ;;
         --data)
             [[ -n "${2-}" ]] || fail "--data needs a directory"
             data="$2"
@@ -44,6 +46,9 @@ while (($#)); do
     esac
     shift
 done
+# Only the own directory of the trials is ever emptied
+! $reset || [[ -z "$data" ]] || fail "--reset cannot be used with --data"
+data="${data:-$HOME/.wissetty-dev}"
 [[ -z "$shell" ]] || command -v "$shell" >/dev/null || fail "$shell is not installed"
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -58,6 +63,7 @@ binary="$root/target/debug/wissetty"
 
 mkdir -p "$data"
 data="$(cd "$data" && pwd)"
+! $reset || find "$data" -mindepth 1 -maxdepth 1 ! -name .credentials.json -exec rm -rf {} +
 
 # The trial runs a copy, because the plugins start the program for every `:`
 # command and a build in the meantime would change it
@@ -73,6 +79,7 @@ done < <(compgen -e | grep -E '^_?(WISSETTY|FORGE)_' || true)
 export WISSETTY_CONFIG="$data" WISSETTY_BIN="$trial/bin/wissetty" DEV_TRIAL="$trial"
 export PATH="$trial/bin:$PATH"
 
+echo "Version: $("$WISSETTY_BIN" --version)"
 echo "Data directory: $data"
 case "$shell" in
     "")

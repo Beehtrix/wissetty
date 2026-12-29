@@ -29,7 +29,7 @@ Review snapshot changes with `cargo insta review` before you commit them.
 
 ## Pull requests
 
-- Branch from `main` and name the branch `feat/...` or `fix/...`.
+- Branch from `main` and name the branch `feat/...` or `fix/...`, with the number of the issue if there is one, such as `feat/304-topic`. Development builds show the branch in their version.
 - Write the title as `type: description`, following [Conventional Commits](https://www.conventionalcommits.org/). The title decides the section and the version in the draft of the next release:
 
   | Type | Section | Version |
