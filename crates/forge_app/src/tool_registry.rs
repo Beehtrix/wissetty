@@ -17,6 +17,7 @@ use strum::IntoEnumIterator;
 use tokio::time::timeout;
 
 use crate::agent_executor::AgentExecutor;
+use crate::command_hooks::{ToolRun, call_with_hooks};
 use crate::dto::ToolsOverview;
 use crate::error::Error;
 use crate::fmt::content::FormatContent;
@@ -138,12 +139,9 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
 
     async fn call_inner(
         &self,
-        agent: &Agent,
         input: ToolCallFull,
         context: &ToolCallContext,
-    ) -> anyhow::Result<ToolOutput> {
-        Self::validate_tool_call(agent, &input.name)?;
-
+    ) -> anyhow::Result<ToolRun> {
         tracing::info!(tool_name = %input.name, arguments = %input.arguments.clone().into_string(), "Executing tool call");
         let tool_name = input.name.clone();
 
@@ -175,7 +173,7 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
                 .await
                 .into_iter()
                 .collect::<anyhow::Result<Vec<_>>>()?;
-                return Ok(ToolOutput::from(outputs.into_iter()));
+                return Ok(ToolRun::Executed(ToolOutput::from(outputs.into_iter())));
             }
 
             let env = self.services.get_environment();
@@ -185,7 +183,7 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
 
             let operation = tool_input.to_policy_operation(env.cwd);
             if let Some(output) = denied_output(&*self.services, operation, context).await? {
-                return Ok(output);
+                return Ok(ToolRun::Denied(output));
             }
 
             // Validate tool modality support before execution
@@ -198,7 +196,8 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
             }
 
             let call = self.tool_executor.execute(tool_input, context);
-            call_with_timeout(&tool_name, self.tool_timeout()?, call).await
+            let output = call_with_timeout(&tool_name, self.tool_timeout()?, call).await?;
+            Ok(ToolRun::Executed(output))
         } else if self.agent_executor.contains_tool(&input.name).await? {
             // Handle agent delegation tool calls
             let agent_input = AgentInput::try_from(&input)?;
@@ -217,7 +216,7 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
             .await
             .into_iter()
             .collect::<anyhow::Result<Vec<_>>>()?;
-            Ok(ToolOutput::from(outputs.into_iter()))
+            Ok(ToolRun::Executed(ToolOutput::from(outputs.into_iter())))
         } else if let Some(server) = self.mcp_executor.find_server(&input.name).await? {
             // The arguments are shown only in restricted mode, where the user
             // may have to decide about the call
@@ -232,7 +231,7 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
 
             let operation = mcp_operation(&input.name, self.services.get_environment().cwd);
             if let Some(output) = denied_output(&*self.services, Some(operation), context).await? {
-                return Ok(output);
+                return Ok(ToolRun::Denied(output));
             }
 
             let config = self.services.read_trusted_mcp_config().await?;
@@ -256,23 +255,31 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
                     })
                     .await?;
             }
-            Ok(output)
+            Ok(ToolRun::Executed(output))
         } else {
             Err(Error::NotFound(input.name).into())
         }
     }
 
+    /// Runs a tool call and the command hooks around it.
+    ///
+    /// # Arguments
+    ///
+    /// * `agent` - Agent that calls the tool
+    /// * `context` - Context of the call
+    /// * `call` - The tool call
     pub async fn call(
         &self,
         agent: &Agent,
         context: &ToolCallContext,
         call: ToolCallFull,
     ) -> ToolResult {
-        let call_id = call.call_id.clone();
-        let tool_name = call.name.clone();
-        let output = self.call_inner(agent, call, context).await;
-
-        ToolResult::new(tool_name).call_id(call_id).output(output)
+        // A call that is not allowed fails without running a hook
+        if let Err(err) = Self::validate_tool_call(agent, &call.name) {
+            return ToolResult::from(call).failure(err.into());
+        }
+        let run = self.call_inner(call.clone(), context);
+        call_with_hooks(&*self.services, agent, context, &call, run).await
     }
 
     /// Returns the tools for a chat. Tools of MCP servers that are still

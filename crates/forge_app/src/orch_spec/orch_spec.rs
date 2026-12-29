@@ -1,8 +1,8 @@
 use forge_domain::{
-    ChatCompletionMessage, ChatResponse, Compact, Content, ContextMessage, EventValue,
-    FinishReason, Image, InputModality, InterruptionReason, Model, ModelId, ProviderId,
-    ReasoningConfig, Role, TokenCount, ToolCallArguments, ToolCallFull, ToolCallId, ToolOutput,
-    ToolResult, Usage,
+    ChatCompletionMessage, ChatResponse, ChatResponseContent, CommandHookEvent, CommandHookOutcome,
+    Compact, Content, ContextMessage, EventValue, FinishReason, Image, InputModality,
+    InterruptionReason, Model, ModelId, ProviderId, ReasoningConfig, Role, TokenCount,
+    ToolCallArguments, ToolCallFull, ToolCallId, ToolOutput, ToolResult, Usage,
 };
 use pretty_assertions::assert_eq;
 use serde_json::json;
@@ -1048,5 +1048,115 @@ async fn test_tool_image_is_sent_when_the_modalities_are_not_known() {
         vec!["[The image with ID 0 will be sent as an attachment in the next message]".to_string()],
         1,
     );
+    assert_eq!(actual, expected);
+}
+
+#[tokio::test]
+async fn test_blocked_followup_does_not_end_the_turn() {
+    let call = ToolCallFull::new("followup").arguments(json!({"question": "Which one?"}));
+    let result = ToolResult::from(call.clone()).output(Ok(ToolOutput::hook_blocked("Decide")));
+    let mut fixture = TestContext::default()
+        .mock_tool_call_responses(vec![(call.clone(), result)])
+        .mock_assistant_responses(vec![
+            ChatCompletionMessage::assistant("Asking").tool_calls(vec![call.into()]),
+            ChatCompletionMessage::assistant("Done").finish_reason(FinishReason::Stop),
+        ]);
+
+    fixture.run("Choose").await.unwrap();
+
+    let actual = fixture.output.requests.len();
+    let expected = 2;
+    assert_eq!(actual, expected);
+}
+
+/// Creates a turn with `answers` complete answers in which the first `blocks`
+/// runs of the stop hook block.
+fn stop_hook_fixture(answers: usize, blocks: usize) -> TestContext {
+    let answer =
+        ChatCompletionMessage::assistant(Content::full("Done")).finish_reason(FinishReason::Stop);
+    TestContext::default()
+        .mock_assistant_responses(vec![answer; answers])
+        .mock_stop_hooks(vec![
+            CommandHookOutcome::default().block("Run the tests");
+            blocks
+        ])
+}
+
+/// Returns the number of requests and `stop_hook_active` of every hook run.
+fn requests_and_stop_hooks(ctx: &TestContext) -> (usize, Vec<bool>) {
+    let events = ctx
+        .output
+        .stop_hook_events
+        .iter()
+        .filter_map(|event| match event {
+            CommandHookEvent::Stop { stop_hook_active, .. } => Some(*stop_hook_active),
+            _ => None,
+        })
+        .collect();
+    (ctx.output.requests.len(), events)
+}
+
+#[tokio::test]
+async fn test_stop_hook_keeps_the_agent_working() {
+    let mut fixture = stop_hook_fixture(2, 1);
+
+    fixture.run("Fix it").await.unwrap();
+
+    let last_message = fixture
+        .output
+        .requests
+        .last()
+        .and_then(|request| request.messages.last())
+        .and_then(|message| message.content())
+        .map(ToString::to_string);
+    let actual = (requests_and_stop_hooks(&fixture), last_message);
+    let expected = (
+        (2, vec![false, true]),
+        Some("<stop_hook><![CDATA[Run the tests]]></stop_hook>".to_string()),
+    );
+    assert_eq!(actual, expected);
+}
+
+#[tokio::test]
+async fn test_stop_hook_that_always_blocks_is_ignored_after_the_limit() {
+    let mut fixture = stop_hook_fixture(9, 20);
+
+    fixture.run("Fix it").await.unwrap();
+
+    let warnings = fixture
+        .output
+        .chat_responses
+        .iter()
+        .flatten()
+        .filter(|response| {
+            matches!(response, ChatResponse::TaskMessage { content: ChatResponseContent::ToolInput(title) }
+                if title.title == "Stop hook ignored after 8 continuations")
+        })
+        .count();
+    let actual = (requests_and_stop_hooks(&fixture).0, warnings);
+    let expected = (9, 1);
+    assert_eq!(actual, expected);
+}
+
+#[tokio::test]
+async fn test_stop_hook_does_not_run_at_the_request_limit() {
+    let mut fixture = stop_hook_fixture(1, 1);
+    fixture.agent = fixture.agent.max_requests_per_turn(1usize);
+
+    fixture.run("Fix it").await.unwrap();
+
+    let actual = requests_and_stop_hooks(&fixture);
+    let expected = (1, vec![]);
+    assert_eq!(actual, expected);
+}
+
+#[tokio::test]
+async fn test_stop_hook_does_not_run_for_a_subagent() {
+    let mut fixture = stop_hook_fixture(1, 1).is_subagent(true);
+
+    fixture.run("Fix it").await.unwrap();
+
+    let actual = requests_and_stop_hooks(&fixture);
+    let expected = (1, vec![]);
     assert_eq!(actual, expected);
 }

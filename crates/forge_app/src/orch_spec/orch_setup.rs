@@ -5,9 +5,9 @@ use chrono::{DateTime, Local};
 use derive_setters::Setters;
 use forge_config::ForgeConfig;
 use forge_domain::{
-    Agent, AgentId, Attachment, ChatCompletionMessage, ChatResponse, Context, Conversation,
-    Environment, Event, File, MessageEntry, Metrics, Model, ModelId, ProviderId, Role, Template,
-    ToolCallFull, ToolDefinition, ToolResult,
+    Agent, AgentId, Attachment, ChatCompletionMessage, ChatResponse, CommandHookEvent,
+    CommandHookOutcome, Context, Conversation, Environment, Event, File, MessageEntry, Metrics,
+    Model, ModelId, ProviderId, Role, Template, ToolCallFull, ToolDefinition, ToolResult,
 };
 
 use crate::ShellOutput;
@@ -25,6 +25,9 @@ pub struct TestContext {
     pub mock_tool_call_responses: Vec<(ToolCallFull, ToolResult)>,
     pub mock_assistant_responses: Vec<ChatCompletionMessage>,
     pub mock_shell_outputs: Vec<ShellOutput>,
+    /// Results of the stop hooks, in order. Without one the turn ends.
+    pub mock_stop_hooks: Vec<CommandHookOutcome>,
+    pub is_subagent: bool,
     pub templates: HashMap<String, String>,
     pub files: Vec<File>,
     pub env: Environment,
@@ -56,6 +59,8 @@ impl Default for TestContext {
             mock_assistant_responses: Default::default(),
             mock_tool_call_responses: Default::default(),
             mock_shell_outputs: Default::default(),
+            mock_stop_hooks: Default::default(),
+            is_subagent: false,
             templates: Default::default(),
             files: Default::default(),
             attachments: Default::default(),
@@ -103,6 +108,7 @@ pub struct TestOutput {
     pub conversation_history: Vec<Conversation>,
     pub chat_responses: Vec<anyhow::Result<ChatResponse>>,
     pub requests: Vec<Context>,
+    pub stop_hook_events: Vec<CommandHookEvent>,
 }
 
 impl TestOutput {

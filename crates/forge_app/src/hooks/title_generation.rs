@@ -124,8 +124,9 @@ mod tests {
     use std::time::Duration;
 
     use forge_domain::{
-        Agent, ChatCompletionMessage, Context, ContextMessage, Conversation, EventValue, ModelId,
-        ProviderId, Role, TextMessage, ToolCallContext, ToolCallFull, ToolResult,
+        Agent, ChatCompletionMessage, CommandHookInput, CommandHookOutcome, Context,
+        ContextMessage, Conversation, EventValue, ModelId, ProviderId, Role, TextMessage,
+        ToolCallContext, ToolCallFull, ToolResult,
     };
     use pretty_assertions::assert_eq;
 
@@ -156,6 +157,10 @@ mod tests {
 
         async fn update(&self, _conversation: Conversation) -> anyhow::Result<()> {
             Ok(())
+        }
+
+        async fn run_stop_hooks(&self, _input: CommandHookInput) -> CommandHookOutcome {
+            unreachable!("Not used in tests")
         }
     }
 

@@ -97,7 +97,7 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> AgentEx
         conversation_id: ConversationId,
     ) -> anyhow::Result<ToolOutput> {
         // Execute the request through the ForgeApp
-        let app = crate::ForgeApp::new(self.services.clone());
+        let app = crate::ForgeApp::new(self.services.clone()).is_subagent(true);
         let mut response_stream = app
             .chat(
                 agent_id.clone(),

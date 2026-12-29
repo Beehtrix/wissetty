@@ -43,6 +43,9 @@ pub enum Error {
     #[error("Conversation '{id}' not found")]
     ConversationNotFound { id: ConversationId },
 
+    #[error("Prompt blocked by a hook: {0}")]
+    PromptBlocked(String),
+
     #[error("No active provider configured")]
     NoActiveProvider,
 
