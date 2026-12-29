@@ -44,7 +44,7 @@ setopt PROMPT_SUBST
 RPROMPT='$(wissetty_prompt_info)'"${RPROMPT:+ $RPROMPT}"
 ```
 
-The single quotes matter: the function must run for every prompt. To place it next to the time, put `$(wissetty_prompt_info)` beside `%T` or `%*` in the existing value.
+Without the theme, ZSH prints `$(…)` as plain text unless `PROMPT_SUBST` is set, so keep the `setopt` line. The single quotes matter too: the function must run for every prompt. To place it next to the time, put `$(wissetty_prompt_info)` beside `%T` or `%*` in the existing value.
 
 **ZSH with oh-my-posh:** it sets `RPROMPT` again for every prompt and turns `PROMPT_SUBST` off, so add the finished text in a hook, after `oh-my-posh init`:
 
