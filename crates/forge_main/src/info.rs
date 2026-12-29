@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use colored::Colorize;
 use forge_api::{Conversation, Environment, ForgeConfig, Metrics, Role, Usage};
-use forge_tracker::VERSION;
 use num_format::{Locale, ToFormattedString};
 
 use crate::display_constants::markers;
@@ -280,7 +279,7 @@ impl From<&Environment> for Info {
 
         let mut info = Info::new()
             .add_title("ENVIRONMENT")
-            .add_key_value("Version", VERSION)
+            .add_key_value("Version", env!("CARGO_PKG_VERSION"))
             .add_key_value("Working Directory", format_path_for_display(env, &env.cwd))
             .add_key_value("Shell", env.shell.as_str())
             .add_key_value("Git Branch", branch_info)
