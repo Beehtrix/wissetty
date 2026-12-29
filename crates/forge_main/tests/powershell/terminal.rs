@@ -177,6 +177,7 @@ impl Session {
             child,
             home,
             prompts: 0,
+            sign: if self.theme { "\u{276f} " } else { "> " },
             seen: 0,
             _master: pair.master,
             _folder: folder,
@@ -195,6 +196,8 @@ pub struct Terminal {
     child: Box<dyn Child + Send + Sync>,
     home: PathBuf,
     prompts: usize,
+    /// End of the prompt, which the theme changes.
+    sign: &'static str,
     seen: usize,
     _master: Box<dyn MasterPty + Send>,
     _folder: TempDir,
@@ -238,7 +241,7 @@ impl Terminal {
         let mut output = String::new();
         loop {
             output.push_str(&self.wait_for("READY"));
-            let number = self.wait_for("> ").parse().unwrap_or_default();
+            let number = self.wait_for(self.sign).trim().parse().unwrap_or_default();
             if number > self.prompts {
                 self.prompts = number;
                 break;
