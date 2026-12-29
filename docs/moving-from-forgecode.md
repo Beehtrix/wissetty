@@ -44,7 +44,7 @@ Compared with the last state of ForgeCode, commit `a22b49288` of 31 October 2026
 
 ### Skills
 
-- Five [skills](customization.md#built-in-skills) are built in: `create-skill`, `create-agent`, `create-command`, `create-plan` and `execute-plan`.
+- Six [skills](customization.md#built-in-skills) are built in: `create-skill`, `create-agent`, `create-command`, `create-plan`, `execute-plan` and `customize-prompt`.
 
 ### Editing and terminal
 
