@@ -63,7 +63,7 @@ Names in parentheses are aliases. `<…>` is required and `[…]` is optional.
 | `conversation resume <id>` | Continue in the interactive mode |
 | `conversation show <id> [--md]` | Print the last answer, with `--md` as unformatted Markdown |
 | `conversation info <id>` | Show details |
-| `conversation stats <id>` | Show token usage and cost |
+| `conversation stats <id>` | Show token usage and cost of all requests of the conversation, without its subagents |
 | `conversation retry <id>` | Repeat the last request |
 | `conversation compact <id>` | Shorten the conversation |
 | `conversation clone <id>` | Copy the conversation |

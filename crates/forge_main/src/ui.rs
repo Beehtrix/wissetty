@@ -4629,18 +4629,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                 .add_key_value("Tool Calls", context.tool_call_count().to_string());
         }
 
-        // Add token usage if available
-        if let Some(usage) = conversation.usage().as_ref() {
-            info = info
-                .add_title("TOKEN")
-                .add_key_value("Prompt Tokens", usage.prompt_tokens.to_string())
-                .add_key_value("Completion Tokens", usage.completion_tokens.to_string())
-                .add_key_value("Total Tokens", usage.total_tokens.to_string());
-        }
-
-        if let Some(cost) = conversation.accumulated_cost() {
-            info = info.add_key_value("Cost", format!("${cost:.4}"));
-        }
+        info = info.extend(token_stats(&conversation));
 
         if porcelain {
             use convert_case::Case;
@@ -5017,6 +5006,29 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
     }
 }
 
+/// Returns the tokens and the cost of all requests of a conversation, or
+/// nothing when no usage is known.
+///
+/// # Arguments
+///
+/// * `conversation` - The conversation with the requests
+fn token_stats(conversation: &Conversation) -> Info {
+    let Some(usage) = conversation.accumulated_usage() else {
+        return Info::new();
+    };
+
+    let info = Info::new()
+        .add_title("TOKEN")
+        .add_key_value("Prompt Tokens", usage.prompt_tokens.to_string())
+        .add_key_value("Completion Tokens", usage.completion_tokens.to_string())
+        .add_key_value("Total Tokens", usage.total_tokens.to_string());
+
+    match usage.cost {
+        Some(cost) => info.add_key_value("Cost", format!("${cost:.4}")),
+        None => info,
+    }
+}
+
 /// Returns the title of a conversation as one line of text, or nothing when it
 /// has no title.
 ///
@@ -5065,12 +5077,47 @@ mod tests {
         assert_eq!(actual, expected);
     }
 
+    #[test]
+    fn test_token_stats_covers_all_requests() {
+        let answer = |prompt, total| {
+            MessageEntry::from(ContextMessage::assistant("Done", None, None, None)).usage(Usage {
+                prompt_tokens: TokenCount::Actual(prompt),
+                completion_tokens: TokenCount::Actual(100),
+                total_tokens: TokenCount::Actual(total),
+                cost: Some(0.01),
+                ..Usage::default()
+            })
+        };
+        let fixture = Conversation::generate().context(
+            Context::default()
+                .add_entry(answer(1000, 1100))
+                .add_entry(answer(2000, 2100)),
+        );
+
+        let actual = Porcelain::from(&token_stats(&fixture))
+            .into_long()
+            .skip(1)
+            .into_rows();
+
+        let expected = [
+            ["TOKEN", "prompt tokens", "3000"],
+            ["TOKEN", "completion tokens", "200"],
+            ["TOKEN", "total tokens", "3200"],
+            ["TOKEN", "cost", "$0.0200"],
+        ]
+        .map(|row| row.map(|cell| Some(cell.to_string())).to_vec())
+        .to_vec();
+        assert_eq!(actual, expected);
+    }
+
     // Note: Tests for confirm_delete_conversation are disabled because
     // ForgeSelect::confirm is not easily mockable in the current
     // architecture. The functionality is tested through integration tests
     // instead.
 
-    use forge_domain::{CommandHookConfig, CommandHookStatus, Skill};
+    use forge_domain::{
+        CommandHookConfig, CommandHookStatus, Context, MessageEntry, Skill, TokenCount, Usage,
+    };
     use pretty_assertions::assert_eq;
 
     use super::*;
