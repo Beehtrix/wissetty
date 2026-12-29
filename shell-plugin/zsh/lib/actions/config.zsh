@@ -82,8 +82,9 @@ function _forge_action_suggest_model() {
 
 # Action handler: Select model for the current session only.
 # Sets _WISSETTY_SESSION_MODEL and _WISSETTY_SESSION_PROVIDER in the shell environment
-# so that every subsequent wissetty invocation uses those values via --model /
-# --provider flags without touching the permanent global configuration.
+# so that every subsequent wissetty invocation uses those values via
+# WISSETTY_SESSION__MODEL_ID and WISSETTY_SESSION__PROVIDER_ID without touching
+# the permanent global configuration.
 function _forge_action_session_model() {
     local input_text="$1"
     echo

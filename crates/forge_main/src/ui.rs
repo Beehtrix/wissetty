@@ -2576,7 +2576,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
             }
             AppCommand::ConfigReload => {
                 self.writeln_title(TitleFormat::info(
-                    "No session overrides in REPL mode. Use :model to switch the active model.",
+                    "No session overrides in REPL mode. Use /model to switch the active model.",
                 ))?;
             }
             AppCommand::ReasoningEffort => {

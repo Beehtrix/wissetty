@@ -301,17 +301,14 @@ pub struct ForgeConfig {
     #[serde(default)]
     pub fuzzy_search_fallback: bool,
 
-    /// Whether the deep research agent is available.
-    ///
-    /// When set to `true`, the Sage agent is added to the agent list and
-    /// the `:sage` app command is enabled. Defaults to `false`.
+    /// Whether the `task` tool offers the Sage research agent to the other
+    /// agents. The Sage agent itself, the `:sage` command and agents with
+    /// `sage` in their tools work with both values. Defaults to `false`.
     #[serde(default)]
     pub research_subagent: bool,
 
-    /// Enables subagent support via the task tool; when true the wissetty agent
-    /// gains access to the `task` tool for delegating work to specialised
-    /// sub-agents, and the `sage` research-only agent tool is removed.
-    /// When false the `task` tool is disabled and `sage` is available instead.
+    /// Whether the wissetty agent has the `task` tool to delegate work to
+    /// other agents. It never has the `sage` tool, with either value.
     #[serde(default)]
     pub subagents: bool,
 

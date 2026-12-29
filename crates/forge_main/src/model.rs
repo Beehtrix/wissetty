@@ -662,9 +662,9 @@ pub enum AppCommand {
     #[command(visible_alias = "ask")]
     Sage,
 
-    /// Switch to "help" mode.
+    /// List all commands.
     /// This can be triggered with the '/help' command.
-    #[strum(props(usage = "Enable help mode for tool questions"))]
+    #[strum(props(usage = "List all commands with their short aliases"))]
     #[command(name = "help")]
     Help,
 
