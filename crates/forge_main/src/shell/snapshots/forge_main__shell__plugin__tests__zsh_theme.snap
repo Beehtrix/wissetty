@@ -30,10 +30,17 @@ function _forge_prompt_info() {
 }
 
 # Powerlevel10k segment "wissetty". Powerlevel10k replaces RPROMPT, so the user
-# adds the segment to its list of elements instead.
+# adds the segment to its list of elements instead. It builds segments only
+# before a new command line, which a `:` command does not start. The segment
+# therefore shows a variable that forge-accept-line updates.
 function prompt_wissetty() {
-    local info="$(wissetty_prompt_info)"
-    [[ -z "$info" ]] || p10k segment -t "${info# }"
+    _forge_update_p10k_status
+    p10k segment -e -c '$_WISSETTY_P10K_STATUS' -t '$_WISSETTY_P10K_STATUS'
+}
+
+function _forge_update_p10k_status() {
+    typeset -gh _WISSETTY_P10K_STATUS="$(wissetty_prompt_info)"
+    _WISSETTY_P10K_STATUS="${_WISSETTY_P10K_STATUS# }"
 }
 
 #!/usr/bin/env zsh

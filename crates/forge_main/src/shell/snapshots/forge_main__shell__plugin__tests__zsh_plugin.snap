@@ -912,6 +912,7 @@ function forge-accept-line() {
     _forge_osc133_emit "D;$action_status"
     _forge_osc133_emit "A"
     [[ "$BUFFER" != "$typed_buffer" ]] || _forge_reset
+    (( ! ${+_WISSETTY_P10K_STATUS} )) || _forge_update_p10k_status
     return $action_status
 }
 function _forge_get_commands() {
@@ -1057,6 +1058,10 @@ function _forge_prompt_info() {
     wissetty_prompt_info
 }
 function prompt_wissetty() {
-    local info="$(wissetty_prompt_info)"
-    [[ -z "$info" ]] || p10k segment -t "${info# }"
+    _forge_update_p10k_status
+    p10k segment -e -c '$_WISSETTY_P10K_STATUS' -t '$_WISSETTY_P10K_STATUS'
+}
+function _forge_update_p10k_status() {
+    typeset -gh _WISSETTY_P10K_STATUS="$(wissetty_prompt_info)"
+    _WISSETTY_P10K_STATUS="${_WISSETTY_P10K_STATUS# }"
 }

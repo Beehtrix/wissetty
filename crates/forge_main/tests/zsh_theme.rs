@@ -100,14 +100,12 @@ fn test_status_functions_with_plugin_or_theme() {
     // Stand-ins for the binary and for Powerlevel10k print how they are called
     let script = r#"
         status_stub() { print -r -- " $* $_WISSETTY_ACTIVE_AGENT" }
-        p10k() { print -r -- "p10k|${(j:|:)@}" }
+        p10k() { print -r -- "${(j:|:)@}|${(e)@[-1]}" }
         WISSETTY_BIN=status_stub
         for part in ${=2}; do eval "$($1 zsh $part)"; done
         _WISSETTY_ACTIVE_AGENT=sage
         wissetty_prompt_info
         _forge_prompt_info
-        prompt_wissetty
-        status_stub() { }
         prompt_wissetty
     "#;
 
@@ -115,7 +113,66 @@ fn test_status_functions_with_plugin_or_theme() {
         let Some(actual) = run_zsh(script, fixture, "C.UTF-8") else {
             return;
         };
-        let expected = " zsh rprompt sage\n zsh rprompt sage\np10k|segment|-t|zsh rprompt sage\n";
+        let expected = " zsh rprompt sage\n zsh rprompt sage\nsegment|-e|-c|$_WISSETTY_P10K_STATUS|-t|$_WISSETTY_P10K_STATUS|zsh rprompt sage\n";
         assert_eq!(actual, expected, "{fixture}");
     }
+}
+
+/// Returns what the doctor says about the right prompt, or nothing without ZSH.
+///
+/// # Arguments
+/// * `zshrc` - Startup file of the user
+fn doctor_right_prompt(zshrc: &str) -> Option<String> {
+    run_zsh("", "", "C.UTF-8")?;
+    let home = tempfile::tempdir().unwrap();
+    std::fs::write(home.path().join(".zshrc"), zshrc).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_wissetty"))
+        .args(["zsh", "doctor"])
+        .env("HOME", home.path())
+        .env("ZDOTDIR", home.path())
+        .env("WISSETTY_CONFIG", home.path())
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let text = console::strip_ansi_codes(&stdout);
+    let (_, section) = text.split_once("WISSETTY RIGHT PROMPT\n").unwrap();
+    Some(section.split("\n\n").next().unwrap().to_string())
+}
+
+#[test]
+fn test_doctor_checks_the_powerlevel10k_segment() {
+    let shown = "  [OK] Powerlevel10k shows the Wissetty status";
+    let missing = "  [WARN] Powerlevel10k does not show the Wissetty status
+  · Add the word wissetty to this list in ~/.p10k.zsh, then run: exec zsh
+  · POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS=(... wissetty)";
+    let own = "function prompt_forge() { p10k segment -t \"$(_forge_prompt_info)\" }";
+
+    for (fixture, expected) in [
+        ("", missing),
+        ("POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS=(status time)", missing),
+        ("POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS=(time wissetty)", shown),
+        ("POWERLEVEL9K_LEFT_PROMPT_ELEMENTS=(wissetty_joined)", shown),
+        // An own segment counts only when it is in a list
+        (own, missing),
+        (
+            &format!("{own}\nPOWERLEVEL9K_RIGHT_PROMPT_ELEMENTS=(forge)"),
+            shown,
+        ),
+    ] {
+        // The theme is loaded, but Powerlevel10k replaces its right prompt
+        let zshrc = format!("function p10k() {{ }}\n_WISSETTY_THEME_LOADED=1\n{fixture}");
+        let Some(actual) = doctor_right_prompt(&zshrc) else {
+            return;
+        };
+        assert_eq!(actual, expected, "{fixture:?}");
+    }
+}
+
+#[test]
+fn test_doctor_without_powerlevel10k() {
+    let Some(actual) = doctor_right_prompt("_WISSETTY_THEME_LOADED=1") else {
+        return;
+    };
+    let expected = "  [OK] Wissetty theme loaded";
+    assert_eq!(actual, expected);
 }
