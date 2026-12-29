@@ -28,6 +28,7 @@ Decisions that explain why the project is the way it is, in the order in which t
 | 0022 | 2026-12-29 | [Trials of a development build use a copy and their own data](0022-2026-12-29-development-trials.md) | in force | [#304](https://github.com/aigentist/wissetty/issues/304) |
 | 0023 | 2026-12-29 | [A hook can change a shell command](0023-2026-12-29-hooks-change-commands.md) | in force | [#254](https://github.com/aigentist/wissetty/issues/254) |
 | 0024 | 2026-12-29 | [Users place the status with a public function](0024-2026-12-29-status-in-own-prompt.md) | in force | [#313](https://github.com/aigentist/wissetty/issues/313) |
+| 0025 | 2026-12-30 | [Forked subagents are an experiment behind a setting](0025-2026-12-30-forked-subagents.md) | in force | [#293](https://github.com/aigentist/wissetty/issues/293) |
 
 ## Add a record
 
