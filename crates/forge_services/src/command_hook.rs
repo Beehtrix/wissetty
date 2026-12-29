@@ -6,7 +6,7 @@ use anyhow::Context;
 use bytes::Bytes;
 use forge_app::domain::{
     CommandHook, CommandHookConfig, CommandHookFile, CommandHookInput, CommandHookOutcome,
-    CommandHookStatus, McpTrustResponse,
+    CommandHookStatus,
 };
 use forge_app::{
     CommandHookService, CommandInfra, EnvironmentInfra, FileInfoInfra, FileReaderInfra,
@@ -32,6 +32,17 @@ enum TrustChoice {
     RejectAll,
     #[strum(to_string = "Review one by one")]
     Review,
+}
+
+/// Choices for one hook in the review.
+#[derive(Clone, Display)]
+enum ReviewChoice {
+    Accept,
+    Reject,
+    #[strum(to_string = "Skip to next")]
+    Next,
+    #[strum(to_string = "Back to previous")]
+    Previous,
 }
 
 /// Runs the commands from the `hooks.json` of the user and of the project.
@@ -177,19 +188,58 @@ where
             None => return Ok(HookAnswers::new()),
         }
 
+        self.review(path, hooks).await
+    }
+
+    /// Asks about one hook after the other. A skipped hook comes back until all
+    /// have an answer. Closing a question ends the review and keeps the answers
+    /// so far.
+    async fn review(
+        &self,
+        path: &Path,
+        hooks: &[(String, &CommandHook)],
+    ) -> anyhow::Result<HookAnswers> {
+        let count = hooks.len();
         let mut answers = HookAnswers::new();
-        for (index, (hash, hook)) in hooks.iter().enumerate() {
-            let answer = self
+        let mut index = 0;
+        while let Some((hash, hook)) = hooks.get(index) {
+            let mut choices = vec![ReviewChoice::Accept, ReviewChoice::Reject];
+            if count > 1 {
+                choices.extend([ReviewChoice::Next, ReviewChoice::Previous]);
+            }
+            let choice = self
                 .infra
                 .select_one_with_details(
-                    &format!("Run this hook? ({} of {})", index + 1, hooks.len()),
-                    &describe(path, hook),
-                    vec![McpTrustResponse::Accept, McpTrustResponse::Reject],
+                    &format!(
+                        "Hook {} of {count}, {} undecided. Run it?",
+                        index + 1,
+                        count - answers.len()
+                    ),
+                    &describe(path, hook, answers.get(hash).copied()),
+                    choices,
                 )
                 .await?;
-            // Closing one question ends the review and keeps the answers so far
-            let Some(answer) = answer else { break };
-            answers.insert(hash.clone(), answer == McpTrustResponse::Accept);
+            let accepted = match choice {
+                Some(ReviewChoice::Accept) => true,
+                Some(ReviewChoice::Reject) => false,
+                Some(ReviewChoice::Next) => {
+                    index = (index + 1) % count;
+                    continue;
+                }
+                Some(ReviewChoice::Previous) => {
+                    index = (index + count - 1) % count;
+                    continue;
+                }
+                None => break,
+            };
+            answers.insert(hash.clone(), accepted);
+            let next = (1..count).map(|step| (index + step) % count).find(|next| {
+                hooks
+                    .get(*next)
+                    .is_some_and(|(hash, _)| !answers.contains_key(hash))
+            });
+            let Some(next) = next else { break };
+            index = next;
         }
         Ok(answers)
     }
@@ -346,11 +396,18 @@ fn summarize(hooks: &[(String, &CommandHook)]) -> String {
     format!("{count} new or changed: {}", events.join(", "))
 }
 
-/// Returns everything about one hook, for its trust question.
-fn describe(path: &Path, hook: &CommandHook) -> String {
+/// Returns everything about one hook and the answer so far, for its trust
+/// question.
+fn describe(path: &Path, hook: &CommandHook, answer: Option<bool>) -> String {
+    let answer = match answer {
+        Some(true) => "accepted",
+        Some(false) => "rejected",
+        None => "none yet",
+    };
     let tools = hook.tools().map(|tools| format!(" ({tools})"));
     format!(
-        "Accept only if you trust this command and the scripts it runs. The scripts can change \
+        "Your answer: {answer}. Esc ends the review, hooks without an answer do not run.\n\
+         Accept only if you trust this command and the scripts it runs. The scripts can change \
          later without a new question.\n{}\n\n{}{}, timeout {}s, on failure: {}\n  {}",
         escape_invisible(&path.display().to_string().replace('\n', "\\n")),
         hook.kind(),
@@ -386,6 +443,7 @@ mod tests {
         files: Mutex<HashMap<PathBuf, String>>,
         /// Choices for the next questions. Without one, a question is closed.
         answers: Mutex<VecDeque<String>>,
+        messages: Mutex<Vec<String>>,
         prompts: Mutex<Vec<String>>,
         commands: Mutex<Vec<String>>,
     }
@@ -400,6 +458,7 @@ mod tests {
                 config: ForgeConfig::default(),
                 files: Default::default(),
                 answers: Default::default(),
+                messages: Default::default(),
                 prompts: Default::default(),
                 commands: Default::default(),
             }
@@ -539,10 +598,11 @@ mod tests {
 
         async fn select_one_with_details<T: Clone + std::fmt::Display + Send + 'static>(
             &self,
-            _message: &str,
+            message: &str,
             details: &str,
             options: Vec<T>,
         ) -> anyhow::Result<Option<T>> {
+            self.messages.lock().unwrap().push(message.to_string());
             self.prompts.lock().unwrap().push(details.to_string());
             let answer = self.answers.lock().unwrap().pop_front();
             Ok(answer.map(|answer| {
@@ -679,7 +739,8 @@ mod tests {
         let expected = [
             "3 hooks are new or changed: PreToolUse".to_string(),
             format!(
-                "Accept only if you trust this command and the scripts it runs. The scripts can \
+                "Your answer: none yet. Esc ends the review, hooks without an answer do not \
+                 run.\nAccept only if you trust this command and the scripts it runs. The scripts can \
                  change later without a new question.\n{}\n\nPreToolUse (*), timeout 600s, on \
                  failure: warn\n  first\n  \\u{{1b}}[2J",
                 path.display()
@@ -689,6 +750,52 @@ mod tests {
         assert_eq!(prompts.get(..2).unwrap(), expected);
         assert_eq!(ran, commands(&["first\n\u{1b}[2J", "third"]));
         assert_eq!(outcome, CommandHookOutcome::default());
+    }
+
+    /// Reviews three hooks and returns the questions and the commands that ran
+    async fn review(answers: &[&str]) -> (Vec<String>, Vec<String>) {
+        let answers = [&["Review one by one"], answers].concat();
+        let fixture = Arc::new(
+            MockInfra::new()
+                .answers(&answers)
+                .project_hooks(&["first", "second", "third"]),
+        );
+        let (_, ran, _) = run(&fixture).await;
+        let messages = fixture.messages.lock().unwrap().clone();
+        (messages.into_iter().skip(1).collect(), ran)
+    }
+
+    #[tokio::test]
+    async fn test_skipped_hook_comes_back_in_the_review() {
+        let actual = review(&["Skip to next", "Accept", "Reject", "Accept"]).await;
+
+        let expected = (
+            commands(&[
+                "Hook 1 of 3, 3 undecided. Run it?",
+                "Hook 2 of 3, 3 undecided. Run it?",
+                "Hook 3 of 3, 2 undecided. Run it?",
+                "Hook 1 of 3, 1 undecided. Run it?",
+            ]),
+            commands(&["first", "second"]),
+        );
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_review_goes_back_to_change_an_answer() {
+        let actual = review(&["Accept", "Back to previous", "Reject", "Accept", "Accept"]).await;
+
+        let expected = (
+            commands(&[
+                "Hook 1 of 3, 3 undecided. Run it?",
+                "Hook 2 of 3, 2 undecided. Run it?",
+                "Hook 1 of 3, 2 undecided. Run it?",
+                "Hook 2 of 3, 2 undecided. Run it?",
+                "Hook 3 of 3, 1 undecided. Run it?",
+            ]),
+            commands(&["second", "third"]),
+        );
+        assert_eq!(actual, expected);
     }
 
     #[tokio::test]
