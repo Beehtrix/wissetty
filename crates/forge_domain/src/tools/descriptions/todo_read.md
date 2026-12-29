@@ -9,4 +9,4 @@ Retrieves the current todo list for this coding session. Use this tool to check 
 
 ## Output
 
-Returns all current todos with their IDs, content, and status (`pending`, `in_progress`, `completed`). If no todos exist yet, returns an empty list.
+Returns all current todos with their content and status (`pending`, `in_progress`, `completed`). If no todos exist yet, returns an empty list.
