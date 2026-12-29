@@ -1,0 +1,26 @@
+---
+source: crates/forge_markdown_stream/src/lib.rs
+expression: actual
+---
+# IN *.RS
+
+all *.rs files, 2 * 3 = 6, _foo, *.a and italic bold
+
+∗ src/**/*.rs
+• *.toml
+
+│ SELECT * FROM t
+
+┌──────┬─────┐
+│ File │ Use │
+├──────┼─────┤
+│ *.rs │ one │
+├──────┼─────┤
+│ a.rs │ two │
+└──────┴─────┘
+
+SELECT * FROM _t
+
+────────────────────────────────────────────────────────────────────────────────
+
+*.md
