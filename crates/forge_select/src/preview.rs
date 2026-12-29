@@ -7,7 +7,9 @@ use std::{cmp, fmt};
 
 use bstr::ByteSlice;
 use console::measure_text_width;
-use crossterm::cursor::{Hide, MoveTo, MoveToColumn, MoveUp, Show};
+use crossterm::cursor::{
+    Hide, MoveDown, MoveToColumn, MoveUp, RestorePosition, SavePosition, Show,
+};
 use crossterm::event::{
     self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyEventKind,
     KeyModifiers, MouseEventKind,
@@ -121,29 +123,32 @@ fn preview_select_viewport_height(full_height: u16) -> u16 {
     full_height.saturating_sub(1).max(1)
 }
 
-fn reserve_inline_viewport_space(
-    stderr: &mut impl Write,
-    desired_height: u16,
-) -> io::Result<(u16, u16)> {
-    let (_, full_height) = terminal::size()?;
-    let reserved_height = if desired_height == u16::MAX {
+/// Returns the number of rows below the prompt that the selector uses.
+fn reserved_viewport_height(full_height: u16, desired_height: u16, has_preview: bool) -> u16 {
+    if has_preview {
         preview_select_viewport_height(full_height)
     } else {
-        max_select_viewport_height(full_height)
-            .max(select_viewport_height(full_height, desired_height))
-    };
+        desired_height.clamp(1, max_select_viewport_height(full_height))
+    }
+}
 
-    // Reserve space by scrolling the terminal, but leave the cursor on the
-    // original prompt row. The shell completion widget expects control to
-    // return on that same row so it can rewrite the current ZLE buffer.
+/// Makes room for the selector below the row of the cursor, which becomes the
+/// saved position. The terminal scrolls only when too few rows are left.
+fn reserve_viewport(stderr: &mut impl Write, reserved_height: u16) -> io::Result<()> {
     for _ in 0..reserved_height {
         queue!(stderr, Print("\r\n"))?;
     }
-    queue!(stderr, MoveUp(reserved_height), MoveToColumn(0))?;
-    stderr.flush()?;
-
-    let cursor_top_row = full_height.saturating_sub(reserved_height.max(1));
-    Ok((reserved_height, cursor_top_row))
+    // The shell expects the cursor on the row of its prompt when the selector
+    // ends, so that it can write the line again.
+    queue!(
+        stderr,
+        MoveUp(reserved_height),
+        MoveToColumn(0),
+        SavePosition,
+        viewport_move_to(0, 0),
+        Clear(ClearType::FromCursorDown),
+        RestorePosition
+    )
 }
 
 fn desired_select_viewport_height(
@@ -166,27 +171,31 @@ fn desired_select_viewport_height(
     .max(1)
 }
 
-fn viewport_move_to(x: u16, y: u16, top_row: u16) -> MoveTo {
-    MoveTo(x, top_row.saturating_add(y))
+/// Moves to a cell of the selector. It starts below the saved position, because
+/// the row of the prompt on the screen is unknown: asking the terminal for it
+/// needs stdout, which the shell captures.
+fn viewport_move_to(x: u16, y: u16) -> Print<String> {
+    Print(format!(
+        "{RestorePosition}{}{}",
+        MoveDown(y.saturating_add(1)),
+        MoveToColumn(x)
+    ))
 }
 
-fn restore_select_viewport(
-    stderr: &mut impl Write,
-    reserved_height: u16,
-    viewport_top_row: u16,
-) -> io::Result<()> {
-    let (_, full_height) = terminal::size()?;
-    let max_top_row = full_height.saturating_sub(reserved_height.max(1));
-    let viewport_top_row = viewport_top_row.min(max_top_row);
-
+fn clear_viewport(stderr: &mut impl Write, reserved_height: u16) -> io::Result<()> {
     for row_index in 0..reserved_height {
         queue!(
             stderr,
-            viewport_move_to(0, row_index, viewport_top_row),
+            viewport_move_to(0, row_index),
             Clear(ClearType::CurrentLine)
         )?;
     }
-    queue!(stderr, MoveTo(0, viewport_top_row.saturating_sub(1)))?;
+    Ok(())
+}
+
+fn restore_select_viewport(stderr: &mut impl Write, reserved_height: u16) -> io::Result<()> {
+    clear_viewport(stderr, reserved_height)?;
+    queue!(stderr, RestorePosition)?;
     stderr.flush()
 }
 
@@ -329,24 +338,8 @@ fn run_select_ui_values(options: SelectUiOptions) -> anyhow::Result<Option<Vec<S
     let guard = TerminalGuard::enter()?;
     let mut stderr = io::BufWriter::new(io::stderr());
     let prompt = prompt.unwrap_or_else(|| "❯ ".to_string());
-    let initial_matched_rows = matched_rows(&matcher);
-    // When there is a preview, reserve the maximum available viewport
-    // height upfront. Without this, the initial reservation (calculated with
-    // zero preview lines) is too small: once a preview renders it consumes the
-    // configured percentage of the reserved space and leaves only 1–2 rows for
-    // the list, even when many items match.
-    let initial_desired_height = if preview.is_some() {
-        u16::MAX
-    } else {
-        desired_select_viewport_height(
-            header_rows.len(),
-            initial_matched_rows.len(),
-            0,
-            preview_layout,
-        )
-    };
-    let (reserved_height, viewport_top_row) =
-        reserve_inline_viewport_space(&mut stderr, initial_desired_height)?;
+    queue!(stderr, MoveToColumn(0))?;
+    let mut reserved_height = 0;
     let mut selected_index = 0usize;
     let mut initial_raw = initial_raw;
     let mut initial_selection_applied = false;
@@ -418,6 +411,28 @@ fn run_select_ui_values(options: SelectUiOptions) -> anyhow::Result<Option<Vec<S
         };
 
         if needs_render {
+            // Between two drawings the cursor waits on the row of the prompt.
+            // When the window is resized, the terminal moves the cursor with
+            // the text, but not the saved position.
+            queue!(stderr, SavePosition)?;
+            // With a preview, the maximum is reserved from the start. Otherwise
+            // the preview would leave only 1–2 rows for the list.
+            let required_height = reserved_viewport_height(
+                terminal::size()?.1,
+                desired_select_viewport_height(
+                    header_rows.len(),
+                    matched_rows.len(),
+                    0,
+                    preview_layout,
+                ),
+                preview.is_some(),
+            );
+            // The list grows when the query matches more rows, but keeps its
+            // height when it matches fewer.
+            if required_height > reserved_height {
+                reserve_viewport(&mut stderr, required_height)?;
+                reserved_height = required_height;
+            }
             draw_preview_ui(
                 &mut stderr,
                 PreviewUi {
@@ -432,7 +447,6 @@ fn run_select_ui_values(options: SelectUiOptions) -> anyhow::Result<Option<Vec<S
                     preview_scroll_offset,
                     layout: preview_layout,
                     reserved_height,
-                    viewport_top_row,
                 },
             )?;
             needs_render = false;
@@ -506,11 +520,7 @@ fn run_select_ui_values(options: SelectUiOptions) -> anyhow::Result<Option<Vec<S
                         }
                         PickerAction::Accept => {
                             if mode == SelectMode::Multi && !queued_indices.is_empty() {
-                                restore_select_viewport(
-                                    &mut stderr,
-                                    reserved_height,
-                                    viewport_top_row,
-                                )?;
+                                restore_select_viewport(&mut stderr, reserved_height)?;
                                 drop(guard);
                                 let selected = queued_indices
                                     .iter()
@@ -521,21 +531,13 @@ fn run_select_ui_values(options: SelectUiOptions) -> anyhow::Result<Option<Vec<S
                             }
 
                             if let Some(row) = selected_row {
-                                restore_select_viewport(
-                                    &mut stderr,
-                                    reserved_height,
-                                    viewport_top_row,
-                                )?;
+                                restore_select_viewport(&mut stderr, reserved_height)?;
                                 drop(guard);
                                 return Ok(Some(vec![row.raw.clone()]));
                             }
                         }
                         PickerAction::Exit => {
-                            restore_select_viewport(
-                                &mut stderr,
-                                reserved_height,
-                                viewport_top_row,
-                            )?;
+                            restore_select_viewport(&mut stderr, reserved_height)?;
                             drop(guard);
                             return Ok(None);
                         }
@@ -582,6 +584,7 @@ fn run_select_ui_values(options: SelectUiOptions) -> anyhow::Result<Option<Vec<S
                     }
                 }
                 Event::Resize(_, _) => {
+                    reserved_height = 0;
                     needs_render = true;
                 }
                 _ => {}
@@ -870,7 +873,6 @@ struct PreviewUi<'a> {
     preview_scroll_offset: usize,
     layout: PreviewLayout,
     reserved_height: u16,
-    viewport_top_row: u16,
 }
 
 fn draw_preview_ui(stderr: &mut impl Write, ui: PreviewUi<'_>) -> anyhow::Result<()> {
@@ -886,9 +888,8 @@ fn draw_preview_ui(stderr: &mut impl Write, ui: PreviewUi<'_>) -> anyhow::Result
         preview_scroll_offset,
         layout,
         reserved_height,
-        viewport_top_row,
     } = ui;
-    let (width, full_height) = terminal::size()?;
+    let (width, _) = terminal::size()?;
     let width = width.max(20);
 
     let has_preview = !preview.is_empty();
@@ -900,8 +901,6 @@ fn draw_preview_ui(stderr: &mut impl Write, ui: PreviewUi<'_>) -> anyhow::Result
     // final visible row. The reservation already accounts for that safety row
     // when preview is enabled, so use all reserved rows here.
     let height = reserved_height.max(1);
-    let max_top_row = full_height.saturating_sub(height.max(1));
-    let top_offset = viewport_top_row.min(max_top_row);
     let header_height = 2u16.saturating_add(header_rows.len() as u16);
     let body_height = height.saturating_sub(header_height).max(1);
 
@@ -959,16 +958,10 @@ fn draw_preview_ui(stderr: &mut impl Write, ui: PreviewUi<'_>) -> anyhow::Result
         }
     }
 
-    for row_index in 0..reserved_height {
-        queue!(
-            stderr,
-            viewport_move_to(0, row_index, top_offset),
-            Clear(ClearType::CurrentLine)
-        )?;
-    }
+    clear_viewport(stderr, reserved_height)?;
     queue!(
         stderr,
-        viewport_move_to(0, 0, top_offset),
+        viewport_move_to(0, 0),
         SetAttribute(Attribute::Bold),
         SetForegroundColor(Color::AnsiValue(110)),
         Print(truncate_line(
@@ -980,7 +973,7 @@ fn draw_preview_ui(stderr: &mut impl Write, ui: PreviewUi<'_>) -> anyhow::Result
     )?;
     queue!(
         stderr,
-        viewport_move_to(2, 1, top_offset),
+        viewport_move_to(2, 1),
         SetForegroundColor(Color::AnsiValue(144)),
         Print(format!("{}/{}", matched_rows.len(), total_rows)),
         SetForegroundColor(Color::AnsiValue(59)),
@@ -996,7 +989,7 @@ fn draw_preview_ui(stderr: &mut impl Write, ui: PreviewUi<'_>) -> anyhow::Result
         if row_y < header_height {
             queue!(
                 stderr,
-                viewport_move_to(2, row_y, top_offset),
+                viewport_move_to(2, row_y),
                 SetAttribute(Attribute::Bold),
                 SetForegroundColor(Color::AnsiValue(109))
             )?;
@@ -1014,7 +1007,7 @@ fn draw_preview_ui(stderr: &mut impl Write, ui: PreviewUi<'_>) -> anyhow::Result
     for row_index in 0..list_height {
         queue!(
             stderr,
-            viewport_move_to(list_x, list_y + row_index, top_offset),
+            viewport_move_to(list_x, list_y + row_index),
             Clear(ClearType::CurrentLine)
         )?;
         let item_index = *scroll_offset + row_index as usize;
@@ -1025,7 +1018,7 @@ fn draw_preview_ui(stderr: &mut impl Write, ui: PreviewUi<'_>) -> anyhow::Result
             if is_selected {
                 queue!(
                     stderr,
-                    viewport_move_to(list_x, list_y + row_index, top_offset),
+                    viewport_move_to(list_x, list_y + row_index),
                     SetAttribute(Attribute::Bold),
                     SetForegroundColor(Color::AnsiValue(161)),
                     SetBackgroundColor(Color::AnsiValue(236)),
@@ -1039,7 +1032,7 @@ fn draw_preview_ui(stderr: &mut impl Write, ui: PreviewUi<'_>) -> anyhow::Result
             } else {
                 queue!(
                     stderr,
-                    viewport_move_to(list_x, list_y + row_index, top_offset),
+                    viewport_move_to(list_x, list_y + row_index),
                     SetForegroundColor(Color::AnsiValue(236)),
                     Print(marker),
                     ResetColor,
@@ -1057,7 +1050,7 @@ fn draw_preview_ui(stderr: &mut impl Write, ui: PreviewUi<'_>) -> anyhow::Result
                 for row_index in 0..body_height {
                     queue!(
                         stderr,
-                        viewport_move_to(divider_x, header_height + row_index, top_offset),
+                        viewport_move_to(divider_x, header_height + row_index),
                         Print("│")
                     )?;
                 }
@@ -1065,7 +1058,7 @@ fn draw_preview_ui(stderr: &mut impl Write, ui: PreviewUi<'_>) -> anyhow::Result
             PreviewPlacement::Bottom => {
                 queue!(
                     stderr,
-                    viewport_move_to(0, preview_y, top_offset),
+                    viewport_move_to(0, preview_y),
                     SetForegroundColor(Color::AnsiValue(59)),
                     Print("┌"),
                     Print("─".repeat(width.saturating_sub(2) as usize)),
@@ -1099,7 +1092,7 @@ fn draw_preview_ui(stderr: &mut impl Write, ui: PreviewUi<'_>) -> anyhow::Result
             {
                 queue!(
                     stderr,
-                    viewport_move_to(preview_x, y, top_offset),
+                    viewport_move_to(preview_x, y),
                     SetForegroundColor(Color::AnsiValue(59)),
                     Print("└"),
                     Print("─".repeat(preview_width.saturating_sub(2) as usize)),
@@ -1112,10 +1105,10 @@ fn draw_preview_ui(stderr: &mut impl Write, ui: PreviewUi<'_>) -> anyhow::Result
             let (content_x, content_width) = if layout.placement == PreviewPlacement::Bottom {
                 queue!(
                     stderr,
-                    viewport_move_to(preview_x, y, top_offset),
+                    viewport_move_to(preview_x, y),
                     SetForegroundColor(Color::AnsiValue(59)),
                     Print("│"),
-                    viewport_move_to(preview_x + preview_width.saturating_sub(1), y, top_offset),
+                    viewport_move_to(preview_x + preview_width.saturating_sub(1), y),
                     Print("│"),
                     ResetColor
                 )?;
@@ -1126,7 +1119,7 @@ fn draw_preview_ui(stderr: &mut impl Write, ui: PreviewUi<'_>) -> anyhow::Result
 
             queue!(
                 stderr,
-                viewport_move_to(content_x, y, top_offset),
+                viewport_move_to(content_x, y),
                 Print(" ".repeat(content_width as usize))
             )?;
             let line_index = if layout.placement == PreviewPlacement::Bottom {
@@ -1137,7 +1130,7 @@ fn draw_preview_ui(stderr: &mut impl Write, ui: PreviewUi<'_>) -> anyhow::Result
             if let Some(line) = preview_lines.get(line_index) {
                 queue!(
                     stderr,
-                    viewport_move_to(content_x, y, top_offset),
+                    viewport_move_to(content_x, y),
                     Print(truncate_line(line, content_width as usize))
                 )?;
             }
@@ -1155,7 +1148,6 @@ fn draw_preview_ui(stderr: &mut impl Write, ui: PreviewUi<'_>) -> anyhow::Result
                         viewport_move_to(
                             preview_x + preview_width.saturating_sub(indicator_width + 2),
                             y,
-                            top_offset,
                         ),
                         SetAttribute(Attribute::Reverse),
                         SetForegroundColor(Color::AnsiValue(144)),
@@ -1172,6 +1164,7 @@ fn draw_preview_ui(stderr: &mut impl Write, ui: PreviewUi<'_>) -> anyhow::Result
         }
     }
 
+    queue!(stderr, RestorePosition)?;
     stderr.flush()?;
     Ok(())
 }
@@ -1349,6 +1342,31 @@ mod tests {
         let fixture = 20;
         let actual = preview_select_viewport_height(fixture);
         let expected = 19;
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_reserved_viewport_height_is_only_what_the_list_needs() {
+        let fixture = [
+            (30, 6, false),
+            (30, 200, false),
+            (1, 6, false),
+            (30, 6, true),
+        ];
+        let actual = fixture
+            .map(|(full, desired, preview)| reserved_viewport_height(full, desired, preview));
+        let expected = [6, 28, 1, 29];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_viewport_is_placed_relative_to_the_prompt() {
+        let mut actual = Vec::new();
+        reserve_viewport(&mut actual, 2).unwrap();
+        queue!(actual, viewport_move_to(4, 1)).unwrap();
+        let expected = b"\r\n\r\n\x1b[2A\x1b[1G\x1b7\x1b8\x1b[1B\x1b[1G\x1b[J\x1b8\
+            \x1b8\x1b[2B\x1b[5G"
+            .to_vec();
         assert_eq!(actual, expected);
     }
 
