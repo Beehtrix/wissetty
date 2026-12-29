@@ -43,6 +43,8 @@ To have the status and your unchanged prompt on one line, set the variable in yo
 $env:WISSETTY_PROMPT_LAYOUT = 'inline'
 ```
 
+With `off` the theme leaves the prompt alone, and you [show the status where you want it](prompt.md), for example with Starship or oh-my-posh.
+
 ## Prompt with `:`
 
 Type a colon, a space and your question, or a command:

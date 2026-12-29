@@ -74,7 +74,9 @@ if ($last -lt 0) {
     if ($after) {
         Write-Result WARN 'Your profile changes keys or the prompt after the plugin' 'Move the wissetty block to the end of the profile'
     }
-    if ($theme) {
+    if ($env:WISSETTY_PROMPT_LAYOUT -eq 'off') {
+        Write-Result OK 'Your own prompt is used (WISSETTY_PROMPT_LAYOUT=off)'
+    } elseif ($theme) {
         Write-Result OK 'Status in the prompt is on'
     } else {
         Write-Result WARN 'Status in the prompt is off' 'To see agent, model and tokens, run: wissetty powershell setup'

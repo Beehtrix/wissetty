@@ -19,18 +19,16 @@ Get-Module Wissetty | ForEach-Object {
         function _wissetty_prompt {
             $succeeded = $?
             $exitCode = $global:LASTEXITCODE
-            $variables = (_wissetty_session_variables) + @{
-                _WISSETTY_CONVERSATION_ID = $ConversationId
-                _WISSETTY_ACTIVE_AGENT    = $ActiveAgent
-                COLUMNS                   = [string][Console]::WindowWidth
-            }
-            $status = "$(_wissetty_start $Executable powershell, rprompt $variables -Quiet)".Trim()
+            $off = $env:WISSETTY_PROMPT_LAYOUT -eq 'off'
+            $status = if (-not $off) { wissetty_prompt_info }
 
             # The prompt of the user can set the number itself
             _wissetty_add_prompt_lines (-$PromptLines)
+            $script:PromptLines = 0
             $global:LASTEXITCODE = $exitCode
             # Sets $? for the prompt that is called next
             if (-not $succeeded) { Write-Error 'failed' -ErrorAction Ignore }
+            if ($off) { return & $script:PreviousPrompt }
             $prompt = -join (& $script:PreviousPrompt)
             # Empty lines at the start of the prompt stay above the status
             $text = $prompt.TrimStart("`r", "`n")

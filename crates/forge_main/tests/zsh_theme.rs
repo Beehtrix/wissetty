@@ -91,6 +91,22 @@ fn test_inline_layout_keeps_the_prompt() {
 }
 
 #[test]
+fn test_layout_off_keeps_both_prompts() {
+    let script = r#"
+        PROMPT=$2 RPROMPT='%T'
+        WISSETTY_PROMPT_LAYOUT=off
+        eval "$($1 zsh plugin)"
+        eval "$($1 zsh theme)"
+        print -rn -- "$PROMPT|$RPROMPT"
+    "#;
+    let Some(actual) = run_zsh(script, "%m%# ", "C.UTF-8") else {
+        return;
+    };
+    let expected = "%m%# |%T";
+    assert_eq!(actual, expected);
+}
+
+#[test]
 fn test_sign_without_utf8() {
     check("", "C", &[("%m%# ", "%m\n%(!.#.%%) ")]);
 }
@@ -175,4 +191,16 @@ fn test_doctor_without_powerlevel10k() {
     };
     let expected = "  [OK] Wissetty theme loaded";
     assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_doctor_accepts_a_prompt_of_the_user() {
+    for fixture in ["", "function p10k() { }"] {
+        let zshrc = format!("WISSETTY_PROMPT_LAYOUT=off\n{fixture}");
+        let Some(actual) = doctor_right_prompt(&zshrc) else {
+            return;
+        };
+        let expected = "  [OK] Your own prompt is used (WISSETTY_PROMPT_LAYOUT=off)";
+        assert_eq!(actual, expected, "{fixture:?}");
+    }
 }

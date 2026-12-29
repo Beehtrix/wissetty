@@ -197,7 +197,7 @@ These settings exist only as variables:
 | `NERD_FONT`, `USE_NERD_FONT` | on | `0` shows no icons in the shell prompt |
 | `SHELL` | `/bin/sh` | Shell that runs the agent's commands. On Windows it is `COMSPEC`. |
 
-The variables of the shell plugins are described in [ZSH integration](zsh.md#terminal-context). The names from ForgeCode that start with `FORGE_` still work; `WISSETTY_` wins if both are set.
+The variables of the shell plugins are described in [ZSH integration](zsh.md#terminal-context), and `WISSETTY_PROMPT_LAYOUT` in [Status in your own prompt](prompt.md). The names from ForgeCode that start with `FORGE_` still work; `WISSETTY_` wins if both are set.
 
 Wissetty also reads `.env` files, in the current directory and in all directories above it. The closest file wins, and variables that are already set are not changed.
 
