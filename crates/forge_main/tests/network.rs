@@ -281,6 +281,28 @@ fn test_piped_text_is_sent_as_prompt() {
 }
 
 #[test]
+fn test_commit_preview_uses_the_piped_diff() {
+    let fixture = tempfile::tempdir().unwrap();
+    fixture_config(fixture.path()).unwrap();
+    let proxy = RecordingProxy::start().unwrap();
+
+    // Without a repository there are no other changes that could be described
+    run_with_input(&["commit", "--preview"], "", fixture.path(), &proxy).unwrap();
+    let without_diff = proxy.take_targets();
+    run_with_input(
+        &["commit", "--preview"],
+        "diff --git a/a.txt b/a.txt",
+        fixture.path(),
+        &proxy,
+    )
+    .unwrap();
+    let actual = (without_diff, proxy.take_targets());
+
+    let expected = (vec![], vec!["api.openai.com:443".to_string()]);
+    assert_eq!(actual, expected);
+}
+
+#[test]
 fn test_notice_about_migrated_keys_is_not_part_of_stdout() {
     let fixture = tempfile::tempdir().unwrap();
     fixture_config(fixture.path()).unwrap();
