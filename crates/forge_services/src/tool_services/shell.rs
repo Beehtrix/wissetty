@@ -109,6 +109,16 @@ mod tests {
         ) -> anyhow::Result<std::process::ExitStatus> {
             unimplemented!()
         }
+
+        async fn execute_command_with_input(
+            &self,
+            _command: String,
+            _working_dir: PathBuf,
+            _input: String,
+            _timeout: std::time::Duration,
+        ) -> anyhow::Result<CommandOutput> {
+            unimplemented!()
+        }
     }
 
     impl EnvironmentInfra for MockCommandInfra {

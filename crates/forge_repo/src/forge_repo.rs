@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use bytes::Bytes;
 use forge_app::{
@@ -501,6 +502,18 @@ where
     ) -> anyhow::Result<std::process::ExitStatus> {
         self.infra
             .execute_command_raw(command, working_dir, env_vars)
+            .await
+    }
+
+    async fn execute_command_with_input(
+        &self,
+        command: String,
+        working_dir: PathBuf,
+        input: String,
+        timeout: Duration,
+    ) -> anyhow::Result<CommandOutput> {
+        self.infra
+            .execute_command_with_input(command, working_dir, input, timeout)
             .await
     }
 }

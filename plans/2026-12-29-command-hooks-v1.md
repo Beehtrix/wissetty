@@ -12,14 +12,14 @@ Users can run their own commands when the agent calls a tool, gets a prompt or w
 
 ## Status
 
-- Done: task 1
-- Next: task 2
+- Done: tasks 1 and 2
+- Next: task 3
 - Open questions: none
 
 ## Implementation Plan
 
 - [x] 1. Add `crates/forge_domain/src/command_hook.rs`: configuration with matchers, the input written to stdin, and the outcome read from exit code and output. Add the paths of the two files and the trust store to `crates/forge_domain/src/env.rs`. Unit tests cover matchers, skipped entries and every kind of output.
-- [ ] 2. Add `CommandInfra::execute_command_with_input` in `crates/forge_infra/src/executor.rs`: same shell and output limit as `shell`, but no lock, colours or terminal. A guard kills the whole process tree when the time is over or the call is dropped. Tests cover stdin, a hook that does not read it, the timeout, and a child process after a timeout and after a drop.
+- [x] 2. Add `CommandInfra::execute_command_with_input` in `crates/forge_infra/src/executor.rs`: same shell and output limit as `shell`, but no lock, colours or terminal. A guard kills the whole process tree when the time is over or the call is dropped. Tests cover stdin, a hook that does not read it, the timeout, and a child process after a timeout and after a drop.
 - [ ] 3. Move the trust question out of `crates/forge_services/src/mcp/manager.rs` into a shared gate and use it for the project's `hooks.json` with a store of its own. The hash and the question cover the raw file. The MCP tests stay unchanged and prove that nothing changed there.
 - [ ] 4. Add `CommandHookService` in `crates/forge_app/src/services.rs` and its implementation in `crates/forge_services/src/command_hook.rs`, plus the setting `disable_hooks`, which a `.env` file cannot set. Tests cover the order of the files, trust, the setting and the first block.
 - [ ] 5. Call the tool events in `ToolRegistry::call` in `crates/forge_app/src/tool_registry.rs`, which also covers subagents, MCP and `task`. The post event runs only when the tool really ran without an error; its text is added to the end of the first text of the result. A blocked `followup` does not end the turn. Tests cover the applied outcome and the blocked `followup`.
@@ -38,7 +38,7 @@ Users can run their own commands when the agent calls a tool, gets a prompt or w
 
 - The files use the format of Claude Code, so existing hooks can be copied; the tool names are those of Wissetty, with aliases for `Bash`, `Edit` and `Write`.
 - The internal `Hook` stays unchanged. Its tool events leave out `task`, and it cannot block a call.
-- Text of a hook goes into the first text value of a tool result, because the Anthropic adapter sends only that one. A post hook cannot undo a call, so its block only adds the reason.
+- Text of a hook goes into the first value of a tool result that has text, also the answer of a subagent, because the Anthropic adapter sends only that one. A post hook cannot undo a call, so its block only adds the reason.
 - `allow` never skips a permission rule.
 - A subagent turn is recognised by its caller. The stored `initiator` is not used, because a user can open the conversation of a subagent.
 

@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::hash::Hash;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use anyhow::Result;
 use bytes::Bytes;
@@ -162,6 +163,29 @@ pub trait CommandInfra: Send + Sync {
         working_dir: PathBuf,
         env_vars: Option<Vec<String>>,
     ) -> anyhow::Result<std::process::ExitStatus>;
+
+    /// Runs a shell command in the background with a text as its input. It has
+    /// no terminal, and other commands can run at the same time. The command
+    /// and all processes it started end when the time is over or when the
+    /// returned future is dropped.
+    ///
+    /// # Arguments
+    ///
+    /// * `command` - The command line for the shell
+    /// * `working_dir` - The directory in which the command runs
+    /// * `input` - The text written to the standard input
+    /// * `timeout` - The longest time the command may take
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the command cannot be started or takes too long
+    async fn execute_command_with_input(
+        &self,
+        command: String,
+        working_dir: PathBuf,
+        input: String,
+        timeout: Duration,
+    ) -> anyhow::Result<CommandOutput>;
 }
 
 #[async_trait::async_trait]
