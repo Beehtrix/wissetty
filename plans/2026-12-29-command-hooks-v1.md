@@ -12,16 +12,16 @@ Users can run their own commands when the agent calls a tool, gets a prompt or w
 
 ## Status
 
-- Done: tasks 1 and 2
-- Next: task 3
+- Done: tasks 1 to 4
+- Next: task 5
 - Open questions: none
 
 ## Implementation Plan
 
 - [x] 1. Add `crates/forge_domain/src/command_hook.rs`: configuration with matchers, the input written to stdin, and the outcome read from exit code and output. Add the paths of the two files and the trust store to `crates/forge_domain/src/env.rs`. Unit tests cover matchers, skipped entries and every kind of output.
 - [x] 2. Add `CommandInfra::execute_command_with_input` in `crates/forge_infra/src/executor.rs`: same shell and output limit as `shell`, but no lock, colours or terminal. A guard kills the whole process tree when the time is over or the call is dropped. Tests cover stdin, a hook that does not read it, the timeout, and a child process after a timeout and after a drop.
-- [ ] 3. Move the trust question out of `crates/forge_services/src/mcp/manager.rs` into a shared gate and use it for the project's `hooks.json` with a store of its own. The hash and the question cover the raw file. The MCP tests stay unchanged and prove that nothing changed there.
-- [ ] 4. Add `CommandHookService` in `crates/forge_app/src/services.rs` and its implementation in `crates/forge_services/src/command_hook.rs`, plus the setting `disable_hooks`, which a `.env` file cannot set. Tests cover the order of the files, trust, the setting and the first block.
+- [x] 3. Move the trust question out of `crates/forge_services/src/mcp/manager.rs` into a shared gate and use it for the project's `hooks.json` with a store of its own. The hash and the question cover the raw file. The MCP tests stay unchanged and prove that nothing changed there.
+- [x] 4. Add `CommandHookService` in `crates/forge_app/src/services.rs` and its implementation in `crates/forge_services/src/command_hook.rs`, plus the setting `disable_hooks`, which a `.env` file cannot set. Tests cover the order of the files, trust, the setting and the first block.
 - [ ] 5. Call the tool events in `ToolRegistry::call` in `crates/forge_app/src/tool_registry.rs`, which also covers subagents, MCP and `task`. The post event runs only when the tool really ran without an error; its text is added to the end of the first text of the result. A blocked `followup` does not end the turn. Tests cover the applied outcome and the blocked `followup`.
 - [ ] 6. Call the prompt event at the start of `ForgeApp::chat`. A block is an error and saves nothing. Calls from `AgentExecutor` are marked and skipped. Tests cover the prompt text and the added context.
 - [ ] 7. Call the stop event in `crates/forge_app/src/orch.rs` after the internal `End` hook. A block adds a message and the loop goes on, at most 8 times per turn. Tests cover the loop, its limit and the request limit.

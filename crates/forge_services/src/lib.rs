@@ -2,6 +2,7 @@ mod agent_registry;
 mod app_config;
 mod attachment;
 mod command;
+mod command_hook;
 mod conversation;
 mod discovery;
 mod error;
@@ -15,6 +16,7 @@ mod provider_service;
 mod range;
 mod template;
 mod tool_services;
+mod trust;
 mod utils;
 
 pub use app_config::*;

@@ -1,23 +1,20 @@
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::Context;
 use bytes::Bytes;
-use forge_app::domain::{McpConfig, McpTrustResponse, McpTrustStore, Scope};
+use forge_app::domain::{McpConfig, McpTrustResponse, Scope};
 use forge_app::{
     EnvironmentInfra, FileInfoInfra, FileReaderInfra, FileWriterInfra, KVStore, McpConfigManager,
     McpServerInfra, UserInfra, compute_hash,
 };
 use merge::Merge;
-use tokio::sync::Mutex;
+
+use crate::trust::{TrustGate, trust_details};
 
 pub struct ForgeMcpManager<I> {
     infra: Arc<I>,
-    /// Project configs whose trust prompt was closed without an answer. They
-    /// are not used, and the question is not repeated until the next start.
-    /// The lock is held during the prompt, so it appears only once.
-    unanswered: Mutex<HashSet<(PathBuf, String)>>,
+    trust: TrustGate<I>,
 }
 
 impl<I> ForgeMcpManager<I>
@@ -26,7 +23,7 @@ where
 {
     /// Creates a new [`ForgeMcpManager`] wrapping the provided infrastructure.
     pub fn new(infra: Arc<I>) -> Self {
-        Self { infra, unanswered: Default::default() }
+        Self { trust: TrustGate::new(infra.clone()), infra }
     }
 
     async fn read_config(&self, path: &Path) -> anyhow::Result<McpConfig> {
@@ -53,24 +50,6 @@ where
         + KVStore
         + UserInfra,
 {
-    /// Reads the persisted trust store from disk, returning an empty store if
-    /// the file is absent or unreadable.
-    async fn read_trust_store(&self) -> anyhow::Result<McpTrustStore> {
-        let path = self.infra.get_environment().mcp_trust_path();
-        if !self.infra.is_file(&path).await.unwrap_or(false) {
-            return Ok(McpTrustStore::default());
-        }
-        let content = self.infra.read_utf8(&path).await?;
-        Ok(serde_json::from_str(&content).unwrap_or_default())
-    }
-
-    /// Writes the trust store to disk at the environment's `mcp_trust_path`.
-    async fn write_trust_store(&self, store: &McpTrustStore) -> anyhow::Result<()> {
-        let path = self.infra.get_environment().mcp_trust_path();
-        let content = serde_json::to_string_pretty(store)?;
-        self.infra.write(&path, Bytes::from(content)).await
-    }
-
     /// Applies the interactive trust gate for a project-local MCP config.
     ///
     /// Checks the persisted trust store first: if the config hash is already
@@ -88,51 +67,19 @@ where
             return Ok(local);
         }
 
-        let hash = trust_hash(&local)?;
-        let mut unanswered = self.unanswered.lock().await;
-        let mut store = self.read_trust_store().await?;
-
-        // Skip the prompt if this exact config was previously accepted.
-        if store.is_trusted(local_path, &hash) {
-            return Ok(local);
-        }
-
-        // Skip the prompt if this exact config was previously rejected.
-        if store.is_rejected(local_path, &hash) {
-            return Ok(McpConfig::default());
-        }
-
-        let key = (local_path.to_path_buf(), hash.clone());
-        if unanswered.contains(&key) {
-            return Ok(McpConfig::default());
-        }
-
-        let details =
-            format_trust_details(local_path, &local, store.has_accepted_version(local_path))?;
-        match self
-            .infra
-            .select_one_with_details(
+        let answer = self
+            .trust
+            .check(
+                &self.infra.get_environment().mcp_trust_path(),
+                local_path,
+                trust_hash(&local)?,
                 "Use the MCP servers of this project?",
-                &details,
-                vec![McpTrustResponse::Accept, McpTrustResponse::Reject],
+                |changed| format_trust_details(local_path, &local, changed),
             )
-            .await?
-        {
-            Some(McpTrustResponse::Accept) => {
-                store.remember(local_path.to_path_buf(), hash);
-                self.write_trust_store(&store).await?;
-                Ok(local)
-            }
-            Some(McpTrustResponse::Reject) => {
-                store.reject(local_path.to_path_buf(), hash);
-                self.write_trust_store(&store).await?;
-                Ok(McpConfig::default())
-            }
-            None => {
-                tracing::warn!(path = %local_path.display(), "MCP config ignored: the trust question was not answered");
-                unanswered.insert(key);
-                Ok(McpConfig::default())
-            }
+            .await?;
+        match answer {
+            Some(McpTrustResponse::Accept) => Ok(local),
+            Some(McpTrustResponse::Reject) | None => Ok(McpConfig::default()),
         }
     }
 }
@@ -165,28 +112,12 @@ fn trust_hash(config: &McpConfig) -> anyhow::Result<String> {
 ///
 /// Fails when the configuration cannot be written as JSON.
 fn format_trust_details(path: &Path, config: &McpConfig, changed: bool) -> anyhow::Result<String> {
-    let notice = if changed {
-        "This file has changed since you accepted it."
-    } else {
-        "This file is new."
-    };
-    let servers = serde_json::to_string_pretty(&config.mcp_servers)?;
-    Ok(format!(
-        "{notice}\nAccept only if you trust every command and URL in it.\n{}\n\n{}",
-        escape_invisible(&path.display().to_string().replace('\n', "\\n")),
-        escape_invisible(&servers)
+    Ok(trust_details(
+        path,
+        "Accept only if you trust every command and URL in it.",
+        &serde_json::to_string_pretty(&config.mcp_servers)?,
+        changed,
     ))
-}
-
-/// Replaces control and invisible characters, except line breaks, with their
-/// escape sequences, so that a text cannot hide or reorder what is shown.
-fn escape_invisible(text: &str) -> String {
-    text.chars()
-        .map(|ch| match ch {
-            '\n' | '"' | '\'' | '\\' => ch.to_string(),
-            _ => ch.escape_debug().to_string(),
-        })
-        .collect()
 }
 
 #[async_trait::async_trait]
@@ -298,6 +229,7 @@ mod tests {
     use serde::de::DeserializeOwned;
 
     use super::*;
+    use crate::trust::escape_invisible;
 
     #[derive(Clone)]
     struct MockMcpClient;

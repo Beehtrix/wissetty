@@ -118,6 +118,8 @@ const BLOCKED_SETTINGS: &[&str] = &[
     "CUSTOM_HISTORY_PATH",
     "HTTP__ACCEPT_INVALID_CERTS",
     "HTTP__ROOT_CERT_PATHS",
+    // Hooks may protect the project
+    "DISABLE_HOOKS",
 ];
 
 /// Whether a `.env` file may set the variable `name` to `value`.
@@ -213,6 +215,7 @@ mod tests {
             "FORGE_CONFIG",
             "wissetty_editor",
             "WISSETTY_HTTP__ACCEPT_INVALID_CERTS",
+            "WISSETTY_DISABLE_HOOKS",
         ];
         let actual = allowed(&fixture);
         let expected: Vec<&str> = vec![];

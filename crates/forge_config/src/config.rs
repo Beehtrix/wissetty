@@ -290,6 +290,11 @@ pub struct ForgeConfig {
     #[serde(default)]
     pub verify_todos: bool,
 
+    /// Turns off the command hooks from every `hooks.json`, both the user's and
+    /// the project's. The files are not read then.
+    #[serde(default)]
+    pub disable_hooks: bool,
+
     /// Reserved for a future local fuzzy-matching fallback in the patch tool.
     /// Currently has no effect: when the search text is not found exactly, the
     /// patch fails and the file is left unchanged.

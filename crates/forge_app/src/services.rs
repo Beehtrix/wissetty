@@ -4,9 +4,10 @@ use std::time::Duration;
 use derive_setters::Setters;
 use forge_domain::{
     AgentId, AnyProvider, Attachment, AuthContextRequest, AuthContextResponse, AuthMethod,
-    ChatCompletionMessage, CommandOutput, Context, Conversation, ConversationId, File, FileInfo,
-    Image, McpConfig, McpServers, Model, ModelId, Provider, ProviderId, ResultStream, Scope,
-    ServerName, SyntaxError, Template, ToolCallFull, ToolOutput,
+    ChatCompletionMessage, CommandHookInput, CommandHookOutcome, CommandOutput, Context,
+    Conversation, ConversationId, File, FileInfo, Image, McpConfig, McpServers, Model, ModelId,
+    Provider, ProviderId, ResultStream, Scope, ServerName, SyntaxError, Template, ToolCallFull,
+    ToolOutput,
 };
 use url::Url;
 
@@ -520,6 +521,19 @@ pub trait SkillFetchService: Send + Sync {
     async fn list_skills(&self) -> anyhow::Result<Vec<forge_domain::Skill>>;
 }
 
+/// Runs the commands that the user and the project have set for events of the
+/// agent.
+#[async_trait::async_trait]
+pub trait CommandHookService: Send + Sync {
+    /// Runs the hooks for an event one after another until one blocks. A hook
+    /// that fails is part of the result and never an error.
+    ///
+    /// # Arguments
+    ///
+    /// * `input` - The event and the data that the hooks get
+    async fn run_command_hooks(&self, input: CommandHookInput) -> CommandHookOutcome;
+}
+
 /// Provider authentication service
 #[async_trait::async_trait]
 pub trait ProviderAuthService: Send + Sync {
@@ -572,6 +586,7 @@ pub trait Services: Send + Sync + 'static + Clone + EnvironmentInfra {
     type PolicyService: PolicyService;
     type ProviderAuthService: ProviderAuthService;
     type SkillFetchService: SkillFetchService;
+    type CommandHookService: CommandHookService;
 
     fn provider_service(&self) -> &Self::ProviderService;
     fn config_service(&self) -> &Self::AppConfigService;
@@ -598,6 +613,7 @@ pub trait Services: Send + Sync + 'static + Clone + EnvironmentInfra {
     fn policy_service(&self) -> &Self::PolicyService;
     fn provider_auth_service(&self) -> &Self::ProviderAuthService;
     fn skill_fetch_service(&self) -> &Self::SkillFetchService;
+    fn command_hook_service(&self) -> &Self::CommandHookService;
 }
 
 #[async_trait::async_trait]
@@ -997,6 +1013,13 @@ impl<I: Services> SkillFetchService for I {
 
     async fn list_skills(&self) -> anyhow::Result<Vec<forge_domain::Skill>> {
         self.skill_fetch_service().list_skills().await
+    }
+}
+
+#[async_trait::async_trait]
+impl<I: Services> CommandHookService for I {
+    async fn run_command_hooks(&self, input: CommandHookInput) -> CommandHookOutcome {
+        self.command_hook_service().run_command_hooks(input).await
     }
 }
 
