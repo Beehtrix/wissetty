@@ -24,6 +24,35 @@ eval "$(wissetty bash theme)"    # agent, model and token usage in the prompt
 
 Load them after other tools that change the prompt or the keys, such as Starship, Atuin or fzf.
 
+### Layout of the prompt
+
+The theme shows the status and your own prompt on separate lines, so the whole width of the last line is free for the command:
+
+```text
+WISSETTY 16.6k  Qwen4-35B MEDIUM
+user@host:~/project
+❯
+```
+
+- The sign at the end of your prompt, such as `$`, becomes `❯`. Root, and a locale without UTF-8, keep the usual sign of Bash.
+- A prompt that already has several lines, for example from Starship, keeps its layout and its sign. Only the status gets a line of its own.
+- With [ble.sh](#use-blesh) your prompt does not change, because the status is on the right.
+
+To have the status and your unchanged prompt on one line, set the variable in `.bashrc`, before the block of Wissetty:
+
+```bash
+WISSETTY_PROMPT_LAYOUT=inline
+```
+
+The theme does not show the Git branch itself, but it keeps everything that your own prompt shows. Git comes with a function for the branch. Set your prompt in `.bashrc`, before the block of Wissetty:
+
+```bash
+. /usr/lib/git-core/git-sh-prompt
+PS1='\u@\h:\w$(__git_ps1 " (%s)")\$ '
+```
+
+The branch then follows the directory. This is the path of the file on Debian and Ubuntu; other systems keep `git-sh-prompt` or `git-prompt.sh` elsewhere.
+
 ## Prompt with `:`
 
 Type a colon, a space and your question, or a command:
@@ -63,7 +92,7 @@ Bash does not interpret the text, so quotes, `$`, `*` and `|` need no escaping. 
 ## Differences from ZSH
 
 - `:` commands and attached files are not coloured while you type.
-- Agent, model and token usage are shown in front of the prompt. With [ble.sh](#use-blesh) they are on the right. They need the shell option `promptvars`, which is on by default.
+- Agent, model and token usage are shown [above the prompt](#layout-of-the-prompt). With [ble.sh](#use-blesh) they are on the right. They need the shell option `promptvars`, which is on by default.
 - `:suggest`, `:edit` and `:commit-preview` (or `:commit preview`) place their result in the next prompt line. If your terminal does not support this, the line stays empty; press Enter once to insert the text.
 
 ## Terminal context

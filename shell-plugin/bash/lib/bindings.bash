@@ -313,7 +313,9 @@ _wissetty_remove_hooks() {
         PS0="${PS0/"$_WISSETTY_PS0_MARKS"/}"
     fi
     _wissetty_remove_request
-    if [[ -n "${PS1-}" ]]; then
+    if [[ -n "${_WISSETTY_THEMED_PS1-}" && "${PS1-}" == "$_WISSETTY_THEMED_PS1" ]]; then
+        PS1="$_WISSETTY_ORIGINAL_PS1"
+    elif [[ -n "${PS1-}" ]]; then
         PS1="${PS1/"$reference"/}"
     fi
 }
