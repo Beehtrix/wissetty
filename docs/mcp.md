@@ -54,11 +54,11 @@ A server with `command` is a program that Wissetty starts. A server with `url` i
 | --- | --- | --- |
 | `command`, `args` | local | Program and arguments |
 | `env` | local | Environment variables for the program |
-| `url` | remote | Address of the server |
+| `url` | remote | Address of the server. `serverUrl` is accepted too. |
 | `headers` | remote | HTTP headers |
 | `oauth` | remote | [OAuth settings](#authenticate-with-oauth) |
-| `timeout` | both | Time limit for a call in seconds, default `tool_timeout_secs` (300) |
-| `connectTimeout` | both | Time limit in seconds for connecting and reading the tools, default 30 |
+| `timeout` | both | Time limit for a call in seconds, default `tool_timeout_secs` (300). `0` means the default. |
+| `connectTimeout` | both | Time limit in seconds for connecting and reading the tools, default 30. `0` means the default. |
 | `disable` | both | `true` turns the server off |
 | `protocolVersion` | both | [MCP protocol version](#set-the-protocol-version), default `2025-11-25` |
 
@@ -118,11 +118,11 @@ Most servers need no settings. For a server that requires a registered client, u
 | `clientId`, `clientSecret` | Registered client. A secret needs an ID. |
 | `scopes` | Permissions to request |
 | `authUrl`, `tokenUrl` | Addresses, if the server does not announce them |
-| `redirectUri` | Local callback address, default `http://127.0.0.1:8765/callback` |
+| `redirectUri` | Local callback address, default `http://127.0.0.1:8765/callback`. It must start with `http://` and name `localhost` or a loopback IP address. |
 
 The `headers` of the server are sent with OAuth too, except `Authorization`, because the token of the login takes its place.
 
-Set `"oauth": false` to turn OAuth off for a server. Tokens are saved in `.mcp-credentials.json` in the data directory.
+Set `"oauth": false` to turn OAuth off for a server. `"oauth": true` is the same as leaving the field out: Wissetty detects whether the server needs a login. Tokens are saved in `.mcp-credentials.json` in the data directory.
 
 ## Slow servers
 

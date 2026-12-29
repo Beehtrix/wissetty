@@ -107,12 +107,12 @@ Names in parentheses are aliases. `<…>` is required and `[…]` is optional.
 | `list skill [--custom]` | List [skills](customization.md#create-a-skill). `--custom` leaves out the built-in ones. |
 | `list hook` | List the [hooks](customization.md#list-hooks) of the user and the project, and whether they run |
 | `hook edit` | Open a file with [hooks](customization.md#edit-hooks) in your editor |
-| `list file` | List the files of the current directory, without those ignored by Git |
+| `list file` | List the files and directories below the current directory, also hidden ones, without those ignored by Git |
 | `info [--conversation-id <id>]` | Show version, paths and session |
-| `logs [-n <lines>] [--no-follow] [--list] [--file <file>]` | Show the [logs](troubleshooting.md#collect-and-redact-logs) |
+| `logs [-n <lines>] [--no-follow] [-l] [-f <file>]` | Show the last lines of the [logs](troubleshooting.md#collect-and-redact-logs), 20 by default, and follow them. `-l` (`--list`) lists the log files, `-f` (`--file`) chooses one. |
 | `banner` | Print the banner |
 
-`list` also accepts plural names, such as `list agents`.
+`list` also accepts the plural names `agents`, `providers`, `models`, `commands`, `configs`, `tools` and `mcps`, and `session` for `conversation`.
 
 ### Pickers for scripts
 

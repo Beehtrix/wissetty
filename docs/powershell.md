@@ -96,7 +96,7 @@ To stop recording commands, set the variable in your profile, before the block:
 $env:WISSETTY_TERM = 'false'
 ```
 
-The plugin uses the [same variables as the ZSH plugin](zsh.md#terminal-context).
+The plugin uses the [same variables as the ZSH plugin](zsh.md#terminal-context), except `WISSETTY_TERM_OUTPUT` and `WISSETTY_TERM_OSC133`, which have no effect in PowerShell.
 
 ## Known limits
 

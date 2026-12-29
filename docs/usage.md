@@ -58,12 +58,13 @@ Text you type is sent to the agent. Commands start with `/` or `:`, and `!` runs
 | `/edit`, `/ed` | Write the prompt in your editor |
 | `/agent`, `/a` | Choose an agent |
 | `/wissetty`, `/muse`, `/sage` | Switch to that agent; `/forge` and `/act` are aliases of `/wissetty`, `/plan` of `/muse` and `/ask` of `/sage` |
-| `/model`, `/m` | Choose the default model |
-| `/reasoning-effort`, `/re` | Choose how much the model reasons |
+| `/model`, `/m`, `/config-model`, `/cm` | Choose the default model |
+| `/reasoning-effort`, `/re`, `/config-reasoning-effort`, `/cre` | Choose how much the model reasons |
 | `/config-commit-model`, `/ccm` | Choose the model for commit messages |
 | `/config-suggest-model`, `/csm` | Choose the model for command suggestions |
 | `/config`, `/env`, `/e` | Show the effective configuration |
 | `/config-edit`, `/ce` | Open the configuration file in your editor |
+| `/config-reload`, `/cr`, `/model-reset`, `/mr` | Shown for the shell plugins, where it ends the overrides of the session. In the interactive mode it changes nothing. |
 | `/login`, `/provider`, `/provider-login` | Sign in to a provider |
 | `/logout` | Sign out of a provider |
 | `/tools`, `/t` | List the tools of the current agent. See [Tools](tools.md). |
