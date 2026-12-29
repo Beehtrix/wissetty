@@ -37,7 +37,7 @@ Standard output is one JSON object. Progress goes to standard error.
 - `passed`: the names of the checks that passed.
 - `failures`: one entry for each other check, with `exit_code`, `summary`, `issues` and `log`.
 - `issues`: the place, code, test name and message, as far as they are known. There are at most 20; `issues_not_shown` counts the rest. Long texts are cut and marked with `...`.
-- `log`: the file with the command and its complete output.
+- `log`: the file with the command and its complete output. The logs live in a temporary directory that stays for reading after a failure and is removed when all checks pass.
 
 ## Rules
 
