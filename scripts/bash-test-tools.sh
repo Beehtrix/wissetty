@@ -30,7 +30,13 @@ case "$tool" in
                 exit 1
                 ;;
         esac
-        curl -fsSL --retry 3 -o bash.tar.gz "https://ftp.gnu.org/gnu/bash/bash-$version.tar.gz"
+        download() {
+            # Without --retry-all-errors, curl does not retry a reset connection
+            curl -fsSL --connect-timeout 20 --retry 3 --retry-all-errors \
+                -o bash.tar.gz "$1/bash/bash-$version.tar.gz"
+        }
+        # ftpmirror.gnu.org redirects to a mirror nearby. The checksum covers both.
+        download https://ftpmirror.gnu.org/gnu || download https://ftp.gnu.org/gnu
         echo "$hash  bash.tar.gz" | sha256sum -c -
         tar -xzf bash.tar.gz
         cd "bash-$version"
