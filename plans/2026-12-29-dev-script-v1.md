@@ -16,24 +16,25 @@ The script builds the worktree that contains it and starts in the current direct
 - The startup files of the user: a clean shell cannot reach the real data or the installed version by accident. Conflicts with other shell plugins are not visible.
 - Copying settings or keys, a stand-in model, ready scenarios, a new skill, Windows.
 - Isolation of the system: tools and hooks of the tried build really run. `wissetty setup` and `config migrate` also write outside the data directory; try them with a temporary `HOME`.
-- `--no-build` with `pwsh` after a build without the feature `powershell`: the plugin is missing, so run it once with a build.
+- `--no-build` with `pwsh` after a build without the feature `powershell`: the plugin is missing, so the script stops with a message.
 
 ## Status
 
-- Done: nothing yet
-- Next: task 1
+- Done: tasks 1 to 3. The verification criteria were tried on Linux in zsh, bash, pwsh 7.4 and the interactive mode. The missing plugin file was reproduced before the change of `build.rs`.
+- Not tried: macOS, and the manual from a fresh clone with a real login
+- Next: the developer tries the script, then remove this plan and open the pull request
 - Open questions: none
 
 ## Implementation Plan
 
-- [ ] 1. Add `scripts/dev.sh` (Bash).
+- [x] 1. Add `scripts/dev.sh` (Bash).
   - Run `cargo build`, for `pwsh` with the feature `powershell`; stop with the error of Cargo when it fails. Every worktree has its own `target`, as today, so `--no-build` finds the build of the same worktree. The script passes `--target-dir` with that directory, so that a `CARGO_TARGET_DIR` of the user does not change this.
   - Copy the program to a temporary directory for this start and remove it at the end. A build of the agent or a second trial then never changes a running trial, also not in a shell, where every `:` command starts the program again.
   - Remove all inherited `WISSETTY_*` and `FORGE_*` variables, because several of them name files of the real installation. Then set `WISSETTY_CONFIG` to `~/.wissetty-dev` or the absolute path of the directory of `--data`, `WISSETTY_BIN` to the copy, and put the directory of the copy first in `PATH`, so that a plain `wissetty` in the shell is the tried build too. All worktrees share this directory, so the developer logs in once.
   - Start zsh with a temporary `ZDOTDIR`, bash with `--rcfile` and pwsh with `-NoProfile`. The temporary startup file puts the copy first in `PATH`, keeps the shell history in the temporary directory, so that the real history files stay unchanged, and loads the plugin and theme from the copy by its absolute path.
   - Print the data directory before the start.
-- [ ] 2. In `crates/forge_main/build.rs`, watch `shell-plugin/`, so that a new plugin file is part of the next build.
-- [ ] 3. Write the manual for contributors, `docs/development.md`: first start and login, interactive mode and each shell, working next to an agent, `--no-build` and `--data`, a trial in another project, deleting the trial data, and the limits. Link it from `CONTRIBUTING.md` and `docs/README.md`. In `AGENTS.md`, add two lines: after a change that users can see, tell the developer the exact command and what to look at; for own trials use `--data` with a temporary directory, never the real data.
+- [x] 2. In `crates/forge_main/build.rs`, watch `shell-plugin/`, so that a new plugin file is part of the next build.
+- [x] 3. Write the manual for contributors, `docs/development.md`: first start and login, interactive mode and each shell, working next to an agent, `--no-build` and `--data`, a trial in another project, deleting the trial data, and the limits. Link it from `CONTRIBUTING.md` and `docs/README.md`. In `AGENTS.md`, add two lines: after a change that users can see, tell the developer the exact command and what to look at; for own trials use `--data` with a temporary directory, never the real data.
 
 ## Verification Criteria
 

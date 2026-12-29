@@ -23,6 +23,10 @@ The last two commands are the ones of the Lint Fix check. They need the nightly 
 
 Review snapshot changes with `cargo insta review` before you commit them.
 
+## Try your change
+
+`scripts/dev.sh` builds your worktree and starts the interactive mode, `scripts/dev.sh zsh` (or `bash`, `pwsh`) a shell with the plugin of this build. Your real settings and conversations stay unchanged. [Try a development build](docs/development.md) explains the first start, the work next to an agent and the limits.
+
 ## Pull requests
 
 - Branch from `main` and name the branch `feat/...` or `fix/...`.

@@ -20,4 +20,7 @@ fn main() {
 
     // Ensure rebuild when environment changes
     println!("cargo:rerun-if-env-changed=APP_VERSION");
+
+    // The plugins are embedded, but the compiler does not notice a new file
+    println!("cargo:rerun-if-changed=../../shell-plugin");
 }

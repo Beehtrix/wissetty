@@ -109,6 +109,10 @@ Always verify changes by running tests and linting the codebase
    - For verification, use `cargo check` (fastest), `cargo insta test`, or `cargo build` (debug mode)
    - Release builds take significantly longer and are rarely needed for development verification
 
+3. **Trials by hand** ([docs/development.md](docs/development.md)):
+   - After a change that users can see, tell the developer the exact `scripts/dev.sh` command to try it, with the path of your worktree, and what to look at.
+   - For your own trials use `scripts/dev.sh --data` with a temporary directory, never the real data.
+
 ## Writing Domain Types
 
 - Use `derive_setters` to derive setters and use the `strip_option` and the `into` attributes on the struct types.
