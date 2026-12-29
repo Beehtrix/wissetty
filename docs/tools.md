@@ -35,10 +35,12 @@ The tools work within limits that you can change in the [configuration](configur
 | Lines a `read` returns | `max_read_lines` | 2000 |
 | Characters per line | `max_line_chars` | 2000 |
 | Largest image or PDF | `max_image_size_bytes` | 262144 (256 KiB) |
+| Lines of one `fs_search` result | `max_search_lines` | 1000 |
 | Bytes of one `fs_search` result | `max_search_result_bytes` | 10240 (10 KiB) |
 | Lines of `shell` output, first and last | `max_stdout_prefix_lines`, `max_stdout_suffix_lines` | 100 |
 | Characters per `shell` output line | `max_stdout_line_chars` | 500 |
-| Seconds one tool call may take | `tool_timeout_secs` | 300 |
+| Characters of a page from `fetch` | `max_fetch_chars` | 50000 |
+| Seconds one tool call may take, except `task` | `tool_timeout_secs` | 300 |
 
 ## Files
 
@@ -84,12 +86,12 @@ Searches file contents with ripgrep. Parameters:
 - `path`, a file or directory to search, the current working directory by default
 - `glob`, a file name filter such as `*.js` or `**/*.tsx`
 - `type`, a file type such as `js`, `py` or `rust`
-- `-i` for a case-insensitive search, `-n` for line numbers, `-B`, `-A` and `-C` for context lines; the last three need `output_mode = "content"`
+- `-i` for a case-insensitive search, `-n` for line numbers, `-B`, `-A` and `-C` for context lines; the last four need `output_mode = "content"`
 - `output_mode`: `files_with_matches`, the default, shows file paths only; `content` shows matching lines; `count` shows match counts per file
 - `head_limit` and `offset` to page through the results
 - `multiline` lets a pattern span lines
 
-The result is capped at 10 KiB (`max_search_result_bytes`); the agent narrows the search when it is truncated.
+The result is capped at 1000 lines (`max_search_lines`) and 10 KiB (`max_search_result_bytes`); the agent narrows the search when it is truncated.
 
 ## Shell
 
@@ -103,7 +105,7 @@ Runs a command. Parameters:
 - `keep_ansi`, `false` by default strips ANSI escape codes from the output
 - `description`, a short description of what the command does
 
-A command stops after 300 seconds (`tool_timeout_secs`). The output is shortened to the first and last 100 lines, and each line to 500 characters; the path of a temporary file with the complete output is part of the result. The command runs in your shell, `$SHELL`, otherwise `/bin/sh` (see [Getting started](getting-started.md#requirements)).
+A command stops after 300 seconds (`tool_timeout_secs`). The output is shortened to the first and last 100 lines, and each line to 500 characters; the path of a temporary file with the complete output is part of the result. Of more than 10 MiB on stdout or stderr, only the first and last 5 MiB are kept. The command runs in your shell, `$SHELL`, otherwise `/bin/sh` (see [Getting started](getting-started.md#requirements)).
 
 ## Web
 
@@ -111,7 +113,7 @@ A command stops after 300 seconds (`tool_timeout_secs`). The output is shortened
 
 Reads a page over HTTP or HTTPS. Parameters: `url`, and `raw`. By default HTML is converted to readable markdown; `raw = true` returns the original content.
 
-Text responses such as HTML, JSON and XML work. Binary files, for example archives and images, are rejected; the agent downloads them with `curl` in the `shell` tool. Pages above 10 MiB are rejected. A large page returns its beginning and stores the whole content in a temporary file, whose path is part of the result.
+Text responses such as HTML, JSON and XML work. Binary files, for example archives and images, are rejected; the agent downloads them with `curl` in the `shell` tool. Pages above 10 MiB are rejected. A page above 50000 characters (`max_fetch_chars`) returns its beginning and stores the whole content in a temporary file, whose path is part of the result.
 
 Before it fetches, the tool reads the `robots.txt` of the site, at most the first 500 KiB. In [restricted mode](security-and-privacy.md#restricted-mode-and-permission-rules) the address is checked, and redirects are followed only within the same scheme, host and port.
 

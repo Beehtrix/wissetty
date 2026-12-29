@@ -95,7 +95,7 @@ Or ask one question and return to the shell:
 wissetty -p "Which parts of this project have no tests?"
 ```
 
-To use the `:` prefix in ZSH with Oh My Zsh or in Bash 4.4 or newer on Linux, macOS or WSL, or in PowerShell 7.4 or newer on Windows, set it up and open a new terminal:
+To use the `:` prefix in ZSH, in Bash 4.4 or newer on Linux, macOS or WSL, or in PowerShell 7.4 or newer on Windows, set it up and open a new terminal:
 
 ```bash
 wissetty setup

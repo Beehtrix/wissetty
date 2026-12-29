@@ -24,10 +24,11 @@ Open the file with `/config-edit` in the interactive mode or `:config-edit` in Z
 
 A later source wins over an earlier one:
 
-1. built-in defaults, in [`crates/forge_config/.wissetty.toml`](../crates/forge_config/.wissetty.toml)
-2. the configuration file
-3. `FORGE_*` environment variables
-4. `WISSETTY_*` environment variables
+1. a `.config.json` of an old ForgeCode version in the data directory
+2. built-in defaults, in [`crates/forge_config/.wissetty.toml`](../crates/forge_config/.wissetty.toml)
+3. the configuration file
+4. `FORGE_*` environment variables
+5. `WISSETTY_*` environment variables
 
 An [agent definition](customization.md#define-an-agent) can set its own model and limits. There is no configuration file per project.
 
@@ -50,7 +51,7 @@ effort = "high"
 max_attempts = 5
 ```
 
-[`wissetty.schema.json`](../wissetty.schema.json) describes every key and its type. Editors with TOML schema support can use it for completion. An invalid value stops Wissetty at the start with an error.
+[`wissetty.schema.json`](../wissetty.schema.json) describes every key and its type. Editors with TOML schema support can use it for completion. An invalid value stops Wissetty at the start with an error. An unknown key, for example a misspelled one, is ignored without a message.
 
 ### Models and output
 
@@ -184,7 +185,7 @@ export WISSETTY_RETRY__MAX_ATTEMPTS=5
 export WISSETTY_HTTP__ROOT_CERT_PATHS=/etc/ssl/company.pem,/etc/ssl/other.pem
 ```
 
-`retry.status_codes` and `http.root_cert_paths` take a list separated by commas.
+`retry.status_codes` and `http.root_cert_paths` take a list separated by commas. An entry of `[[providers]]` needs its number, starting at 0: `WISSETTY_PROVIDERS[0]__URL`. Shells do not accept such a name in `export`; use `env 'WISSETTY_PROVIDERS[0]__URL=…' wissetty` or, better, the configuration file.
 
 These settings exist only as variables:
 
@@ -197,7 +198,7 @@ These settings exist only as variables:
 | `NERD_FONT`, `USE_NERD_FONT` | on | `0` shows no icons in the shell prompt |
 | `SHELL` | `/bin/sh` | Shell that runs the agent's commands. On Windows it is `COMSPEC`. |
 
-The variables of the shell plugins are described in [ZSH integration](zsh.md#terminal-context), and `WISSETTY_PROMPT_LAYOUT` in [Status in your own prompt](prompt.md). The names from ForgeCode that start with `FORGE_` still work; `WISSETTY_` wins if both are set.
+The variables of the shell plugins are described in [ZSH integration](zsh.md#terminal-context), and `WISSETTY_PROMPT_LAYOUT` in [Status in your own prompt](prompt.md). The names from ForgeCode that start with `FORGE_` still work; `WISSETTY_` wins if both are set. The shell plugins use `FORGE_BIN` only if the name of the file starts with `wissetty`.
 
 Wissetty also reads `.env` files, in the current directory and in all directories above it. The closest file wins, and variables that are already set are not changed.
 

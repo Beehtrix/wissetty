@@ -178,6 +178,29 @@ Earlier versions of ForgeCode read API keys from variables such as `OPENAI_API_K
 
 If `OPENAI_URL` is set, `OPENAI_API_KEY` is imported for the OpenAI-compatible providers instead of `openai`. `ANTHROPIC_URL` works the same way for `anthropic_compatible`.
 
+For most providers with an API key the variable is the ID in capitals with `_` for `-` and `_API_KEY` at the end, such as `DEEPSEEK_API_KEY` for `deepseek`. The others:
+
+| Provider ID | Variable for the key |
+| --- | --- |
+| `google_ai_studio` | `GEMINI_API_KEY` |
+| `kimi_coding` | `KIMI_API_KEY` |
+| `open_router` | `OPENROUTER_API_KEY` |
+| `opencode_go` | `OPENCODE_API_KEY` |
+| `orca_router` | `ORCAROUTER_API_KEY` |
+| `vertex_ai`, `vertex_ai_anthropic` | `VERTEX_AI_AUTH_TOKEN` |
+| `vivgrid` | `VIVGRID_KEY` |
+
+These providers are imported only if the variables for their address are set too:
+
+| Provider ID | Variables |
+| --- | --- |
+| `alibaba_coding` | `ANTHROPIC_COMPACT_URL` |
+| `azure` | `AZURE_RESOURCE_NAME`, `AZURE_DEPLOYMENT_NAME`, `AZURE_API_VERSION` |
+| `minimax` | `HOSTNAME` |
+| `vertex_ai`, `vertex_ai_anthropic` | `PROJECT_ID`, `LOCATION` |
+| `xiaomi_mimo` | `CLUSTER` |
+| `jan_ai`, `llama_cpp`, `lm_studio`, `ollama`, `vllm` | `<ID>_HOST` and `<ID>_PORT`, for example `OLLAMA_HOST`. `<ID>_SSL_SCHEME` is `http` if it is not set. `VLLM_PORT` is optional. |
+
 ## Diagnose authentication and model errors
 
 - **`Provider … is not available`:** you are not signed in to the provider of your default model, or it no longer exists. Sign in, or choose another model.

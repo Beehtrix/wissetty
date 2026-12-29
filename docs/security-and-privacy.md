@@ -61,7 +61,7 @@ policies:
 
 [Tools](tools.md) lists which tool is checked against which pattern, and which ones the rules do not cover.
 
-Add `dir` to a rule to apply it only when the current directory matches. For a command this is the directory it runs in. In patterns `*` stands for any text.
+Add `dir` to a rule to apply it only when the current directory matches. For a command this is the directory it runs in. In patterns `*` stands for any text. An invalid pattern, for example one with an unclosed `[`, never matches, and Wissetty does not warn about it. Try a `deny` rule before you rely on it.
 
 An `allow` rule with a wildcard, such as `git status*`, does not allow a command line that contains `;`, `&`, `|`, `<`, `>`, `` ` ``, `(` or a line break, because these can run another command or write to a file. If no other rule matches, Wissetty asks, also for harmless ones such as `git commit -m "a; b"`. Exact commands and the pattern `*` alone are not affected, and `deny` and `confirm` rules still match. Prefer exact commands anyway: many programs can run others through their arguments, so `git *` is not a safe rule.
 
@@ -74,7 +74,7 @@ For a web page, the address that the agent asks for is checked. `fetch` follows 
 
 How a decision is made:
 
-1. If a matching policy says `deny` or `confirm`, that applies, even if another one allows it.
+1. If a matching policy says `deny` or `confirm`, that applies, even if another one allows it. If several match, the first one in the file counts, so put `deny` rules above `confirm` rules.
 2. Otherwise a matching `allow` applies.
 3. If nothing matches, Wissetty asks.
 
@@ -122,7 +122,7 @@ policies:
 The rules do **not** cover:
 
 - [hooks](customization.md#run-your-own-commands-with-hooks): their commands run without a question. A hook can block a tool, but not allow what a rule denies. It can also [change a shell command](#commands-changed-by-a-hook).
-- undoing a change, plans written to `plans/`, skills and the task list
+- undoing a change, plans written to `plans/`, skills, the task list, questions to you (`followup`) and starting another agent (`task`). The tools that the other agent uses are checked.
 - files you attach with `@[…]` and commands you run yourself with `!`
 
 The rules check the tool, not its effect. An allowed command can read a file that a `read` rule denies, and a search in a directory can show lines from such a file. Treat restricted mode as a safeguard against mistakes, not as a security boundary.
