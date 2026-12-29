@@ -366,3 +366,28 @@ fn test_status_is_on_the_right() {
     let expected = ("${_WISSETTY_STATUS-}".to_string(), false);
     assert_eq!(actual, expected);
 }
+
+#[test]
+fn test_layout_off_keeps_the_right_prompt() {
+    let before = "WISSETTY_PROMPT_LAYOUT=off";
+    let Some(fixture) = session(Order::First, before) else {
+        return;
+    };
+    let mut fixture = start(
+        fixture
+            .theme(true)
+            .after("bleopt prompt_rps1='<$(wissetty_prompt_info)>'")
+            .file(
+                "rprompt",
+                " \x01\x1b[1m\x02MUSE $(touch hacked)\x01\x1b[0m\x02",
+            ),
+    );
+    let output = run(&mut fixture, "true");
+    let actual = (
+        output.contains("MUSE $(touch hacked)"),
+        value(&mut fixture, "$bleopt_prompt_rps1"),
+        fixture.home().join("hacked").exists(),
+    );
+    let expected = (true, "<$(wissetty_prompt_info)>".to_string(), false);
+    assert_eq!(actual, expected, "{output:?}");
+}

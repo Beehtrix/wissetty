@@ -26,6 +26,8 @@ Decisions that explain why the project is the way it is, in the order in which t
 | 0020 | 2026-12-29 | [The program reads the tmux pane, only on request](0020-2026-12-29-terminal-output-in-tmux.md) | in force | [#144](https://github.com/aigentist/wissetty/issues/144), [#283](https://github.com/aigentist/wissetty/pull/283) |
 | 0021 | 2026-12-29 | [Hooks are commands in the format of Claude Code](0021-2026-12-29-command-hooks.md) | in force | [#253](https://github.com/aigentist/wissetty/issues/253) |
 | 0022 | 2026-12-29 | [Trials of a development build use a copy and their own data](0022-2026-12-29-development-trials.md) | in force | [#304](https://github.com/aigentist/wissetty/issues/304) |
+| 0023 | 2026-12-29 | [A hook can change a shell command](0023-2026-12-29-hooks-change-commands.md) | in force | [#254](https://github.com/aigentist/wissetty/issues/254) |
+| 0024 | 2026-12-29 | [Users place the status with a public function](0024-2026-12-29-status-in-own-prompt.md) | in force | [#313](https://github.com/aigentist/wissetty/issues/313) |
 
 ## Add a record
 

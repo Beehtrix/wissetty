@@ -434,6 +434,20 @@ function _wissetty_install {
         }
     }
 }
+function _wissetty_pick([string]$Kind, [string]$Query) {
+    $ReadLine::SetCursorPosition(0)
+    $before = [Console]::CursorTop
+    _wissetty_select $Kind $Query
+    $after = [Console]::CursorTop
+    if ($after -ge $before) {
+        $ReadLine::InvokePrompt()
+        return
+    }
+    $top = [Math]::Max(0, $after - $ReadLine::GetOptions().ExtraPromptLineCount)
+    [Console]::SetCursorPosition(0, $top)
+    [Console]::Write("$([char]27)[J")
+    $ReadLine::InvokePrompt($null, $top)
+}
 function _wissetty_on_tab([int]$Index, $Key, $Argument) {
     $line = ''
     $cursor = 0
@@ -441,12 +455,12 @@ function _wissetty_on_tab([int]$Index, $Key, $Argument) {
     $left = $line.Substring(0, $cursor)
     $word = ($left -split '\s')[-1]
     if ($word -eq '@' -or ($word.StartsWith('@') -and $line -cmatch $LinePattern)) {
-        $selected = _wissetty_select file $word.Substring(1)
+        $selected = _wissetty_pick file $word.Substring(1)
         $start = $cursor - $word.Length
         $length = $word.Length
         $text = "@[$selected]"
     } elseif ($left -cmatch $CommandPrefixPattern) {
-        $selected = _wissetty_select command $left.Substring(1)
+        $selected = _wissetty_pick command $left.Substring(1)
         $start = 0
         $length = $line.Length
         $text = ":$selected "
@@ -454,8 +468,11 @@ function _wissetty_on_tab([int]$Index, $Key, $Argument) {
         _wissetty_run_binding $Index $Key $Argument
         return
     }
-    $ReadLine::InvokePrompt()
-    if ($selected) { $ReadLine::Replace($start, $length, $text) }
+    if ($selected) {
+        $ReadLine::Replace($start, $length, $text)
+    } else {
+        $ReadLine::SetCursorPosition($cursor)
+    }
 }
 function _wissetty_setting([string]$Name, [string]$Default) {
     foreach ($variable in "WISSETTY_$Name", "FORGE_$Name") {
@@ -711,4 +728,19 @@ function _wissetty_log([string]$Level, [string]$Message) {
     $time = Get-Date -Format 'HH:mm:ss'
     $Message = $Message.Replace($Reset, "$Reset$Escape[${textColor}m")
     Write-Host "$Escape[${iconColor}m$icon$Reset $Gray[$time]$Reset $Escape[${textColor}m$Message$Reset"
+}
+function wissetty_prompt_info {
+    [CmdletBinding()]
+    param()
+    $succeeded = $?
+    $variables = (_wissetty_session_variables) + @{
+        _WISSETTY_CONVERSATION_ID = $ConversationId
+        _WISSETTY_ACTIVE_AGENT    = $ActiveAgent
+        COLUMNS                   = [string][Console]::WindowWidth
+    }
+    "$(_wissetty_start $Executable powershell, rprompt $variables -Quiet)".Trim()
+    if (-not $succeeded) {
+        $ErrorActionPreference = 'Ignore'
+        $PSCmdlet.WriteError([Management.Automation.ErrorRecord]::new([Exception]::new('failed'), 'failed', 'NotSpecified', $null))
+    }
 }

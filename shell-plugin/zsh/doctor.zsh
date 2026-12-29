@@ -197,11 +197,30 @@ fi
 # 4. Check ZSH theme RPROMPT
 print_section "WISSETTY RIGHT PROMPT"
 
-# Check if wissetty theme is loaded by checking environment variable
-if [[ -n "$_WISSETTY_THEME_LOADED" ]]; then
-    print_result pass "Wissetty theme loaded"
+# Tells whether a Powerlevel10k element shows the status: the segment of the
+# plugin, or an own segment of the user that calls the status function
+function has_p10k_status() {
+    local element
+    for element in $POWERLEVEL9K_LEFT_PROMPT_ELEMENTS $POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS; do
+        element="${element%_joined}"
+        [[ "$element" == wissetty ]] && return 0
+        [[ "${functions[prompt_$element]}" == *(wissetty_prompt_info|_forge_prompt_info|zsh\ rprompt)* ]] && return 0
+    done
+    return 1
+}
+
+# Powerlevel10k replaces the right prompt of the theme, so it comes first
+if (( $+functions[p10k] )) && has_p10k_status; then
+    print_result pass "Powerlevel10k shows the Wissetty status"
+elif [[ "$WISSETTY_PROMPT_LAYOUT" == off ]]; then
+    print_result pass "Your own prompt is used (WISSETTY_PROMPT_LAYOUT=off)"
 elif (( $+functions[p10k] )); then
-    print_result info "Powerlevel10k detected (not using Wissetty theme)"
+    print_result warn "Powerlevel10k does not show the Wissetty status"
+    print_result instruction "Add the word wissetty to this list in ~/.p10k.zsh, then run: exec zsh"
+    print_result code "POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS=(... wissetty)"
+# Check if wissetty theme is loaded by checking environment variable
+elif [[ -n "$_WISSETTY_THEME_LOADED" ]]; then
+    print_result pass "Wissetty theme loaded"
 elif [[ -n "$ZSH_THEME" ]]; then
     print_result warn "Using theme: ${ZSH_THEME}"
     print_result instruction "To use Wissetty theme, add to ~/.zshrc:"

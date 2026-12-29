@@ -107,7 +107,12 @@ static ZSH: ShellSpec = ShellSpec {
     plugin_prologue: "",
     plugin_epilogue: "",
     plugin_loaded: POSIX_PLUGIN_LOADED,
-    theme: include_str!("../../../../shell-plugin/zsh/theme.zsh"),
+    // The theme also works without the plugin, so it brings the status function
+    theme: concat!(
+        include_str!("../../../../shell-plugin/zsh/lib/prompt.zsh"),
+        "\n",
+        include_str!("../../../../shell-plugin/zsh/theme.zsh")
+    ),
     theme_loaded: POSIX_THEME_LOADED,
     setup_block: include_str!("../../../../shell-plugin/zsh/setup.zsh"),
     doctor: include_str!("../../../../shell-plugin/zsh/doctor.zsh"),

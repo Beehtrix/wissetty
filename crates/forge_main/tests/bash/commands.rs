@@ -68,6 +68,19 @@ fn test_doctor_finds_a_loaded_plugin() {
 }
 
 #[test]
+fn test_doctor_accepts_a_prompt_of_the_user() {
+    if !is_supported() {
+        return;
+    }
+    let bashrc = format!("WISSETTY_PROMPT_LAYOUT=off\n{LOAD}");
+    let fixture = home(&[(".bashrc", &bashrc)]);
+    let output = run(&fixture, &["bash", "doctor"]);
+    let actual = output.contains("[OK] Your own prompt is used");
+    let expected = true;
+    assert_eq!(actual, expected, "{output}");
+}
+
+#[test]
 fn test_doctor_finds_a_missing_plugin() {
     let fixture = home(&[(".bashrc", "export A=1\n")]);
     let output = run(&fixture, &["bash", "doctor"]);

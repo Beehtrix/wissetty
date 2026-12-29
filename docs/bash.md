@@ -44,6 +44,8 @@ To have the status and your unchanged prompt on one line, set the variable in `.
 WISSETTY_PROMPT_LAYOUT=inline
 ```
 
+With `off` the theme leaves the prompt alone, and you [show the status where you want it](prompt.md), for example with Starship or oh-my-posh.
+
 The theme does not show the Git branch itself, but it keeps everything that your own prompt shows. Git comes with a function for the branch. Set your prompt in `.bashrc`, before the block of Wissetty:
 
 ```bash

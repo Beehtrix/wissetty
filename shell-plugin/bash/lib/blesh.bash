@@ -176,7 +176,7 @@ _wissetty_blesh_precmd() {
     _wissetty_blesh_bind_keys
     if [[ -n "${_WISSETTY_THEME_LOADED-}" ]]; then
         _wissetty_theme_update
-        if [[ "${bleopt_prompt_rps1-}" != *'${_WISSETTY_STATUS-}'* ]]; then
+        if [[ "${WISSETTY_PROMPT_LAYOUT-}" != off && "${bleopt_prompt_rps1-}" != *'${_WISSETTY_STATUS-}'* ]]; then
             bleopt prompt_rps1='${_WISSETTY_STATUS-}'"${bleopt_prompt_rps1:+ $bleopt_prompt_rps1}"
         fi
     fi

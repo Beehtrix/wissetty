@@ -34,7 +34,7 @@ user@host ~/project
 ```
 
 - The sign at the end of your prompt, such as `%`, becomes `❯`. Root keeps `#`, and a locale without UTF-8 keeps `%`.
-- A prompt that already has several lines, for example from Powerlevel10k or Starship, keeps its layout and its sign.
+- A prompt that already has several lines, for example from Powerlevel10k or Starship, keeps its layout and its sign. Powerlevel10k also replaces the right prompt, so it needs [its own setting](prompt.md#powerlevel10k) to show the status.
 - ZSH hides the status while a long command needs the space.
 
 To keep your prompt unchanged, set the variable in `.zshrc`, before the block of Wissetty:
@@ -42,6 +42,8 @@ To keep your prompt unchanged, set the variable in `.zshrc`, before the block of
 ```zsh
 WISSETTY_PROMPT_LAYOUT=inline
 ```
+
+With `off` the theme leaves the prompt alone, and you [show the status where you want it](prompt.md), for example with Powerlevel10k, Starship or oh-my-posh.
 
 ## Prompt with `:`
 
