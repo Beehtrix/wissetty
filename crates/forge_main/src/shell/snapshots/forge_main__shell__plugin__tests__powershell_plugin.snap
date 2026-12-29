@@ -729,3 +729,18 @@ function _wissetty_log([string]$Level, [string]$Message) {
     $Message = $Message.Replace($Reset, "$Reset$Escape[${textColor}m")
     Write-Host "$Escape[${iconColor}m$icon$Reset $Gray[$time]$Reset $Escape[${textColor}m$Message$Reset"
 }
+function wissetty_prompt_info {
+    [CmdletBinding()]
+    param()
+    $succeeded = $?
+    $variables = (_wissetty_session_variables) + @{
+        _WISSETTY_CONVERSATION_ID = $ConversationId
+        _WISSETTY_ACTIVE_AGENT    = $ActiveAgent
+        COLUMNS                   = [string][Console]::WindowWidth
+    }
+    "$(_wissetty_start $Executable powershell, rprompt $variables -Quiet)".Trim()
+    if (-not $succeeded) {
+        $ErrorActionPreference = 'Ignore'
+        $PSCmdlet.WriteError([Management.Automation.ErrorRecord]::new([Exception]::new('failed'), 'failed', 'NotSpecified', $null))
+    }
+}

@@ -179,6 +179,35 @@ fn test_status_and_inline_layout() {
 }
 
 #[test]
+fn test_status_in_a_prompt_of_the_user() {
+    let before = "
+        $env:WISSETTY_PROMPT_LAYOUT = 'off'
+        function prompt {
+            $status = wissetty_prompt_info
+            $global:Seen = \"$?,$LASTEXITCODE,$status\"; $global:Prompts++; \"READY$Prompts> \"
+        }";
+    // The theme is loaded here because the session would wait for its sign
+    for theme in ["", "Get-Content -Raw theme.txt | Invoke-Expression"] {
+        let Some(mut fixture) = Session::default()
+            .before(before)
+            .after(theme)
+            .answers(vec![("powershell rprompt", "STATUS")])
+            .start()
+        else {
+            return;
+        };
+        fixture.run("& (Get-Process -Id $PID).Path -NoProfile -Command 'exit 7'");
+        let failed = fixture.value("$Seen");
+        let passed = fixture.value("$Seen");
+        let shown = fixture.value("(prompt) -replace '\\d+'");
+        let lines = fixture.value("(Get-PSReadLineOption).ExtraPromptLineCount");
+        let actual = [failed, passed, shown, lines];
+        let expected = ["False,7,STATUS", "True,7,STATUS", "READY>", "0"];
+        assert_eq!(actual, expected);
+    }
+}
+
+#[test]
 fn test_line_count_of_the_prompt() {
     let before = "Set-PSReadLineOption -ExtraPromptLineCount 1";
     let load = "Get-Content -Raw plugin.txt | Invoke-Expression; \

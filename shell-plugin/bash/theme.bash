@@ -29,15 +29,10 @@ _wissetty_theme_split() {
 
 _wissetty_theme_update() {
     _WISSETTY_STATUS=""
+    [[ "${WISSETTY_PROMPT_LAYOUT-}" != off ]] || return 0
     # Without this option Bash would show the reference itself
     shopt -q promptvars || return 0
-    _WISSETTY_STATUS="$(
-        _wissetty_export_session
-        _WISSETTY_CONVERSATION_ID="$_WISSETTY_CONVERSATION_ID" \
-            _WISSETTY_ACTIVE_AGENT="$_WISSETTY_ACTIVE_AGENT" COLUMNS="$COLUMNS" \
-            command "$_WISSETTY_BIN" bash rprompt 2>/dev/null </dev/null
-    )"
-    _WISSETTY_STATUS="${_WISSETTY_STATUS# }"
+    _WISSETTY_STATUS="$(wissetty_prompt_info)"
     if [[ "$_WISSETTY_BLESH_STATE" == active ]]; then
         # ble.sh shows it on the right-hand side
         return 0

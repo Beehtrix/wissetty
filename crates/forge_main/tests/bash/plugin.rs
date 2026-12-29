@@ -1142,6 +1142,58 @@ fn test_inline_layout_keeps_one_line() {
 }
 
 #[test]
+fn test_status_in_a_prompt_of_the_user() {
+    if !is_supported() {
+        return;
+    }
+    let status = " \x01\x1b[1m\x02$(touch hacked) `touch hacked` \\w\x01\x1b[0m\x02";
+    let mut fixture = session()
+        .before("PS1='$(wissetty_prompt_info) [$?] READY> '")
+        .file("rprompt", status)
+        .start()
+        .unwrap();
+    fixture.send("(exit 3)\r");
+    fixture.wait_for("\x1b[?2004h");
+    let shown = fixture.wait_for(PROMPT);
+    // The input fits into the 200 columns. Readline moves up to its start when it
+    // counts the colors.
+    let text = "x".repeat(199 - "$(touch hacked) `touch hacked` \\w [3] READY> ".len());
+    fixture.send(&text);
+    fixture.wait_for(&text);
+    let start = fixture.run("\x01#");
+    let actual = (
+        shown,
+        start.contains("\x1b[A"),
+        fixture.home().join("hacked").exists(),
+    );
+    let expected = (
+        "\x1b[1m$(touch hacked) `touch hacked` \\w\x1b[0m [3] ".to_string(),
+        false,
+        false,
+    );
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_layout_off_keeps_the_prompt() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .theme(true)
+        .before("WISSETTY_PROMPT_LAYOUT=off")
+        .file("rprompt", " status")
+        .start()
+        .unwrap();
+    let actual = (
+        fixture.value("$PS1"),
+        fixture.value("$(wissetty_prompt_info)"),
+    );
+    let expected = (PROMPT.to_string(), "status".to_string());
+    assert_eq!(actual, expected);
+}
+
+#[test]
 fn test_status_needs_promptvars() {
     if !is_supported() {
         return;

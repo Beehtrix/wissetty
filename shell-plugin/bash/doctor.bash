@@ -69,6 +69,7 @@ PROBE='
     printf "\n"
     printf "tab=%s\n" "$(builtin bind -p 2>/dev/null | command grep "^\"\\\\C-i\": menu-complete")"
     printf "paste=%s\n" "$(builtin bind -v 2>/dev/null | command grep "enable-bracketed-paste")"
+    printf "layout=%s\n" "${WISSETTY_PROMPT_LAYOUT-}"
     shopt -q promptvars && printf "promptvars=on\n"
     printf "blesh=%s\n" "${BLE_VERSION-}"
     printf "binary=%s\n" "$(type -P wissetty)"
@@ -198,7 +199,9 @@ else
 fi
 
 print_section "WISSETTY STATUS IN THE PROMPT"
-if [[ -z "$(value theme)" ]]; then
+if [[ "$(value layout)" == off ]]; then
+    print_result pass "Your own prompt is used (WISSETTY_PROMPT_LAYOUT=off)"
+elif [[ -z "$(value theme)" ]]; then
     print_result warn "No theme loaded" "To see agent, model and tokens, add to ~/.bashrc: eval \"\$(wissetty bash theme)\""
 elif [[ -z "$(value promptvars)" ]]; then
     print_result warn "The status is not shown, because promptvars is off" "Remove 'shopt -u promptvars' from ~/.bashrc"

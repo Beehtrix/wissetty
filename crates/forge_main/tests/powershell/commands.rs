@@ -29,22 +29,32 @@ fn home() -> Option<TempDir> {
     Some(home)
 }
 
-/// Runs a subcommand and returns whether it succeeded, and its output. Only
-/// `path` is searched for programs, because the system can have a PowerShell.
-fn run(home: &TempDir, path: &Path, subcommand: &str) -> (bool, String) {
-    let output = Command::new(BINARY)
+/// Creates a command that runs a subcommand. Only `path` is searched for
+/// programs, because the system can have a PowerShell.
+fn command(home: &TempDir, path: &Path, subcommand: &str) -> Command {
+    let mut command = Command::new(BINARY);
+    command
         .args(["powershell", subcommand])
         .env("HOME", home.path())
         .env_remove("XDG_CONFIG_HOME")
         .env("POWERSHELL_TELEMETRY_OPTOUT", "1")
         .env("PATH", path)
-        .output()
-        .unwrap();
+        .env_remove("WISSETTY_PROMPT_LAYOUT");
+    command
+}
+
+/// Runs a command and returns whether it succeeded, and its output.
+fn output(command: &mut Command) -> (bool, String) {
+    let output = command.output().unwrap();
     let text = [output.stdout, output.stderr].concat();
     (
         output.status.success(),
         strip_ansi_escapes::strip_str(text.to_str_lossy()),
     )
+}
+
+fn run(home: &TempDir, path: &Path, subcommand: &str) -> (bool, String) {
+    output(&mut command(home, path, subcommand))
 }
 
 #[test]
@@ -83,6 +93,18 @@ fn test_doctor_finds_a_missing_plugin() {
         output.contains("Run: wissetty powershell setup"),
         "{output}"
     );
+}
+
+#[test]
+fn test_doctor_accepts_a_prompt_of_the_user() {
+    let Some(fixture) = home() else {
+        return;
+    };
+    let bin = fixture.path().join("bin");
+    run(&fixture, &bin, "setup");
+    let (_, actual) =
+        output(command(&fixture, &bin, "doctor").env("WISSETTY_PROMPT_LAYOUT", "off"));
+    assert!(actual.contains("[OK] Your own prompt is used"), "{actual}");
 }
 
 #[test]
