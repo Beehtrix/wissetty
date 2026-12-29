@@ -490,4 +490,14 @@ mod tests {
         let expected = r#"{"param":"value"}"#;
         assert_eq!(actual, expected);
     }
+
+    #[test]
+    fn test_reload_deeply_nested_arguments() {
+        // A saved conversation can contain such arguments
+        let fixture = ToolCallArguments::from_json(&"[".repeat(30_000));
+        let saved = serde_json::to_string(&fixture).unwrap();
+        let actual: ToolCallArguments = serde_json::from_str(&saved).unwrap();
+        let expected = fixture;
+        assert_eq!(actual, expected);
+    }
 }

@@ -2,15 +2,30 @@ use serde::Deserialize;
 
 use crate::error::{JsonRepairError, Result};
 
+/// Deepest nesting of values that the parser follows. `serde_json` rejects
+/// deeper arrays and objects anyway, and unlimited recursion would overflow the
+/// stack and abort the process.
+pub(crate) const MAX_DEPTH: usize = 128;
+
 pub struct JsonRepairParser {
     chars: Vec<char>,
     i: usize,
     output: String,
+    /// Number of `parse_value` calls that are in progress
+    depth: usize,
+    /// Whether `parse_concatenated_string` is reading one of its parts
+    in_concatenation: bool,
 }
 
 impl JsonRepairParser {
     pub fn new(text: String) -> Self {
-        Self { chars: text.chars().collect(), i: 0, output: String::new() }
+        Self {
+            chars: text.chars().collect(),
+            i: 0,
+            output: String::new(),
+            depth: 0,
+            in_concatenation: false,
+        }
     }
 
     pub fn parse<De: for<'de> Deserialize<'de>>(mut self) -> Result<De> {
@@ -58,6 +73,13 @@ impl JsonRepairParser {
     }
 
     fn parse_value(&mut self) -> Result<bool> {
+        if self.depth >= MAX_DEPTH {
+            return Err(JsonRepairError::RecursionLimitExceeded { position: self.i });
+        }
+        // An error ends the whole parse, so only success has to restore the
+        // depth
+        self.depth += 1;
+
         self.parse_whitespace_and_skip_comments(true);
 
         let processed = self.parse_object()?
@@ -69,6 +91,7 @@ impl JsonRepairParser {
             || self.parse_regex()?;
 
         self.parse_whitespace_and_skip_comments(true);
+        self.depth -= 1;
         Ok(processed)
     }
 
@@ -388,7 +411,8 @@ impl JsonRepairParser {
             }
 
             if let Some(stop_idx) = stop_at_index
-                && self.i == stop_idx
+                // An escape sequence such as `\,` can jump over the index
+                && self.i >= stop_idx
             {
                 str_content = self.insert_before_last_whitespace_str(&str_content, "\"");
                 self.output.push_str(&str_content);
@@ -568,6 +592,12 @@ impl JsonRepairParser {
     }
 
     fn parse_concatenated_string(&mut self) -> Result<bool> {
+        if self.in_concatenation {
+            // The loop of the outer call reads the next part. Recursion here
+            // would overflow the stack for a long concatenation.
+            return Ok(false);
+        }
+
         let mut processed = false;
 
         self.parse_whitespace_and_skip_comments(true);
@@ -579,10 +609,13 @@ impl JsonRepairParser {
             // repair: remove the end quote of the first string
             self.output = self.strip_last_occurrence_with_remaining("\"", true);
             let start = self.output.len();
+            self.in_concatenation = true;
             let parsed_str = self.parse_string(false, None)?;
+            self.in_concatenation = false;
             if parsed_str {
                 // repair: remove the start quote of the second string
-                self.output = self.remove_at_index(start, 1);
+                self.output.remove(start);
+                self.parse_whitespace_and_skip_comments(true);
             } else {
                 // repair: remove the + because it's not followed by a string
                 self.output = self.insert_before_last_whitespace("\"");
@@ -1059,20 +1092,90 @@ impl JsonRepairParser {
             text.get(byte_index..).unwrap_or("")
         )
     }
-
-    fn remove_at_index(&self, start: usize, count: usize) -> String {
-        let chars: Vec<char> = self.output.chars().collect();
-        let mut result = String::new();
-        for (i, ch) in chars.iter().enumerate() {
-            if i < start || i >= start + count {
-                result.push(*ch);
-            }
-        }
-        result
-    }
 }
 
 pub fn json_repair<De: for<'de> Deserialize<'de>>(text: &str) -> Result<De> {
     let parser = JsonRepairParser::new(text.to_string());
     parser.parse()
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    /// Returns whether the repair stops with an error about the nesting.
+    fn exceeds_limit(text: &str) -> bool {
+        matches!(
+            json_repair::<Value>(text),
+            Err(JsonRepairError::RecursionLimitExceeded { .. })
+        )
+    }
+
+    #[test]
+    fn test_deeply_nested_arrays_are_rejected() {
+        assert!(exceeds_limit(&"[".repeat(30_000)));
+    }
+
+    #[test]
+    fn test_deeply_nested_valid_json_is_rejected() {
+        let fixture = format!("{}{}", "[".repeat(30_000), "]".repeat(30_000));
+        assert!(exceeds_limit(&fixture));
+    }
+
+    #[test]
+    fn test_deeply_nested_objects_are_rejected() {
+        assert!(exceeds_limit(&"{a:".repeat(30_000)));
+    }
+
+    #[test]
+    fn test_deeply_nested_function_calls_are_rejected() {
+        assert!(exceeds_limit(&"f(".repeat(30_000)));
+    }
+
+    #[test]
+    fn test_nesting_up_to_the_limit_of_serde_json() {
+        // The deepest value that serde_json accepts
+        let depth = MAX_DEPTH - 1;
+        let fixture = format!("{}1{}", "[".repeat(depth), "]".repeat(depth));
+        let actual = json_repair::<Value>(&fixture).unwrap();
+        let expected = serde_json::from_str::<Value>(&fixture).unwrap();
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_many_siblings_do_not_count_as_nesting() {
+        let fixture = format!("[{}]", vec!["[1]"; 1_000].join(","));
+        let actual = json_repair::<Value>(&fixture).unwrap();
+        let expected = json!(vec![[1]; 1_000]);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_long_concatenation_is_joined() {
+        let fixture = vec![r#""a""#; 5_000].join(" + ");
+        let actual = json_repair::<Value>(&fixture).unwrap();
+        let expected = json!("a".repeat(5_000));
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_concatenation_of_text_outside_ascii() {
+        let fixture = r#""zażółć" + "gęślą" + "jaźń""#;
+        let actual = json_repair::<Value>(fixture).unwrap();
+        let expected = json!("zażółćgęśląjaźń");
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_escaped_comma_before_an_extra_quote() {
+        // The retry of the string jumped over the index where it had to stop
+        // and started again without an end
+        let fixture = r#"["a\,"b"]"#;
+        let actual = json_repair::<Value>(fixture).unwrap();
+        let expected = json!(["a,", "b"]);
+        assert_eq!(actual, expected);
+    }
 }
