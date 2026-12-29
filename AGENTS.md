@@ -162,6 +162,7 @@ A change that users can see must update the matching page in `docs/` in the same
 
 ## Issues
 
+- When you start work on an issue, also when you only plan it, set its status first: `gh api -X PATCH repos/aigentist/wissetty/issues/<number> -f status='In progress' --jq .status.name`. GitHub sets `In review` and `Done` itself when the pull request has `Closes #<number>`.
 - Use the `create-issue` skill to report a bug or propose a feature. If your tool does not find it, follow `.wissetty/skills/create-issue/SKILL.md`.
 - Never describe an unfixed vulnerability in a public issue. Follow `SECURITY.md`.
 
