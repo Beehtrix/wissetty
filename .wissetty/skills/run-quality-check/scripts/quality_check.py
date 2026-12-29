@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -352,6 +353,10 @@ def main(arguments=None):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     print(render(passed, failures))
+    if not failures:
+        # The report names a log only for a failure, so a passing run leaves
+        # nothing behind.
+        shutil.rmtree(directory, ignore_errors=True)
     if any(entry["status"] == "error" for entry in failures):
         return 2
     return 1 if failures else 0
