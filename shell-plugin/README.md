@@ -8,7 +8,7 @@ Every shell has its own directory, `zsh/`, `bash/` or `powershell/`, with the sa
 | --- | --- |
 | `lib/` | The plugin: all files are joined in the order of their paths |
 | `prologue`, `epilogue` | Code before and after the plugin, only if the shell needs it |
-| `theme` | The status in the prompt |
+| `theme` | The status in the prompt. The ZSH theme also contains `lib/prompt.zsh` |
 | `setup` | The block that setup writes to the startup file |
 | `doctor` | The diagnostics |
 | `keyboard` | The list of keyboard shortcuts |
