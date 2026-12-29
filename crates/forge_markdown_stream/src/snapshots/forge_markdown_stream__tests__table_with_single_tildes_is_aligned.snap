@@ -1,0 +1,11 @@
+---
+source: crates/forge_markdown_stream/src/lib.rs
+expression: actual
+---
+┌──────┬─────┐
+│ File │ Use │
+├──────┼─────┤
+│ ~/a  │ one │
+├──────┼─────┤
+│ /bc  │ two │
+└──────┴─────┘

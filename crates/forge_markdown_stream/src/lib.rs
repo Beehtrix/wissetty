@@ -32,14 +32,17 @@ mod repair;
 mod style;
 mod table;
 mod theme;
+mod tilde;
 mod utils;
 
+use std::borrow::Cow;
 use std::io::{self, Write};
 
 pub use renderer::Renderer;
 pub use repair::repair_line;
 pub use streamdown_parser::Parser;
 pub use theme::{Style, Theme};
+use tilde::protect_tildes;
 
 /// Streaming markdown renderer for terminal output.
 ///
@@ -82,11 +85,7 @@ impl<W: Write> StreamdownRenderer<W> {
         while let Some(pos) = self.line_buffer.find('\n') {
             let line = self.line_buffer.get(..pos).unwrap_or("").to_string();
 
-            for repaired in repair_line(&line, self.parser.state()) {
-                for event in self.parser.parse_line(&repaired) {
-                    self.renderer.render_event(&event)?;
-                }
-            }
+            self.render_line(&line)?;
 
             self.line_buffer = self.line_buffer.get(pos + 1..).unwrap_or("").to_string();
         }
@@ -97,14 +96,26 @@ impl<W: Write> StreamdownRenderer<W> {
     /// Returns the underlying writer.
     pub fn finish(mut self) -> io::Result<()> {
         if !self.line_buffer.is_empty() {
-            for repaired in repair_line(&self.line_buffer, self.parser.state()) {
-                for event in self.parser.parse_line(&repaired) {
-                    self.renderer.render_event(&event)?;
-                }
-            }
+            let line = std::mem::take(&mut self.line_buffer);
+            self.render_line(&line)?;
         }
         for event in self.parser.finalize() {
             self.renderer.render_event(&event)?;
+        }
+        Ok(())
+    }
+
+    fn render_line(&mut self, line: &str) -> io::Result<()> {
+        for repaired in repair_line(line, self.parser.state()) {
+            // The parser does not look for markup inside a code block
+            let protected = if self.parser.state().is_in_code() {
+                Cow::Borrowed(repaired.as_str())
+            } else {
+                protect_tildes(&repaired)
+            };
+            for event in self.parser.parse_line(&protected) {
+                self.renderer.render_event(&event)?;
+            }
         }
         Ok(())
     }
@@ -229,5 +240,19 @@ mod tests {
         let expected = concat!("│ │ supercal\n", "│ │ ifragili\n", "│ │ stic");
 
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_single_tildes_are_kept() {
+        let fixture = "# In ~/a\n\ncp ~/a `~/b` **~/c** [d](https://e.f/~g) ~5 ~~old~~\n\n- ~/h\n\n> ~/i\n\n```bash\ncp ~/j ~/k\n```\n\n~~~\n~/l\n~~~\n\n~/m";
+        let actual = fixture_rendered_output(fixture, 80);
+        insta::assert_snapshot!(actual);
+    }
+
+    #[test]
+    fn test_table_with_single_tildes_is_aligned() {
+        let fixture = "| File | Use |\n| --- | --- |\n| ~/a | one |\n| /bc | two |\n";
+        let actual = fixture_rendered_output(fixture, 40);
+        insta::assert_snapshot!(actual);
     }
 }

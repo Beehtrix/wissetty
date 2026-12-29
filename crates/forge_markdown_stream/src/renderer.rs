@@ -12,6 +12,7 @@ use crate::list::{ListState, render_list_item};
 use crate::style::InlineStyler;
 use crate::table::render_table;
 use crate::theme::Theme;
+use crate::tilde::restore_tildes;
 use crate::utils::wrap_text_preserving_spaces;
 
 /// Main renderer for markdown events.
@@ -88,11 +89,11 @@ impl<W: Write> Renderer<W> {
     }
 
     fn write(&mut self, s: &str) -> io::Result<()> {
-        write!(self.writer, "{}", s)
+        write!(self.writer, "{}", restore_tildes(s))
     }
 
     fn writeln(&mut self, s: &str) -> io::Result<()> {
-        writeln!(self.writer, "{}", s)?;
+        writeln!(self.writer, "{}", restore_tildes(s))?;
         self.column = 0;
         Ok(())
     }
