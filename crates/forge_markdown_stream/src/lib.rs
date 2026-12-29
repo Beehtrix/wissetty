@@ -24,25 +24,26 @@
 //! ```
 
 mod code;
+mod emphasis;
 mod heading;
 mod inline;
 mod list;
+mod literal;
 mod renderer;
 mod repair;
 mod style;
 mod table;
 mod theme;
-mod tilde;
 mod utils;
 
 use std::borrow::Cow;
 use std::io::{self, Write};
 
+use literal::protect_literals;
 pub use renderer::Renderer;
 pub use repair::repair_line;
 pub use streamdown_parser::Parser;
 pub use theme::{Style, Theme};
-use tilde::protect_tildes;
 
 /// Streaming markdown renderer for terminal output.
 ///
@@ -111,7 +112,7 @@ impl<W: Write> StreamdownRenderer<W> {
             let protected = if self.parser.state().is_in_code() {
                 Cow::Borrowed(repaired.as_str())
             } else {
-                protect_tildes(&repaired)
+                protect_literals(&repaired)
             };
             for event in self.parser.parse_line(&protected) {
                 self.renderer.render_event(&event)?;
@@ -253,6 +254,13 @@ mod tests {
     fn test_table_with_single_tildes_is_aligned() {
         let fixture = "| File | Use |\n| --- | --- |\n| ~/a | one |\n| /bc | two |\n";
         let actual = fixture_rendered_output(fixture, 40);
+        insta::assert_snapshot!(actual);
+    }
+
+    #[test]
+    fn test_markers_that_are_text_are_kept() {
+        let fixture = "# In *.rs\n\nall *.rs files, 2 * 3 = 6, _foo, `*.a` and *italic* **bold**\n\n* src/**/*.rs\n- \\*.toml\n\n> SELECT * FROM t\n\n| File | Use |\n| --- | --- |\n| *.rs | one |\n| a.rs | two |\n\n```sql\nSELECT * FROM _t\n```\n\n***\n\n*.md";
+        let actual = fixture_rendered_output(fixture, 80);
         insta::assert_snapshot!(actual);
     }
 }

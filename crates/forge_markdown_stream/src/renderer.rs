@@ -9,10 +9,10 @@ use crate::code::CodeHighlighter;
 use crate::heading::render_heading;
 use crate::inline::{render_inline_content, render_inline_elements};
 use crate::list::{ListState, render_list_item};
+use crate::literal::restore_literals;
 use crate::style::InlineStyler;
 use crate::table::render_table;
 use crate::theme::Theme;
-use crate::tilde::restore_tildes;
 use crate::utils::wrap_text_preserving_spaces;
 
 /// Main renderer for markdown events.
@@ -89,11 +89,11 @@ impl<W: Write> Renderer<W> {
     }
 
     fn write(&mut self, s: &str) -> io::Result<()> {
-        write!(self.writer, "{}", restore_tildes(s))
+        write!(self.writer, "{}", restore_literals(s))
     }
 
     fn writeln(&mut self, s: &str) -> io::Result<()> {
-        writeln!(self.writer, "{}", restore_tildes(s))?;
+        writeln!(self.writer, "{}", restore_literals(s))?;
         self.column = 0;
         Ok(())
     }
