@@ -19,6 +19,15 @@ categories:
     when:
       label: "type: security"
 
+  # Only features: a fix of an experiment must not raise the minor version
+  - title: "🧪 Experimental (off by default)"
+    exclusive: true
+    semver-increment: minor
+    when:
+      label: "type: experimental"
+      conventional:
+        type: feat
+
   - title: "🚀 Features"
     exclusive: true
     semver-increment: minor

@@ -181,6 +181,11 @@
     "aliases": ["security"]
   },
   {
+    "name": "type: experimental",
+    "color": "FA1DD4",
+    "description": "Experimental feature that is off by default, see docs/experimental.md."
+  },
+  {
     "name": "type: performance",
     "color": "FA1DD4",
     "description": "Improved performance."

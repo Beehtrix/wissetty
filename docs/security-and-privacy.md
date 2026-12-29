@@ -168,7 +168,7 @@ Everything is stored in the data directory, usually `~/.wissetty`. [Find your co
 | --- | --- |
 | `.credentials.json` | API keys and login tokens, not encrypted. On Linux and macOS readable only by you; on Windows the file gets the permissions of the directory |
 | `.mcp-credentials.json` | Tokens for MCP servers, protected in the same way |
-| `.wissetty.db` | Conversations, including file contents, command output and terminal text the agent saw, and the paths of the directories you worked in. Each [fork](tools.md#forks-experimental) stores its own copy of the conversation |
+| `.wissetty.db` | Conversations, including file contents, command output and terminal text the agent saw, and the paths of the directories you worked in. Each [fork](experimental.md#forks) stores its own copy of the conversation |
 | `.wissetty_history` | Prompts you typed in the interactive mode |
 | `snapshots/` | Earlier versions of files the agent changed, and markers for files it created, used to undo changes |
 | `logs/` | Logs, kept for 7 days |
