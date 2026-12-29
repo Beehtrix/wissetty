@@ -113,7 +113,7 @@ If the user already has a function with one of these names, add the line to it i
 ## 4. Check
 
 1. Check the syntax with `zsh -n <file>` or `bash -n <file>`. If it fails, restore the copy.
-2. Start a new interactive shell and check that the function exists and the setting is right, for example `zsh -ic 'whence -w wissetty_prompt_info; print -r -- "$WISSETTY_PROMPT_LAYOUT"'`, `bash -ic 'type -t wissetty_prompt_info'` or `pwsh -Command 'Get-Command wissetty_prompt_info'`. Such a shell draws no prompt, so it does not prove that the status is in the right place.
+2. Start a new interactive shell and check that the function exists and the setting is right, for example `zsh -ic 'whence -w wissetty_prompt_info; print -r -- "$WISSETTY_PROMPT_LAYOUT"'`, `bash -ic 'type -t wissetty_prompt_info'` or `pwsh -NoExit -Command '(Get-Command wissetty_prompt_info).Name; $env:WISSETTY_PROMPT_LAYOUT; exit'`. Without `-NoExit`, PowerShell does not load the plugin. Such a shell draws no prompt, so it does not prove that the status is in the right place.
 3. Ask the user to open a new terminal, or to run `exec zsh`, `exec bash` or `pwsh`, and to say whether the status appears once and at the wanted place. If not, continue from step 1 with what they see.
 
 At the end, name the changed files, the copies and the exact command that brings each copy back, for example `cp -p ~/.zshrc.bak.<date> ~/.zshrc`.
