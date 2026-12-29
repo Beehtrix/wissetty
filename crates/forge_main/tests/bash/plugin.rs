@@ -1155,8 +1155,8 @@ fn test_status_in_a_prompt_of_the_user() {
     fixture.send("(exit 3)\r");
     fixture.wait_for("\x1b[?2004h");
     let shown = fixture.wait_for(PROMPT);
-    // The input fits into the 200 columns. Readline moves up to its start when it
-    // counts the colors.
+    // The input fits into the 200 columns. Readline moves up to its start when
+    // it counts the colors.
     let text = "x".repeat(194 - "$(touch hacked) `touch hacked` \\w [3] READY> ".len());
     fixture.send(&text);
     fixture.wait_for(&text);
