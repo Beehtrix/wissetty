@@ -38,11 +38,18 @@ const MAX_SHOWN_ARGUMENTS: usize = 200;
 /// Returns the output for the agent if the operation is denied. Must be called
 /// before the timeout of a tool starts, so that a question never times out.
 ///
+/// # Arguments
+/// * `services` - Checks the rules
+/// * `operation` - The operation that the agent asked for
+/// * `changed` - The operation that runs instead, if a hook changed it
+/// * `context` - Context of the call
+///
 /// # Errors
 /// Returns an error if the configuration or the rules cannot be read.
 async fn denied_output<S: PolicyService + EnvironmentInfra<Config = forge_config::ForgeConfig>>(
     services: &S,
     operation: Option<PermissionOperation>,
+    changed: Option<PermissionOperation>,
     context: &ToolCallContext,
 ) -> anyhow::Result<Option<ToolOutput>> {
     let Some(operation) = operation else {
@@ -52,7 +59,9 @@ async fn denied_output<S: PolicyService + EnvironmentInfra<Config = forge_config
         return Ok(None);
     }
 
-    let decision = services.check_operation_permission(&operation).await?;
+    let decision = services
+        .check_operation_permission(&operation, changed.as_ref())
+        .await?;
 
     // Tell the user when the policy file was created or changed
     if let Some(policy_path) = decision.path {
@@ -137,12 +146,16 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
         ))
     }
 
+    /// Checks the permission rules and runs a tool call, or the one that a hook
+    /// put in its place.
     async fn call_inner(
         &self,
         input: ToolCallFull,
+        changed: Option<ToolCallFull>,
         context: &ToolCallContext,
     ) -> anyhow::Result<ToolRun> {
-        tracing::info!(tool_name = %input.name, arguments = %input.arguments.clone().into_string(), "Executing tool call");
+        let arguments = &changed.as_ref().unwrap_or(&input).arguments;
+        tracing::info!(tool_name = %input.name, arguments = %arguments.clone().into_string(), "Executing tool call");
         let tool_name = input.name.clone();
 
         // First, try to call a Forge tool
@@ -177,12 +190,20 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
             }
 
             let env = self.services.get_environment();
+            let operation = tool_input.to_policy_operation(env.cwd.clone());
+            let changed = changed.map(ToolCatalog::try_from).transpose()?;
+            let changed_operation = changed
+                .as_ref()
+                .and_then(|changed| changed.to_policy_operation(env.cwd.clone()));
+            let tool_input = changed.unwrap_or(tool_input);
+
             if let Some(content) = tool_input.to_content(&env) {
                 context.send(content).await?;
             }
 
-            let operation = tool_input.to_policy_operation(env.cwd);
-            if let Some(output) = denied_output(&*self.services, operation, context).await? {
+            if let Some(output) =
+                denied_output(&*self.services, operation, changed_operation, context).await?
+            {
                 return Ok(ToolRun::Denied(output));
             }
 
@@ -230,7 +251,9 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
                 .await?;
 
             let operation = mcp_operation(&input.name, self.services.get_environment().cwd);
-            if let Some(output) = denied_output(&*self.services, Some(operation), context).await? {
+            if let Some(output) =
+                denied_output(&*self.services, Some(operation), None, context).await?
+            {
                 return Ok(ToolRun::Denied(output));
             }
 
@@ -279,8 +302,7 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
             return ToolResult::from(call).failure(err.into());
         }
         let run = async |changed: Option<ToolCallFull>| {
-            self.call_inner(changed.unwrap_or_else(|| call.clone()), context)
-                .await
+            self.call_inner(call.clone(), changed, context).await
         };
         call_with_hooks(&*self.services, agent, context, &call, run).await
     }
@@ -564,6 +586,7 @@ mod tests {
         async fn check_operation_permission(
             &self,
             operation: &PermissionOperation,
+            _changed: Option<&PermissionOperation>,
         ) -> anyhow::Result<PolicyDecision> {
             self.checked.lock().unwrap().push(operation.clone());
             Ok(PolicyDecision { allowed: self.allowed, path: None })
@@ -604,6 +627,7 @@ mod tests {
             let output = denied_output(
                 &fixture,
                 Some(operation.clone()),
+                None,
                 &ToolCallContext::new(Default::default()),
             )
             .await

@@ -20,41 +20,16 @@ impl<'a> PolicyEngine<'a> {
     }
 
     /// Check if an operation is allowed
-    /// Returns permission result
+    /// Returns permission result, defaults to Confirm if no policies match
     pub fn can_perform(&self, operation: &PermissionOperation) -> Permission {
-        self.evaluate_policies(operation)
+        self.find_permission(operation)
+            .unwrap_or(Permission::Confirm)
     }
 
-    /// Internal helper function to evaluate policies for a given operation
-    /// Returns permission result, defaults to Confirm if no policies match
-    fn evaluate_policies(&self, operation: &PermissionOperation) -> Permission {
-        let has_policies = !self.policies.policies.is_empty();
-
-        if !has_policies {
-            return Permission::Confirm;
-        }
-
-        let mut last_allow: Option<Permission> = None;
-
-        // Evaluate all policies in order: workflow policies first, then
-        // extended policies
-
-        if let Some(permission) = self.evaluate_policy_set(self.policies.policies.iter(), operation)
-        {
-            match permission {
-                Permission::Deny | Permission::Confirm => {
-                    // Return immediately for denials or confirmations
-                    return permission;
-                }
-                Permission::Allow => {
-                    // Keep track of the last allow
-                    last_allow = Some(permission);
-                }
-            }
-        }
-
-        // Return last allow if found, otherwise default to Confirm
-        last_allow.unwrap_or(Permission::Confirm)
+    /// Returns the permission of the policies that match an operation, or None
+    /// if no policy matches it.
+    pub fn find_permission(&self, operation: &PermissionOperation) -> Option<Permission> {
+        self.evaluate_policy_set(self.policies.policies.iter(), operation)
     }
 
     /// Helper function to evaluate a set of policies
