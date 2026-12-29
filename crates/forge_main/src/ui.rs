@@ -237,6 +237,9 @@ pub struct UI<A: ConsoleWriter, F: Fn(ForgeConfig) -> Result<A>> {
     console: Console,
     command: Arc<ForgeCommandManager>,
     cli: Cli,
+    /// Agent of the command line until it is applied. Later messages must not
+    /// undo a switch to another agent.
+    startup_agent: Option<AgentId>,
     spinner: SharedSpinner<A>,
     config: ForgeConfig,
     #[allow(dead_code)] // The guard is kept alive by being held in the struct
@@ -436,7 +439,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
         self.config = config;
         self.init_state(false).await?;
 
-        // Set agent if provided via CLI
+        // A new conversation starts with the agent of the command line again
         if let Some(agent_id) = self.cli.agent.clone() {
             self.api.set_active_agent(agent_id).await?;
         }
@@ -509,6 +512,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                 config.custom_history_path.clone(),
                 command.clone(),
             ),
+            startup_agent: cli.agent.clone(),
             cli,
             command,
             spinner,
@@ -4078,8 +4082,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
     /// Displays initialization status and updates UI state with the
     /// conversation ID.
     async fn init_conversation(&mut self) -> Result<ConversationId> {
-        // Set agent if provided via CLI
-        if let Some(agent_id) = self.cli.agent.clone() {
+        if let Some(agent_id) = self.startup_agent.take() {
             self.api.set_active_agent(agent_id).await?;
         }
 
