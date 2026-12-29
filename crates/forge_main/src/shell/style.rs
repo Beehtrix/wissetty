@@ -79,7 +79,8 @@ impl StyledText {
             write!(f, "%F{{{color}}}")?;
         }
 
-        write!(f, "{}", self.text)?;
+        // ZSH reads a single `%` as the start of an escape
+        write!(f, "{}", self.text.replace('%', "%%"))?;
 
         // Closing escapes in reverse order
         if self.color.is_some() {
@@ -165,6 +166,17 @@ mod tests {
         let fixture = PromptStyle::Zsh.text("hello").fg(PromptColor::DIMMED);
         let actual = fixture.to_string();
         let expected = "%F{240}hello%f";
+        assert_eq!(actual, expected);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn test_zsh_escapes_percent_in_text() {
+        let fixture = PromptStyle::Zsh
+            .text("my%Bmodel-50%")
+            .fg(PromptColor::DIMMED);
+        let actual = fixture.to_string();
+        let expected = "%F{240}my%%Bmodel-50%%%f";
         assert_eq!(actual, expected);
     }
 
