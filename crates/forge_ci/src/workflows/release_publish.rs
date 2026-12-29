@@ -1,12 +1,15 @@
 use gh_workflow::generate::Generate;
 use gh_workflow::*;
 
-use crate::jobs::{ReleaseBuilderJob, check_release_job, license_check_job, publish_release_job};
+use crate::jobs::{
+    ReleaseBuilderJob, check_release_job, license_check_job, npm_start_job, publish_release_job,
+};
 
 const RELEASE_TAG: &str = "${{ inputs.tag }}";
 
 /// Generate the workflow that builds the binaries of a draft release, starts
-/// them, attaches them to the draft and then publishes it
+/// them, attaches them to the draft, publishes it and then starts the npm
+/// workflow
 pub fn release_publish() {
     let tag = WorkflowDispatchInput::default()
         .description("Tag of the draft release, for example v1.0.0")
@@ -35,6 +38,10 @@ pub fn release_publish() {
         .add_job(
             "publish_release",
             publish_release_job(RELEASE_TAG).add_needs("build_release"),
+        )
+        .add_job(
+            "start_npm",
+            npm_start_job(RELEASE_TAG).add_needs("publish_release"),
         );
 
     Generate::new(workflow)

@@ -205,5 +205,19 @@ jobs:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         GH_REPO: ${{ github.repository }}
         RELEASE_TAG: ${{ inputs.tag }}
+  start_npm:
+    needs:
+    - publish_release
+    name: Start npm
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+    - name: Start npm
+      run: gh workflow run npm.yml --ref main -f "tag=$RELEASE_TAG"
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        GH_REPO: ${{ github.repository }}
+        RELEASE_TAG: ${{ inputs.tag }}
 concurrency:
   group: release
