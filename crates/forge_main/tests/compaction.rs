@@ -3,108 +3,18 @@
 //! after a manual compaction.
 #![cfg(unix)]
 
+mod scripted_provider;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex};
 
 use pretty_assertions::assert_eq;
+use scripted_provider::{Provider, Reply};
 use serde_json::{Value, json};
 use tempfile::TempDir;
-use tiny_http::{Header, Request, Response, Server};
 
 /// Beginning of every summary message
 const SUMMARY: &str = "Use the following summary of our earlier work";
-
-/// Answer of the scripted provider to one request
-#[derive(Clone)]
-enum Reply {
-    Text(&'static str),
-    /// Names and arguments of parallel tool calls
-    Calls(Vec<(&'static str, Value)>),
-    /// The request fails, so the prompt stays without an answer
-    Refuse,
-}
-
-/// Provider that answers from a script and keeps the messages of each request
-struct Provider {
-    url: String,
-    script: Arc<Mutex<Vec<Reply>>>,
-    requests: Arc<Mutex<Vec<Vec<Value>>>>,
-}
-
-impl Provider {
-    fn start() -> anyhow::Result<Self> {
-        let server = Server::http("127.0.0.1:0").map_err(|error| anyhow::anyhow!(error))?;
-        let address = server.server_addr().to_ip().expect("The server uses TCP");
-        let provider = Self {
-            url: format!("http://{address}/v1/chat/completions"),
-            script: Arc::default(),
-            requests: Arc::default(),
-        };
-
-        let (script, requests) = (provider.script.clone(), provider.requests.clone());
-        std::thread::spawn(move || {
-            for mut request in server.incoming_requests() {
-                let body: Value = serde_json::from_reader(request.as_reader()).unwrap();
-                // Only the request for a title has no tools
-                if body.get("tools").is_none() {
-                    respond(request, &Reply::Text("Title"), 0);
-                    continue;
-                }
-                let messages = body["messages"].as_array().unwrap().clone();
-                let is_complete = has_complete_tool_calls(&messages);
-                let mut requests = requests.lock().unwrap();
-                requests.push(messages);
-                let reply = script.lock().unwrap().remove(0);
-                // Real providers refuse a tool call without its result
-                let reply = if is_complete { reply } else { Reply::Refuse };
-                respond(request, &reply, requests.len());
-            }
-        });
-        Ok(provider)
-    }
-
-    /// Returns the requests since the last call
-    fn take_requests(&self) -> Vec<Vec<Value>> {
-        std::mem::take(&mut *self.requests.lock().unwrap())
-    }
-}
-
-/// Sends a reply in the format of a streamed chat completion
-fn respond(request: Request, reply: &Reply, number: usize) {
-    let (delta, reason) = match reply {
-        Reply::Text(text) => (json!({ "content": text }), "stop"),
-        Reply::Calls(calls) => {
-            let calls: Vec<_> = calls
-                .iter()
-                .enumerate()
-                .map(|(index, (name, arguments))| {
-                    json!({
-                        "index": index,
-                        "id": format!("call-{number}-{index}"),
-                        "type": "function",
-                        "function": { "name": name, "arguments": arguments.to_string() },
-                    })
-                })
-                .collect();
-            (json!({ "tool_calls": calls }), "tool_calls")
-        }
-        Reply::Refuse => {
-            let _ = request.respond(Response::from_string("{}").with_status_code(400));
-            return;
-        }
-    };
-    let chunk = json!({
-        "id": "completion",
-        "model": "scripted",
-        "choices": [{ "index": 0, "delta": delta, "finish_reason": reason }],
-        // Much more than the messages, like the tool definitions in real usage
-        "usage": { "prompt_tokens": 50_000, "completion_tokens": 10, "total_tokens": 50_010 },
-    });
-    let header = Header::from_bytes("Content-Type", "text/event-stream").unwrap();
-    let body = format!("data: {chunk}\n\ndata: [DONE]\n\n");
-    let _ = request.respond(Response::from_string(body).with_header(header));
-}
 
 /// Conversation of the real binary in its own directory
 struct Session {
@@ -206,30 +116,6 @@ response_type = "OpenAI"
 fn read(dir: &Path, file: usize, calls: usize) -> Reply {
     let path = dir.join(format!("{file:02}.txt"));
     Reply::Calls(vec![("read", json!({ "file_path": path })); calls])
-}
-
-/// Checks that the results of all tool calls directly follow their calls
-fn has_complete_tool_calls(messages: &[Value]) -> bool {
-    let mut open: Vec<&Value> = vec![];
-    for message in messages {
-        if message["role"] == "tool" {
-            let Some(index) = open.iter().position(|id| **id == message["tool_call_id"]) else {
-                return false;
-            };
-            open.remove(index);
-        } else if !open.is_empty() {
-            return false;
-        } else {
-            open.extend(
-                message["tool_calls"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .map(|call| &call["id"]),
-            );
-        }
-    }
-    open.is_empty()
 }
 
 fn text(message: &Value) -> &str {
