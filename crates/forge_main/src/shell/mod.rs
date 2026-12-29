@@ -16,7 +16,7 @@ mod setup;
 mod spec;
 mod style;
 
-pub use rprompt::ShellRPrompt;
+pub use rprompt::{ShellRPrompt, nerd_font_enabled};
 pub use setup::SetupOptions;
 pub use spec::{Shell, ShellSpec};
 
