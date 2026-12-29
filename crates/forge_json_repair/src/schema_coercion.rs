@@ -3,6 +3,7 @@ use serde::de::Error as _;
 use serde_json::Value;
 
 use crate::json_repair;
+use crate::parser::MAX_DEPTH;
 
 /// Coerces a JSON value to match the expected types defined in a JSON schema.
 ///
@@ -412,14 +413,31 @@ fn parse_json_like_value(s: &str) -> Result<Value, serde_json::Error> {
     }
 
     // If that fails, try parsing as JSON5 (handles single quotes, comments,
-    // etc.)
-    if let Ok(parsed) = serde_json5::from_str::<Value>(s) {
+    // etc.). This parser is recursive without a limit, so deep input would
+    // overflow the stack.
+    if !is_deeply_nested(s)
+        && let Ok(parsed) = serde_json5::from_str::<Value>(s)
+    {
         return Ok(parsed);
     }
 
     // Finally, fall back to Forge's JSON repair for malformed-but-recoverable
     // payloads such as persisted double-encoded tool arguments.
     json_repair(s).map_err(|e| serde_json::Error::custom(e.to_string()))
+}
+
+/// Checks whether the brackets in `s` are nested deeper than the parsers allow.
+/// Brackets inside strings count too, which at worst skips the JSON5 parser.
+fn is_deeply_nested(s: &str) -> bool {
+    let mut depth = 0usize;
+    s.chars().any(|ch| {
+        match ch {
+            '[' | '{' => depth += 1,
+            ']' | '}' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        depth > MAX_DEPTH
+    })
 }
 
 /// Extracts an array from a string that may contain garbage before/after the
@@ -436,6 +454,11 @@ fn parse_json_like_value(s: &str) -> Result<Value, serde_json::Error> {
 /// to at least look like it contains array-like content (quotes, commas, or
 /// brackets after '[').
 fn extract_array_from_string(s: &str) -> Option<Value> {
+    // Every shorter part would be parsed only to reach the limit again
+    if is_deeply_nested(s) {
+        return None;
+    }
+
     // Find the first '[' and try to extract array from there
     let start_idx = s.find('[')?;
 
@@ -1400,5 +1423,24 @@ mod tests {
         assert!(result.is_some());
         let arr = result.unwrap();
         assert!(arr.is_array());
+    }
+
+    #[test]
+    fn test_coerce_deeply_nested_string_keeps_the_string() {
+        // Would overflow the stack and abort the process without a limit
+        let schema = schema_for!(Vec<String>);
+        let fixture = json!("[".repeat(30_000));
+        let actual = coerce_to_schema(fixture.clone(), &schema);
+        let expected = fixture;
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_coerce_deeply_nested_valid_json_keeps_the_string() {
+        let schema = schema_for!(Vec<String>);
+        let fixture = json!(format!("{}{}", "[".repeat(30_000), "]".repeat(30_000)));
+        let actual = coerce_to_schema(fixture.clone(), &schema);
+        let expected = fixture;
+        assert_eq!(actual, expected);
     }
 }

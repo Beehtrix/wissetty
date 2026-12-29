@@ -20,6 +20,9 @@ pub enum JsonRepairError {
     #[error("Invalid unicode character {chars:?} at position {position}")]
     InvalidUnicodeCharacter { chars: String, position: usize },
 
+    #[error("Values are nested too deeply at position {position}")]
+    RecursionLimitExceeded { position: usize },
+
     #[error("JSON parsing error: {0}")]
     JsonError(#[from] serde_json::Error),
 }
