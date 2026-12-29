@@ -64,7 +64,8 @@ pub(crate) fn limit_summary(
 }
 
 /// Replaces all changes of the task list with one entry for its current state,
-/// at the place of the last change
+/// at the place of the last change. Failed calls changed nothing and stay as
+/// they are
 fn merge_task_changes(summary: &mut ContextSummary) {
     let mut changes: Vec<_> = summary
         .todos()
@@ -87,8 +88,10 @@ fn merge_task_changes(summary: &mut ContextSummary) {
             .filter_map(|mut content| {
                 if let SummaryMessage::ToolCall(SummaryToolCall {
                     tool: SummaryTool::TodoWrite { changes: old },
+                    is_success,
                     ..
                 }) = &mut content
+                    && *is_success != Some(false)
                 {
                     *old = std::mem::take(&mut changes);
                     if old.is_empty() {
@@ -125,6 +128,9 @@ fn removal_order(summary: &ContextSummary) -> Vec<(usize, usize)> {
                     }
                 }
                 SummaryMessage::ToolCall(call) => match &call.tool {
+                    SummaryTool::TodoWrite { .. } if call.is_success == Some(false) => {
+                        Stage::Failure
+                    }
                     SummaryTool::TodoWrite { .. } => Stage::Essential,
                     _ if call.is_success != Some(true) => Stage::Failure,
                     SummaryTool::FileUpdate { path }
@@ -383,6 +389,42 @@ mod tests {
         let actual = limited(1);
 
         let expected = ContextSummary::new(vec![assistant(vec![text("Text 4")])]);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_failed_task_change_is_a_failure() {
+        let valid = || tasks(vec![("One", TodoStatus::Pending, TodoChangeKind::Added)]);
+        let rejected = || {
+            let mut message = tasks(vec![("Two", TodoStatus::Pending, TodoChangeKind::Added)]);
+            if let SummaryMessage::ToolCall(call) = &mut message {
+                call.is_success = Some(false);
+            }
+            message
+        };
+        let fixture = ContextSummary::new(vec![assistant(vec![
+            SummaryToolCall::shell("ls").into(),
+            valid(),
+            rejected(),
+        ])]);
+        let limit = |entries: usize| {
+            limit_summary(fixture.clone(), |summary| {
+                Ok(summary
+                    .messages
+                    .iter()
+                    .map(|b| b.contents.len())
+                    .sum::<usize>()
+                    <= entries)
+            })
+            .unwrap()
+        };
+
+        let actual = (limit(2), limit(1));
+
+        let expected = (
+            ContextSummary::new(vec![assistant(vec![valid(), rejected()])]),
+            ContextSummary::new(vec![assistant(vec![valid()])]),
+        );
         assert_eq!(actual, expected);
     }
 }

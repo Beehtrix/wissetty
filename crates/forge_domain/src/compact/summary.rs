@@ -53,7 +53,8 @@ impl ContextSummary {
         Self { messages }
     }
 
-    /// Returns the task list after all recorded changes
+    /// Returns the task list after all recorded changes. Failed calls changed
+    /// nothing and are skipped
     pub fn todos(&self) -> Vec<Todo> {
         let mut todos: Vec<Todo> = vec![];
         let changes = self
@@ -63,8 +64,9 @@ impl ContextSummary {
             .filter_map(|content| match content {
                 SummaryMessage::ToolCall(SummaryToolCall {
                     tool: SummaryTool::TodoWrite { changes },
+                    is_success,
                     ..
-                }) => Some(changes),
+                }) if *is_success != Some(false) => Some(changes),
                 _ => None,
             })
             .flatten();
@@ -270,7 +272,16 @@ impl From<&Context> for ContextSummary {
     fn from(value: &Context) -> Self {
         let mut messages = vec![];
         let mut buffer: Vec<SummaryMessage> = vec![];
-        let mut tool_results: HashMap<&ToolCallId, &ToolResult> = Default::default();
+        // Collected first, because the task list depends on the results of the
+        // calls
+        let tool_results: HashMap<&ToolCallId, &ToolResult> = value
+            .messages
+            .iter()
+            .filter_map(|msg| match msg.deref() {
+                ContextMessage::Tool(result) => result.call_id.as_ref().map(|id| (id, result)),
+                _ => None,
+            })
+            .collect();
         let mut current_role = Role::System;
         // Track the current todo state to compute diffs across tool calls
         let mut current_todos: Vec<Todo> = vec![];
@@ -324,9 +335,14 @@ impl From<&Context> for ContextSummary {
 
                     buffer.extend(extract_summary_messages(text_msg, &current_todos));
 
-                    // Update current_todos if this is a TodoWrite call
+                    // Update current_todos if this is a TodoWrite call that
+                    // did not fail
                     if let Some(calls) = &text_msg.tool_calls {
                         for call in calls {
+                            let result = call.call_id.as_ref().and_then(|id| tool_results.get(id));
+                            if result.is_some_and(|result| result.is_error()) {
+                                continue;
+                            }
                             if let Ok(ToolCatalog::TodoWrite(input)) =
                                 ToolCatalog::try_from(call.clone())
                             {
@@ -349,12 +365,7 @@ impl From<&Context> for ContextSummary {
                         }
                     }
                 }
-                ContextMessage::Tool(tool_result) => {
-                    if let Some(ref call_id) = tool_result.call_id {
-                        tool_results.insert(call_id, tool_result);
-                    }
-                }
-                ContextMessage::Image(_) => {}
+                ContextMessage::Tool(_) | ContextMessage::Image(_) => {}
             }
         }
 
@@ -1744,5 +1755,56 @@ mod tests {
             ],
         )]);
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_context_summary_ignores_tasks_of_a_failed_call() {
+        let write = |id: &str, tasks: &[&str]| {
+            let todos: Vec<_> = tasks
+                .iter()
+                .map(|task| serde_json::json!({"content": task, "status": "pending"}))
+                .collect();
+            ToolCallFull {
+                name: ToolName::new("todo_write"),
+                call_id: Some(ToolCallId::new(id)),
+                arguments: ToolCallArguments::from(serde_json::json!({ "todos": todos })),
+                thought_signature: None,
+            }
+        };
+        let added = |id: &str, tasks: &[&str], is_success: bool| -> SummaryMessage {
+            let changes = tasks
+                .iter()
+                .map(|task| TodoChange {
+                    todo: Todo::new(*task).id(""),
+                    kind: TodoChangeKind::Added,
+                })
+                .collect();
+            SummaryToolCall::read("")
+                .tool(SummaryTool::TodoWrite { changes })
+                .id(id)
+                .is_success(is_success)
+                .into()
+        };
+        let fixture = context(vec![
+            assistant_with_tools("First", vec![write("call_1", &["One", "Rejected"])]),
+            tool_result("todo_write", "call_1", true),
+            assistant_with_tools("Second", vec![write("call_2", &["One"])]),
+            tool_result("todo_write", "call_2", false),
+        ]);
+
+        let actual = ContextSummary::from(&fixture);
+
+        // The second call adds the task, because the first call changed nothing
+        let expected = ContextSummary::new(vec![SummaryBlock::new(
+            Role::Assistant,
+            vec![
+                SummaryMessage::content("First"),
+                added("call_1", &["One", "Rejected"], false),
+                SummaryMessage::content("Second"),
+                added("call_2", &["One"], true),
+            ],
+        )]);
+        assert_eq!(actual, expected);
+        assert_eq!(actual.todos(), vec![Todo::new("One").id("")]);
     }
 }
