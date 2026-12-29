@@ -105,6 +105,8 @@ Runs a command. Parameters:
 
 A command stops after 300 seconds (`tool_timeout_secs`). The output is shortened to the first and last 100 lines, and each line to 500 characters; the path of a temporary file with the complete output is part of the result. The command runs in your shell, `$SHELL`, otherwise `/bin/sh` (see [Getting started](getting-started.md#requirements)).
 
+Wissetty asks common programs for colored output with `CLICOLOR_FORCE`, `FORCE_COLOR`, `JAVA_OPTS`, `SBT_OPTS`, `GIT_CONFIG_PARAMETERS` and `GREP_OPTIONS`. It sets only those that you have not set yourself, and none of them when `NO_COLOR` is set. This also applies to commands that you run with `!`.
+
 ## Web
 
 ### fetch
