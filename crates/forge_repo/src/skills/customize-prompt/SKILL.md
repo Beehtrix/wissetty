@@ -13,7 +13,7 @@ Use only these public names. Everything else in the plugin can change:
 - `wissetty`: the segment for Powerlevel10k
 - `WISSETTY_PROMPT_LAYOUT`: with `off`, the Wissetty theme leaves the prompt alone
 
-The status depends on variables of the running shell that are not exported. An external program, such as a custom module of Starship or a command segment of oh-my-posh, therefore cannot show it: it would see the default model and no session. The shell itself must call the function.
+The status depends on variables of the running shell that are not exported. An external program, such as a custom module of Starship or a command segment of oh-my-posh, therefore cannot get it itself: it would see the default model and no session. The shell must call the function and can then hand over the finished text.
 
 ## 1. Find what draws the prompt
 
@@ -26,14 +26,14 @@ Shell files can hold tokens and passwords. Search them for the lines you need in
    - PowerShell: the path in `$PROFILE`, asked from `pwsh` itself.
 3. **Prompt tool:** search these files, and the files they load, for `p10k`, `starship init`, `oh-my-posh init`, `ZSH_THEME`, `PROMPT`, `RPROMPT`, `PS1`, `PROMPT_COMMAND` and `function prompt`. Powerlevel10k is configured in `~/.p10k.zsh` or the file in `POWERLEVEL9K_CONFIG_FILE`, Starship in `~/.config/starship.toml` or `$STARSHIP_CONFIG`, oh-my-posh in the theme named after `--config`. The last tool to set the prompt wins.
 4. **Real file:** if a file is a link or is generated, by a dotfile manager or Nix for example, the change belongs in its source.
-5. **Existing status:** search for `wissetty_prompt_info`, `_forge_prompt_info`, `zsh rprompt`, `prompt_forge` and `prompt_wissetty`. Older instructions used the internal function `_forge_prompt_info` or called `wissetty zsh rprompt`. Replace or move such a segment instead of adding a second one.
+5. **Existing status:** search for `wissetty_prompt_info`, `_forge_prompt_info`, `zsh rprompt`, `prompt_forge`, `prompt_wissetty` and `AI_STATUS`. Older instructions used the internal function `_forge_prompt_info` or called `wissetty zsh rprompt`. Replace or move such a segment instead of adding a second one.
 6. **Plugin:** the lines between `# >>> wissetty initialize >>>` and `# <<< wissetty initialize <<<` load it. If they are missing, the user first runs `wissetty zsh setup`, `wissetty bash setup` or, on Windows, `wissetty setup`. If the plugin is loaded but does not have `wissetty_prompt_info`, Wissetty must be updated first.
 
-Never edit between these two markers: setup replaces that part. Your lines go before or after it.
+Never edit between these two markers: setup replaces that part.
 
 ## 2. Choose the change
 
-Set `WISSETTY_PROMPT_LAYOUT` to `off` **before** the managed block whenever you place the status yourself. Otherwise the theme adds it a second time. In PowerShell write `$env:WISSETTY_PROMPT_LAYOUT = 'off'`.
+Set `WISSETTY_PROMPT_LAYOUT=off` **before** the managed block, or the theme shows the status a second time. In PowerShell write `$env:WISSETTY_PROMPT_LAYOUT = 'off'`. Only Powerlevel10k does not need it. Your other lines go before the block too.
 
 **Powerlevel10k:** add `wissetty` to `POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS` or `POWERLEVEL9K_LEFT_PROMPT_ELEMENTS` in its configuration file, at the wanted place, such as before `time`. The plugin contains the segment. `p10k configure` writes this file again and removes the element; tell the user.
 
@@ -44,47 +44,65 @@ setopt PROMPT_SUBST
 RPROMPT='$(wissetty_prompt_info)'"${RPROMPT:+ $RPROMPT}"
 ```
 
-Without the theme, ZSH prints `$(…)` as plain text unless `PROMPT_SUBST` is set, so keep the `setopt` line. The single quotes matter too: the function must run for every prompt. To place it next to the time, put `$(wissetty_prompt_info)` beside `%T` or `%*` in the existing value.
+Without the theme, ZSH prints `$(…)` as plain text unless `PROMPT_SUBST` is set, so keep the `setopt` line. The single quotes matter too: the function must run for every prompt. To place the status next to the time, put `$(wissetty_prompt_info)` beside `%T` or `%*` in the existing value.
 
 **ZSH with oh-my-posh:** it sets `RPROMPT` again for every prompt and turns `PROMPT_SUBST` off, so add the finished text in a hook, after `oh-my-posh init`:
 
 ```zsh
-_my_wissetty_status() { RPROMPT="$(wissetty_prompt_info)${RPROMPT:+ $RPROMPT}" }
+show_wissetty_status() { RPROMPT="$(wissetty_prompt_info)${RPROMPT:+ $RPROMPT}" }
 autoload -Uz add-zsh-hook
-add-zsh-hook precmd _my_wissetty_status
+add-zsh-hook precmd show_wissetty_status
 ```
 
-**Bash, own prompt:** after the line that sets `PS1`:
+After a `:` command, this status changes only when the user presses Enter again.
+
+**Bash, own prompt:** put `$(wissetty_prompt_info)` into `PS1` at the wanted place, in single quotes, for example `PS1='$(wissetty_prompt_info) \t \w \$ '`. The function already marks its colors for Bash: do not put `\[` and `\]` around it. It keeps `$?`.
+
+**PowerShell, own prompt:** put `$(wissetty_prompt_info)` into the string that the `prompt` function returns. If the prompt shows `$?`, save it in the first line of `prompt`.
+
+**Starship in Bash or PowerShell:** a function saves the finished text in a variable before each prompt, and Starship shows the variable. In Bash, before `starship init`:
 
 ```bash
-PS1='$(wissetty_prompt_info) '"$PS1"
+save_wissetty_status() {
+  AI_STATUS=$(wissetty_prompt_info)
+  # Starship adds its own marks around colors
+  export AI_STATUS=${AI_STATUS//[$'\001\002']}
+}
+starship_precmd_user_func=save_wissetty_status
 ```
 
-If `PS1` shows `$?`, put the status after it, because the call changes `$?`.
-
-**Bash with Starship, oh-my-posh or another tool that sets `PS1` for every prompt:** add a function that runs last, after the tool's own line:
-
-```bash
-_my_wissetty_status() { PS1='$(wissetty_prompt_info) '"$PS1"; }
-PROMPT_COMMAND="${PROMPT_COMMAND:+$PROMPT_COMMAND$'\n'}_my_wissetty_status"
-```
-
-Use this only if the tool really sets `PS1` anew each time. Otherwise the status is added once more with every prompt.
-
-**PowerShell:** wrap the prompt after the tool has set it and before the managed block, which stays at the end of the file. Keep the old function, and call it first so that it still sees `$?` and `$LASTEXITCODE`:
+In PowerShell:
 
 ```powershell
-$global:MyPreviousPrompt = $function:prompt
-function global:prompt {
-    $text = (& $global:MyPreviousPrompt) -join ''
-    $exitCode = $global:LASTEXITCODE
-    $status = wissetty_prompt_info
-    $global:LASTEXITCODE = $exitCode
-    "$status $text"
+function Invoke-Starship-PreCommand { $env:AI_STATUS = wissetty_prompt_info }
+```
+
+In `starship.toml`, put `${env_var.AI_STATUS}` into `format` at the wanted place, such as before `$time`. If there is no `format`, use `'${env_var.AI_STATUS} $all'`:
+
+```toml
+[env_var.AI_STATUS]
+format = '$env_value'
+```
+
+**oh-my-posh in Bash or PowerShell:** the same way, but it does not accept colors in a variable, so remove them. In Bash, after `oh-my-posh init`:
+
+```bash
+set_poshcontext() {
+  AI_STATUS=$(wissetty_prompt_info | sed $'s/\001[^\002]*\002//g')
+  export AI_STATUS
 }
 ```
 
-If the user wants the status on the right but the shell or tool has no right prompt, say so and offer a place on the left.
+In PowerShell, after `oh-my-posh init`:
+
+```powershell
+function Save-WissettyStatus { $env:AI_STATUS = (wissetty_prompt_info) -replace '\e\[[\d;]*m' }
+New-Alias -Name Set-PoshContext -Value Save-WissettyStatus -Scope Global -Force
+```
+
+In the theme, add a segment of type `text` with the template `{{ .Env.AI_STATUS }} ` to the wanted block. If the theme file belongs to oh-my-posh, change a copy and load that with `--config`.
+
+If the user already has a function with one of these names, add the line to it instead of replacing it. Programs started from the shell also get `AI_STATUS`; tell the user.
 
 ## 3. Ask, back up, edit
 
