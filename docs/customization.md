@@ -313,7 +313,7 @@ A `PreToolUse` hook can also replace the command of the `shell` tool, for exampl
 - `PostToolUse` hooks get the command that ran.
 - The permission rules are checked for [both commands](security-and-privacy.md#commands-changed-by-a-hook).
 
-Tools that work this way and have been tried are in the [list of integrations](https://github.com/aigentist/wissetty-extras/blob/main/integrations/README.md).
+External tools that have been tried with Wissetty, through hooks or as an MCP server, are in the [list of integrations](https://github.com/aigentist/wissetty-extras/blob/main/integrations/README.md).
 
 An event can have any number of hooks, as several entries in one `hooks` list or in several groups. They run one after another in the order of the file, those from the data directory before those of the project. The first block ends the event, and the hooks after it do not run.
 
