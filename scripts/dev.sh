@@ -68,7 +68,11 @@ data="$(cd "$data" && pwd)"
 # The trial runs a copy, because the plugins start the program for every `:`
 # command and a build in the meantime would change it
 trial="$(mktemp -d)"
-trap 'rm -rf "$trial"' EXIT
+# A closed terminal can send the signal twice, the second one must not stop the
+# removal
+trap 'trap "" HUP TERM; rm -rf "$trial"' EXIT
+trap 'exit 129' HUP
+trap 'exit 143' TERM
 mkdir "$trial/bin"
 cp "$binary" "$trial/bin/wissetty"
 
