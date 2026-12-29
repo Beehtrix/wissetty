@@ -150,20 +150,7 @@ async fn run() -> Result<ExitCode> {
     }
 
     // Handle worktree creation if specified
-    let cwd: PathBuf = match (&cli.sandbox, &cli.directory) {
-        (Some(sandbox), Some(cli)) => {
-            let mut sandbox = Sandbox::new(sandbox).create()?;
-            sandbox.push(cli);
-            sandbox
-        }
-        (Some(sandbox), _) => Sandbox::new(sandbox).create()?,
-        (_, Some(cli)) => match cli.canonicalize() {
-            Ok(cwd) => cwd,
-            Err(_) => panic!("Invalid path: {}", cli.display()),
-        },
-        (_, _) => std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
-    };
-
+    let cwd = resolve_cwd(cli.sandbox.as_ref(), cli.directory.as_ref())?;
     let mut ui = UI::init(cli, config, move |config| {
         ForgeAPI::init(cwd.clone(), config)
     })?;
@@ -173,6 +160,44 @@ async fn run() -> Result<ExitCode> {
     } else {
         ExitCode::FAILURE
     })
+}
+
+/// Resolves the working directory where the session runs.
+///
+/// With a sandbox, creates the worktree and nests the directory inside it
+/// when both are given. Without a sandbox, the directory must exist and be
+/// a directory. Without both, the current directory is used.
+///
+/// # Arguments
+///
+/// * `sandbox` - Name of an isolated git worktree to create.
+/// * `directory` - Directory to work in.
+///
+/// # Errors
+///
+/// Returns an error when the sandbox cannot be created, the directory does
+/// not exist, or the path is not a directory.
+fn resolve_cwd(sandbox: Option<&String>, directory: Option<&PathBuf>) -> Result<PathBuf> {
+    match (sandbox, directory) {
+        (Some(sandbox), Some(directory)) => {
+            let mut path = Sandbox::new(sandbox).create()?;
+            path.push(directory);
+            Ok(path)
+        }
+        (Some(sandbox), None) => Sandbox::new(sandbox).create(),
+        (None, Some(directory)) => {
+            let path = directory
+                .canonicalize()
+                .with_context(|| format!("Invalid path: {}", directory.display()))?;
+            anyhow::ensure!(
+                path.is_dir(),
+                "Invalid path: {} is not a directory",
+                directory.display()
+            );
+            Ok(path)
+        }
+        (None, None) => Ok(std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))),
+    }
 }
 
 #[cfg(test)]
@@ -230,5 +255,40 @@ mod tests {
         } else {
             panic!("Expected Commit command");
         }
+    }
+
+    #[test]
+    fn test_resolve_cwd_with_existing_directory() -> Result<()> {
+        let fixture = tempfile::tempdir()?;
+        let actual = resolve_cwd(None, Some(&fixture.path().to_path_buf()))?;
+        let expected = fixture.path().canonicalize()?;
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn test_resolve_cwd_with_missing_directory() {
+        let fixture = PathBuf::from("/nonexistent-wissetty-cwd-test");
+        let actual = resolve_cwd(None, Some(&fixture)).unwrap_err().to_string();
+        let expected = format!("Invalid path: {}", fixture.display());
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_resolve_cwd_with_file_instead_of_directory() -> Result<()> {
+        let fixture = tempfile::tempdir()?;
+        let file = fixture.path().join("note.txt");
+        std::fs::write(&file, "test")?;
+        let actual = resolve_cwd(None, Some(&file)).unwrap_err().to_string();
+        let expected = format!("Invalid path: {} is not a directory", file.display());
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn test_resolve_cwd_without_sandbox_and_directory() {
+        let actual = resolve_cwd(None, None).unwrap();
+        let expected = std::env::current_dir().unwrap();
+        assert_eq!(actual, expected);
     }
 }

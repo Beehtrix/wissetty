@@ -13,7 +13,7 @@ Without a command, `wissetty` starts the [interactive mode](usage.md#interactive
 | Option | Meaning |
 | --- | --- |
 | `-p`, `--prompt <text>` | Run one prompt and exit. Piped text is added as context. |
-| `-C`, `--directory <path>` | Work in this directory. It must exist. |
+| `-C`, `--directory <path>` | Work in this directory. It must be an existing directory. |
 | `--agent <id>` | Use this [agent](customization.md#choose-an-agent) |
 | `--conversation-id <id>` | Continue this conversation, or create it with this ID |
 | `--conversation <file>` | Load a conversation from a JSON file, such as one saved by `conversation dump` |
