@@ -45,7 +45,7 @@ You can change between the shells and the interactive mode at any time, also wit
 
 ## See which build you are trying
 
-The script, the banner, `:info` and `wissetty --version` show the branch and the commit of a development build, for example `0.1.0-dev+feat/304-dev-script.7bc5fd2b`. Put the number of the issue into the name of the branch, then you see it here too.
+The script, the banner of the interactive mode and `wissetty --version` show the branch and the commit of a development build, for example `0.1.0-dev+feat/304-dev-script.7bc5fd2b`. Put the number of the issue into the name of the branch, then you see it here too.
 
 The commit is the last one before the build. Changes that were not committed yet are part of the build but not of the version. Requests to model providers and MCP servers never contain the branch or the commit.
 
