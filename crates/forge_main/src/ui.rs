@@ -113,11 +113,8 @@ fn hooks_info(files: &[CommandHookFile], cwd: &Path) -> Info {
             };
             info = info
                 .add_title(hook.kind())
-                .add_key_value("status", status.to_string());
-            if let Some(tools) = hook.tools() {
-                info = info.add_key_value("tools", tools);
-            }
-            info = info
+                .add_key_value("status", status.to_string())
+                .add_key_value("tools", hook.tools())
                 .add_key_value("command", hook.command_text().replace('\n', &line_break))
                 .add_key_value("timeout", format!("{}s", hook.timeout().as_secs()))
                 .add_key_value(LAST_KEY, hook.on_failure().to_string());

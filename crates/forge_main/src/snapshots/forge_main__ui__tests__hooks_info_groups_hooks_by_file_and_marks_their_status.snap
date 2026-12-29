@@ -22,6 +22,7 @@ PreToolUse
 
 Stop
   status     ○ inactive (not accepted yet)
+  tools      [empty]
   command    d
   timeout    600s
   on failure warn

@@ -43,6 +43,8 @@ enum ReviewChoice {
     Next,
     #[strum(to_string = "Back to previous")]
     Previous,
+    #[strum(to_string = "Finish review")]
+    Finish,
 }
 
 /// Runs the commands from the `hooks.json` of the user and of the project.
@@ -191,9 +193,9 @@ where
         self.review(path, hooks).await
     }
 
-    /// Asks about one hook after the other. A skipped hook comes back until all
-    /// have an answer. Closing a question ends the review and keeps the answers
-    /// so far.
+    /// Asks about one hook after the other. After the last one, the skipped
+    /// hooks come back. The review ends when all have an answer or the user
+    /// finishes it, and keeps the answers so far.
     async fn review(
         &self,
         path: &Path,
@@ -204,9 +206,13 @@ where
         let mut index = 0;
         while let Some((hash, hook)) = hooks.get(index) {
             let mut choices = vec![ReviewChoice::Accept, ReviewChoice::Reject];
-            if count > 1 {
-                choices.extend([ReviewChoice::Next, ReviewChoice::Previous]);
+            if index + 1 < count {
+                choices.push(ReviewChoice::Next);
             }
+            if index > 0 {
+                choices.push(ReviewChoice::Previous);
+            }
+            choices.push(ReviewChoice::Finish);
             let choice = self
                 .infra
                 .select_one_with_details(
@@ -223,23 +229,25 @@ where
                 Some(ReviewChoice::Accept) => true,
                 Some(ReviewChoice::Reject) => false,
                 Some(ReviewChoice::Next) => {
-                    index = (index + 1) % count;
+                    index += 1;
                     continue;
                 }
                 Some(ReviewChoice::Previous) => {
-                    index = (index + count - 1) % count;
+                    index -= 1;
                     continue;
                 }
-                None => break,
+                Some(ReviewChoice::Finish) | None => break,
             };
             answers.insert(hash.clone(), accepted);
-            let next = (1..count).map(|step| (index + step) % count).find(|next| {
-                hooks
-                    .get(*next)
-                    .is_some_and(|(hash, _)| !answers.contains_key(hash))
-            });
-            let Some(next) = next else { break };
-            index = next;
+            let skipped = hooks
+                .iter()
+                .position(|(hash, _)| !answers.contains_key(hash));
+            let Some(skipped) = skipped else { break };
+            index = if index + 1 < count {
+                index + 1
+            } else {
+                skipped
+            };
         }
         Ok(answers)
     }
@@ -406,7 +414,7 @@ fn describe(path: &Path, hook: &CommandHook, answer: Option<bool>) -> String {
     };
     let tools = hook.tools().map(|tools| format!(" ({tools})"));
     format!(
-        "Your answer: {answer}. Esc ends the review, hooks without an answer do not run.\n\
+        "Your answer: {answer}. Hooks without an answer do not run.\n\
          Accept only if you trust this command and the scripts it runs. The scripts can change \
          later without a new question.\n{}\n\n{}{}, timeout {}s, on failure: {}\n  {}",
         escape_invisible(&path.display().to_string().replace('\n', "\\n")),
@@ -444,6 +452,7 @@ mod tests {
         /// Choices for the next questions. Without one, a question is closed.
         answers: Mutex<VecDeque<String>>,
         messages: Mutex<Vec<String>>,
+        options: Mutex<Vec<String>>,
         prompts: Mutex<Vec<String>>,
         commands: Mutex<Vec<String>>,
     }
@@ -459,6 +468,7 @@ mod tests {
                 files: Default::default(),
                 answers: Default::default(),
                 messages: Default::default(),
+                options: Default::default(),
                 prompts: Default::default(),
                 commands: Default::default(),
             }
@@ -604,6 +614,8 @@ mod tests {
         ) -> anyhow::Result<Option<T>> {
             self.messages.lock().unwrap().push(message.to_string());
             self.prompts.lock().unwrap().push(details.to_string());
+            let offered: Vec<_> = options.iter().map(ToString::to_string).collect();
+            self.options.lock().unwrap().push(offered.join(", "));
             let answer = self.answers.lock().unwrap().pop_front();
             Ok(answer.map(|answer| {
                 let mut options = options.into_iter();
@@ -739,8 +751,7 @@ mod tests {
         let expected = [
             "3 hooks are new or changed: PreToolUse".to_string(),
             format!(
-                "Your answer: none yet. Esc ends the review, hooks without an answer do not \
-                 run.\nAccept only if you trust this command and the scripts it runs. The scripts can \
+                "Your answer: none yet. Hooks without an answer do not run.\nAccept only if you trust this command and the scripts it runs. The scripts can \
                  change later without a new question.\n{}\n\nPreToolUse (*), timeout 600s, on \
                  failure: warn\n  first\n  \\u{{1b}}[2J",
                 path.display()
@@ -796,6 +807,34 @@ mod tests {
             commands(&["second", "third"]),
         );
         assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_review_offers_only_steps_that_exist_until_it_is_finished() {
+        let fixture = Arc::new(
+            MockInfra::new()
+                .answers(&[
+                    "Review one by one",
+                    "Accept",
+                    "Skip to next",
+                    "Back to previous",
+                    "Finish review",
+                ])
+                .project_hooks(&["first", "second", "third"]),
+        );
+
+        let (_, ran, _) = run(&fixture).await;
+
+        let actual = fixture.options.lock().unwrap().clone();
+        let expected = commands(&[
+            "Accept all, Reject all, Review one by one",
+            "Accept, Reject, Skip to next, Finish review",
+            "Accept, Reject, Skip to next, Back to previous, Finish review",
+            "Accept, Reject, Back to previous, Finish review",
+            "Accept, Reject, Skip to next, Back to previous, Finish review",
+        ]);
+        assert_eq!(actual, expected);
+        assert_eq!(ran, commands(&["first"]));
     }
 
     #[tokio::test]
