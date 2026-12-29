@@ -7,7 +7,7 @@ use std::time::Duration;
 use bstr::ByteSlice;
 use forge_app::CommandInfra;
 use forge_domain::{CommandOutput, ConsoleWriter as OutputPrinterTrait, Environment};
-use tokio::io::{AsyncRead, AsyncReadExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 use tokio::sync::{Mutex, watch};
 
@@ -35,16 +35,36 @@ impl ForgeCommandExecutorService {
         Self { env, output_printer, ready: Arc::new(Mutex::new(())) }
     }
 
+    /// Creates the command that runs a command line in the configured shell.
+    fn shell_command(&self, command_str: &str, working_dir: &Path) -> Command {
+        let is_windows = cfg!(target_os = "windows");
+        let mut command = Command::new(self.env.shell.as_str());
+
+        let parameter = if is_windows { "/C" } else { "-c" };
+        command.arg(parameter);
+
+        #[cfg(windows)]
+        command.raw_arg(command_str);
+        #[cfg(unix)]
+        command.arg(command_str);
+
+        tracing::info!(command = command_str, "Executing command");
+
+        command.kill_on_drop(true);
+
+        // Set the working directory
+        command.current_dir(working_dir);
+
+        command
+    }
+
     fn prepare_command(
         &self,
         command_str: &str,
         working_dir: &Path,
         env_vars: Option<Vec<String>>,
     ) -> Command {
-        // Create a basic command
-        let is_windows = cfg!(target_os = "windows");
-        let shell = self.env.shell.as_str();
-        let mut command = Command::new(shell);
+        let mut command = self.shell_command(command_str, working_dir);
 
         // Core color settings for general commands
         command
@@ -62,21 +82,6 @@ impl ForgeCommandExecutorService {
 
         // Other common tools
         command.env("GREP_OPTIONS", "--color=always"); // GNU grep
-
-        let parameter = if is_windows { "/C" } else { "-c" };
-        command.arg(parameter);
-
-        #[cfg(windows)]
-        command.raw_arg(command_str);
-        #[cfg(unix)]
-        command.arg(command_str);
-
-        tracing::info!(command = command_str, "Executing command");
-
-        command.kill_on_drop(true);
-
-        // Set the working directory
-        command.current_dir(working_dir);
 
         // Configure the command for output
         command
@@ -173,6 +178,43 @@ impl ForgeCommandExecutorService {
             exit_code: status.code(),
             command,
         })
+    }
+}
+
+/// Ends a command together with all processes it started when it is dropped,
+/// unless the command has already ended.
+struct ProcessTreeGuard {
+    pid: Option<u32>,
+}
+
+impl ProcessTreeGuard {
+    /// Marks the command as ended, so that nothing is killed any more.
+    fn disarm(&mut self) {
+        self.pid = None;
+    }
+}
+
+impl Drop for ProcessTreeGuard {
+    fn drop(&mut self) {
+        let Some(pid) = self.pid else { return };
+
+        // The command leads a process group of its own
+        #[cfg(unix)]
+        if let Ok(pid) = i32::try_from(pid) {
+            let _ = nix::sys::signal::killpg(
+                nix::unistd::Pid::from_raw(pid),
+                nix::sys::signal::Signal::SIGKILL,
+            );
+        }
+
+        // Finds the children through the shell, which therefore must still run
+        #[cfg(windows)]
+        let _ = std::process::Command::new("taskkill")
+            .args(["/T", "/F", "/PID", &pid.to_string()])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
     }
 }
 
@@ -378,6 +420,71 @@ impl CommandInfra for ForgeCommandExecutorService {
             .stderr(std::process::Stdio::inherit());
 
         Ok(prepared_command.spawn()?.wait().await?)
+    }
+
+    async fn execute_command_with_input(
+        &self,
+        command: String,
+        working_dir: PathBuf,
+        input: String,
+        timeout: Duration,
+    ) -> anyhow::Result<CommandOutput> {
+        let mut prepared_command = self.shell_command(&command, &working_dir);
+        prepared_command
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        #[cfg(unix)]
+        prepared_command.process_group(0);
+
+        let mut child = prepared_command.spawn()?;
+        // Declared after the child to be dropped before it
+        let mut guard = ProcessTreeGuard { pid: child.id() };
+
+        let mut stdin_pipe = child.stdin.take();
+        let mut stdout_pipe = child.stdout.take();
+        let mut stderr_pipe = child.stderr.take();
+
+        let (ended, _) = watch::channel(false);
+        let wait = async {
+            let status = child.wait().await;
+            guard.disarm();
+            ended.send_replace(true);
+            status
+        };
+
+        let mut input_ended = ended.subscribe();
+        let write_input = async {
+            if let Some(mut pipe) = stdin_pipe.take() {
+                // A command may end or close its input without reading it
+                tokio::select! {
+                    _ = pipe.write_all(input.as_bytes()) => {}
+                    _ = input_ended.wait_for(|ended| *ended) => {}
+                }
+            }
+            Ok(())
+        };
+
+        let (status, (), stdout_buffer, stderr_buffer) = tokio::time::timeout(timeout, async {
+            tokio::try_join!(
+                wait,
+                write_input,
+                stream(&mut stdout_pipe, io::sink(), ended.subscribe()),
+                stream(&mut stderr_pipe, io::sink(), ended.subscribe())
+            )
+        })
+        .await
+        .map_err(|_| anyhow::anyhow!("timed out after {} seconds", timeout.as_secs()))??;
+
+        discard_rest(stdout_pipe);
+        discard_rest(stderr_pipe);
+
+        Ok(CommandOutput {
+            stdout: stdout_buffer.to_str_lossy().into_owned(),
+            stderr: stderr_buffer.to_str_lossy().into_owned(),
+            exit_code: status.code(),
+            command,
+        })
     }
 }
 
@@ -755,5 +862,124 @@ mod tests {
             assert_eq!(out, "quote: \u{FFFD}hi\u{FFFD}".as_bytes());
             assert!(pending.is_empty());
         }
+    }
+
+    #[cfg(unix)]
+    async fn run_with_input(
+        command: impl ToString,
+        input: String,
+        timeout: Duration,
+    ) -> anyhow::Result<CommandOutput> {
+        ForgeCommandExecutorService::new(test_env(), test_printer())
+            .execute_command_with_input(command.to_string(), PathBuf::from("."), input, timeout)
+            .await
+    }
+
+    /// Command that writes the id of a child process to a file and waits for it
+    #[cfg(unix)]
+    fn command_with_child(pid_file: &Path) -> String {
+        format!("sleep 60 & echo $! > '{}'; wait", pid_file.display())
+    }
+
+    /// Waits until the child process has written its id
+    #[cfg(unix)]
+    async fn child_pid(pid_file: &Path) -> nix::unistd::Pid {
+        loop {
+            let pid = std::fs::read_to_string(pid_file).unwrap_or_default();
+            if let Ok(pid) = pid.trim().parse() {
+                return nix::unistd::Pid::from_raw(pid);
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    /// Whether a process ends within a few seconds
+    #[cfg(unix)]
+    async fn ends(pid: nix::unistd::Pid) -> bool {
+        for _ in 0..500 {
+            // A killed process can stay as a zombie until it is reaped
+            let state = std::process::Command::new("ps")
+                .args(["-o", "stat=", "-p", &pid.to_string()])
+                .output()
+                .unwrap();
+            let state = state.stdout.to_str_lossy().trim().to_string();
+            if state.is_empty() || state.starts_with('Z') {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        false
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_command_with_input_gets_input_and_exit_code() {
+        let fixture = "cat; echo problem >&2; exit 2";
+
+        let actual = run_with_input(fixture, "hello".to_string(), Duration::from_secs(20))
+            .await
+            .unwrap();
+
+        let expected = CommandOutput {
+            command: fixture.to_string(),
+            stdout: "hello".to_string(),
+            stderr: "problem\n".to_string(),
+            exit_code: Some(2),
+        };
+        assert_eq!(actual, expected);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_command_with_input_may_ignore_the_input() {
+        // More than fits into the buffer of a pipe
+        let fixture = "x".repeat(1024 * 1024);
+
+        let actual = run_with_input("echo done", fixture, Duration::from_secs(20))
+            .await
+            .unwrap();
+
+        let expected = CommandOutput {
+            command: "echo done".to_string(),
+            stdout: "done\n".to_string(),
+            stderr: String::new(),
+            exit_code: Some(0),
+        };
+        assert_eq!(actual, expected);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_command_with_input_kills_children_after_timeout() {
+        let fixture = tempfile::tempdir().unwrap();
+        let pid_file = fixture.path().join("pid");
+
+        let actual = run_with_input(
+            command_with_child(&pid_file),
+            String::new(),
+            Duration::from_secs(1),
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+
+        assert_eq!(actual, "timed out after 1 seconds");
+        assert!(ends(child_pid(&pid_file).await).await);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_command_with_input_kills_children_when_dropped() {
+        let fixture = tempfile::tempdir().unwrap();
+        let pid_file = fixture.path().join("pid");
+        let command = command_with_child(&pid_file);
+        let task = tokio::spawn(async move {
+            run_with_input(command, String::new(), Duration::from_secs(60)).await
+        });
+        let pid = child_pid(&pid_file).await;
+
+        task.abort();
+
+        assert!(ends(pid).await);
     }
 }

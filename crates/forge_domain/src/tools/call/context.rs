@@ -2,19 +2,31 @@ use std::sync::{Arc, Mutex};
 
 use derive_setters::Setters;
 
-use crate::{ArcSender, ChatResponse, Metrics, TitleFormat, Todo, TodoItem};
+use crate::{ArcSender, ChatResponse, ConversationId, Metrics, TitleFormat, Todo, TodoItem};
 
 /// Provides additional context for tool calls.
 #[derive(Debug, Clone, Setters)]
 pub struct ToolCallContext {
     sender: Option<ArcSender>,
     metrics: Arc<Mutex<Metrics>>,
+    #[setters(rename = "for_conversation")]
+    conversation_id: ConversationId,
 }
 
 impl ToolCallContext {
-    /// Creates a new ToolCallContext with default values
+    /// Creates a new ToolCallContext with default values and a new
+    /// conversation id
     pub fn new(metrics: Metrics) -> Self {
-        Self { sender: None, metrics: Arc::new(Mutex::new(metrics)) }
+        Self {
+            sender: None,
+            metrics: Arc::new(Mutex::new(metrics)),
+            conversation_id: ConversationId::generate(),
+        }
+    }
+
+    /// Returns the id of the conversation in which the tool is called.
+    pub fn conversation_id(&self) -> ConversationId {
+        self.conversation_id
     }
 
     /// Send a message through the sender if available

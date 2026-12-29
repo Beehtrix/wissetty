@@ -4,6 +4,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{ConversationId, Image, ToolCallFull, ToolCallId, ToolName};
 
+/// Element with the reason why a hook blocked a tool call.
+const HOOK_BLOCKED: &str = "hook_blocked";
+
 const REFLECTION_PROMPT: &str =
     include_str!("../../../../templates/wissetty-partial-tool-error-reflection.md");
 
@@ -105,6 +108,41 @@ impl ToolOutput {
         ToolOutput { is_error: false, values: vec![ToolValue::Image(img)] }
     }
 
+    /// Creates the output of a call that a hook blocked.
+    ///
+    /// # Arguments
+    ///
+    /// * `reason` - Why the call was blocked, for the model
+    pub fn hook_blocked(reason: &str) -> Self {
+        Self::text(Element::new(HOOK_BLOCKED).cdata(reason))
+    }
+
+    /// Returns whether a hook blocked the call, so that the tool did not run.
+    pub fn is_hook_blocked(&self) -> bool {
+        self.as_str()
+            .is_some_and(|text| text.starts_with(&format!("<{HOOK_BLOCKED}>")))
+    }
+
+    /// Adds a text to the end of the first value that has a text, because some
+    /// providers get only this one. Without such a value it becomes a new one.
+    ///
+    /// # Arguments
+    ///
+    /// * `text` - Text for the model
+    pub fn append_text(&mut self, text: &str) {
+        let first = self.values.iter_mut().find_map(|value| match value {
+            ToolValue::Text(value) | ToolValue::AI { value, .. } => Some(value),
+            ToolValue::Image(_) | ToolValue::Empty => None,
+        });
+        match first {
+            Some(value) => {
+                value.push_str("\n\n");
+                value.push_str(text);
+            }
+            None => self.values.push(ToolValue::Text(text.to_string())),
+        }
+    }
+
     pub fn combine_mut(&mut self, value: ToolOutput) {
         self.values.extend(value.values);
     }
@@ -169,6 +207,36 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn test_append_text_uses_the_first_value_with_text() {
+        let id = ConversationId::generate();
+        let image = ToolValue::Image(Image::new_base64("data".to_string(), "image/png"));
+        let fixture = [
+            vec![
+                image.clone(),
+                ToolValue::AI { value: "answer".to_string(), conversation_id: id },
+                ToolValue::Text("second".to_string()),
+            ],
+            vec![image.clone()],
+        ];
+
+        let actual = fixture.map(|values| {
+            let mut output = ToolOutput::default().values(values);
+            output.append_text("note");
+            output.values
+        });
+
+        let expected = [
+            vec![
+                image.clone(),
+                ToolValue::AI { value: "answer\n\nnote".to_string(), conversation_id: id },
+                ToolValue::Text("second".to_string()),
+            ],
+            vec![image, ToolValue::Text("note".to_string())],
+        ];
+        assert_eq!(actual, expected);
+    }
 
     #[test]
     fn test_success_and_failure_content() {

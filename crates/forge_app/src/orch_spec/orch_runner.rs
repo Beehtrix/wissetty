@@ -2,9 +2,9 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
 use forge_domain::{
-    Attachment, ChatCompletionMessage, ChatResponse, Context, Conversation, ConversationId,
-    Environment, Event, EventHandleExt, Hook, ProviderId, ToolCallFull, ToolErrorTracker,
-    ToolResult,
+    Attachment, ChatCompletionMessage, ChatResponse, CommandHookEvent, CommandHookInput,
+    CommandHookOutcome, Context, Conversation, ConversationId, Environment, Event, EventHandleExt,
+    Hook, ProviderId, ToolCallFull, ToolErrorTracker, ToolResult,
 };
 use handlebars::{Handlebars, no_escape};
 use include_dir::{Dir, include_dir};
@@ -44,6 +44,10 @@ pub struct Runner {
     // Mock shell command outputs
     test_shell_outputs: Mutex<VecDeque<ShellOutput>>,
 
+    // Mock results of the stop hooks and the events they got
+    test_stop_hooks: Mutex<VecDeque<CommandHookOutcome>>,
+    stop_hook_events: Mutex<Vec<CommandHookEvent>>,
+
     attachments: Vec<Attachment>,
     config: forge_config::ForgeConfig,
     env: Environment,
@@ -71,6 +75,8 @@ impl Runner {
             test_tool_calls: Mutex::new(VecDeque::from(setup.mock_tool_call_responses.clone())),
             test_completions: Mutex::new(VecDeque::from(setup.mock_assistant_responses.clone())),
             test_shell_outputs: Mutex::new(VecDeque::from(setup.mock_shell_outputs.clone())),
+            test_stop_hooks: Mutex::new(VecDeque::from(setup.mock_stop_hooks.clone())),
+            stop_hook_events: Mutex::new(Vec::new()),
         }
     }
 
@@ -145,6 +151,7 @@ impl Runner {
                     .on_request(compaction_handler.and(DoomLoopDetector::default()))
                     .on_end(PendingTodosHandler::new()),
             ))
+            .is_subagent(setup.is_subagent)
             .sender(tx);
 
         let (mut orch, runner) = (orch, services);
@@ -163,6 +170,10 @@ impl Runner {
             .output
             .requests
             .extend(runner.requests.lock().await.clone());
+        setup
+            .output
+            .stop_hook_events
+            .extend(runner.stop_hook_events.lock().await.clone());
 
         result
     }
@@ -212,6 +223,15 @@ impl AgentService for Runner {
     async fn update(&self, conversation: Conversation) -> anyhow::Result<()> {
         self.conversation_history.lock().await.push(conversation);
         Ok(())
+    }
+
+    async fn run_stop_hooks(&self, input: CommandHookInput) -> CommandHookOutcome {
+        self.stop_hook_events.lock().await.push(input.event);
+        self.test_stop_hooks
+            .lock()
+            .await
+            .pop_front()
+            .unwrap_or_default()
     }
 }
 

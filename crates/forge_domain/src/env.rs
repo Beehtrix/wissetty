@@ -87,6 +87,22 @@ impl Environment {
         self.base_path.join(".mcp_trust.json")
     }
 
+    /// Returns the path of the user's command hooks.
+    pub fn hooks_user_path(&self) -> PathBuf {
+        self.base_path.join("hooks.json")
+    }
+
+    /// Returns the path of the project's command hooks (.wissetty/hooks.json)
+    pub fn hooks_local_path(&self) -> PathBuf {
+        self.cwd.join(".wissetty/hooks.json")
+    }
+
+    /// Returns the path where the decisions about the hooks of projects are
+    /// kept across restarts.
+    pub fn hooks_trust_path(&self) -> PathBuf {
+        self.base_path.join(".hook_trust.json")
+    }
+
     pub fn agent_path(&self) -> PathBuf {
         self.base_path.join("agents")
     }

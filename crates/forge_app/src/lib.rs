@@ -5,6 +5,7 @@ mod app;
 mod apply_tunable_parameters;
 mod changed_files;
 mod command_generator;
+mod command_hooks;
 mod compact;
 mod data_gen;
 pub mod dto;

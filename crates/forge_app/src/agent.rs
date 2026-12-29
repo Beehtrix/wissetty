@@ -2,15 +2,15 @@ use std::sync::Arc;
 
 use forge_config::ForgeConfig;
 use forge_domain::{
-    Agent, ChatCompletionMessage, Compact, Context, Conversation, Effort, MaxTokens, ModelId,
-    ProviderId, ReasoningConfig, ResultStream, Temperature, ToolCallContext, ToolCallFull,
-    ToolResult, TopK, TopP,
+    Agent, ChatCompletionMessage, CommandHookInput, CommandHookOutcome, Compact, Context,
+    Conversation, Effort, MaxTokens, ModelId, ProviderId, ReasoningConfig, ResultStream,
+    Temperature, ToolCallContext, ToolCallFull, ToolResult, TopK, TopP,
 };
 use merge::Merge;
 
 use crate::services::AppConfigService;
 use crate::tool_registry::ToolRegistry;
-use crate::{ConversationService, EnvironmentInfra, ProviderService, Services};
+use crate::{CommandHookService, ConversationService, EnvironmentInfra, ProviderService, Services};
 
 /// Agent service trait that provides core chat and tool call functionality.
 /// This trait abstracts the essential operations needed by the Orchestrator.
@@ -34,6 +34,9 @@ pub trait AgentService: Send + Sync + 'static {
 
     /// Synchronize the on-going conversation
     async fn update(&self, conversation: Conversation) -> anyhow::Result<()>;
+
+    /// Runs the command hooks for the end of a turn
+    async fn run_stop_hooks(&self, input: CommandHookInput) -> CommandHookOutcome;
 }
 
 /// Blanket implementation of AgentService for any type that implements Services
@@ -70,6 +73,10 @@ impl<T: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> AgentSe
 
     async fn update(&self, conversation: Conversation) -> anyhow::Result<()> {
         self.upsert_conversation(conversation).await
+    }
+
+    async fn run_stop_hooks(&self, input: CommandHookInput) -> CommandHookOutcome {
+        self.run_command_hooks(input).await
     }
 }
 

@@ -1,5 +1,5 @@
 /// Output from a command execution
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommandOutput {
     pub command: String,
     pub stdout: String,

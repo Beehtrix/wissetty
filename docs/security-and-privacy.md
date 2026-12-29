@@ -14,7 +14,7 @@ Ways to limit the risk:
 - Turn on [restricted mode](#restricted-mode-and-permission-rules), so that Wissetty asks before it changes files or runs commands.
 - For real isolation, run Wissetty in a container, a virtual machine or a separate user account.
 
-Text from files, web pages, MCP servers and, if you [send it](zsh.md#terminal-output-in-tmux), your terminal can contain instructions meant to mislead the model. Be careful with projects you do not trust: their `AGENTS.md`, agents, skills and commands are used without a question, and a `.env` file can change settings, except [those that could run code, redirect traffic or write to your files](configuration.md#environment-variables-and-env). Only a project's [MCP servers](mcp.md#trust-a-project-server) need your approval.
+Text from files, web pages, MCP servers and, if you [send it](zsh.md#terminal-output-in-tmux), your terminal can contain instructions meant to mislead the model. Be careful with projects you do not trust: their `AGENTS.md`, agents, skills and commands are used without a question, and a `.env` file can change settings, except [those that could run code, redirect traffic or write to your files](configuration.md#environment-variables-and-env). Only a project's [MCP servers](mcp.md#trust-a-project-server) and [hooks](customization.md#trust-and-changes) need your approval.
 
 ## Restricted mode and permission rules
 
@@ -121,6 +121,7 @@ policies:
 
 The rules do **not** cover:
 
+- [hooks](customization.md#run-your-own-commands-with-hooks): their commands run without a question. A hook can block a tool, but not allow what a rule denies.
 - undoing a change, plans written to `plans/`, skills and the task list
 - files you attach with `@[…]` and commands you run yourself with `!`
 
@@ -133,6 +134,7 @@ Wissetty has no telemetry and no server of its own. Your prompts go directly to 
 - your prompts, attached files and piped text
 - everything the agent has read in the conversation: files, search results, command output, web pages and results from MCP servers
 - your operating system, shell, home directory and current directory, the names of the files in it, and statistics of the file types in the Git repository
+- the reasons and texts that your [hooks](customization.md#what-a-hook-can-answer) return
 - your `AGENTS.md` files, and the names and descriptions of your skills
 - with the shell plugin, your last commands and their exit codes, unless you turn this off in [ZSH](zsh.md#terminal-context), [Bash](bash.md#terminal-context) or [PowerShell](powershell.md#terminal-context)
 - the last lines of your tmux pane, with everything a command printed there, only if you [turn this on](zsh.md#terminal-output-in-tmux) for ZSH or Bash
@@ -161,7 +163,7 @@ Everything is stored in the data directory, usually `~/.wissetty`. [Find your co
 | `logs/` | Logs, kept for 7 days |
 | `cache/` | Remembered lists of models and MCP tools |
 | `builtin_skills/` | Scripts and examples of the [built-in skills](customization.md#built-in-skills), written again each time the agent loads such a skill |
-| `.wissetty.toml`, `permissions.yaml`, `.mcp.json`, `.mcp_trust.json` | Settings |
+| `.wissetty.toml`, `permissions.yaml`, `.mcp.json`, `.mcp_trust.json`, `hooks.json`, `.hook_trust.json` | Settings |
 
 The full text of a long [MCP result](mcp.md#what-the-agent-gets-from-a-tool) is saved outside this directory, in a `forge_mcp_…` file in the system's temporary directory. Wissetty does not delete it.
 

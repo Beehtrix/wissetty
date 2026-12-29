@@ -66,6 +66,11 @@
         "null"
       ]
     },
+    "disable_hooks": {
+      "description": "Turns off the command hooks from every `hooks.json`, both the user's and\nthe project's. The files are not read then.",
+      "type": "boolean",
+      "default": false
+    },
     "fuzzy_search_fallback": {
       "description": "Reserved for a future local fuzzy-matching fallback in the patch tool.\nCurrently has no effect: when the search text is not found exactly, the\npatch fails and the file is left unchanged.",
       "type": "boolean",

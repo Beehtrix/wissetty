@@ -15,6 +15,7 @@ use crate::agent_registry::ForgeAgentRegistryService;
 use crate::app_config::ForgeAppConfigService;
 use crate::attachment::ForgeChatRequest;
 use crate::command::CommandLoaderService as ForgeCommandLoaderService;
+use crate::command_hook::ForgeCommandHookService;
 use crate::conversation::ForgeConversationService;
 use crate::discovery::ForgeDiscoveryService;
 use crate::instructions::ForgeCustomInstructionsService;
@@ -76,6 +77,7 @@ pub struct ForgeServices<
     policy_service: ForgePolicyService<F>,
     provider_auth_service: ForgeProviderAuthService<F>,
     skill_service: Arc<ForgeSkillFetch<F>>,
+    command_hook_service: Arc<ForgeCommandHookService<F>>,
     infra: Arc<F>,
 }
 
@@ -128,6 +130,7 @@ impl<
         let policy_service = ForgePolicyService::new(infra.clone());
         let provider_auth_service = ForgeProviderAuthService::new(infra.clone());
         let skill_service = Arc::new(ForgeSkillFetch::new(infra.clone()));
+        let command_hook_service = Arc::new(ForgeCommandHookService::new(infra.clone()));
 
         Self {
             conversation_service,
@@ -154,6 +157,7 @@ impl<
             policy_service,
             provider_auth_service,
             skill_service,
+            command_hook_service,
             chat_service,
             infra,
         }
@@ -216,6 +220,7 @@ impl<
     type PolicyService = ForgePolicyService<F>;
     type ProviderService = ForgeProviderService<F>;
     type SkillFetchService = ForgeSkillFetch<F>;
+    type CommandHookService = ForgeCommandHookService<F>;
 
     fn config_service(&self) -> &Self::AppConfigService {
         &self.config_service
@@ -306,6 +311,10 @@ impl<
     }
     fn skill_fetch_service(&self) -> &Self::SkillFetchService {
         &self.skill_service
+    }
+
+    fn command_hook_service(&self) -> &Self::CommandHookService {
+        &self.command_hook_service
     }
 
     fn provider_service(&self) -> &Self::ProviderService {

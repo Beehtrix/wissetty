@@ -9,6 +9,7 @@ use url::Url;
 
 use crate::apply_tunable_parameters::ApplyTunableParameters;
 use crate::changed_files::ChangedFiles;
+use crate::command_hooks::{hook_warnings, submit_prompt};
 use crate::dto::ToolsOverview;
 use crate::hooks::{
     CompactionHandler, DoomLoopDetector, PendingTodosHandler, TitleGenerationHandler,
@@ -49,12 +50,24 @@ pub(crate) fn build_template_config(config: &ForgeConfig) -> forge_domain::Templ
 pub struct ForgeApp<S> {
     services: Arc<S>,
     tool_registry: ToolRegistry<S>,
+    is_subagent: bool,
 }
 
 impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ForgeApp<S> {
     /// Creates a new ForgeApp instance with the provided services.
     pub fn new(services: Arc<S>) -> Self {
-        Self { tool_registry: ToolRegistry::new(services.clone()), services }
+        Self {
+            tool_registry: ToolRegistry::new(services.clone()),
+            services,
+            is_subagent: false,
+        }
+    }
+
+    /// Marks that an agent sends the prompt and not the user. The hooks for
+    /// the prompt of the user and for the end of the turn do not run then.
+    pub fn is_subagent(mut self, is_subagent: bool) -> Self {
+        self.is_subagent = is_subagent;
+        self
     }
 
     /// Executes a chat request and returns a stream of responses.
@@ -62,7 +75,7 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ForgeAp
     pub async fn chat(
         &self,
         agent_id: AgentId,
-        chat: ChatRequest,
+        mut chat: ChatRequest,
     ) -> Result<MpscStream<Result<ChatResponse, anyhow::Error>>> {
         let services = self.services.clone();
 
@@ -71,6 +84,19 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ForgeAp
             .find_conversation(&chat.conversation_id)
             .await?
             .ok_or_else(|| forge_domain::Error::ConversationNotFound(chat.conversation_id))?;
+
+        // Before anything is saved or sent, because a hook can block the prompt
+        let warnings = if self.is_subagent {
+            Vec::new()
+        } else {
+            submit_prompt(
+                &*services,
+                chat.conversation_id,
+                agent_id.clone(),
+                &mut chat.event,
+            )
+            .await?
+        };
 
         // Discover files using the discovery service
         let forge_config = self.services.get_config()?;
@@ -184,12 +210,17 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ForgeAp
         .error_tracker(ToolErrorTracker::new(max_tool_failure_per_turn))
         .tool_definitions(tool_definitions)
         .models(models)
-        .hook(Arc::new(hook));
+        .hook(Arc::new(hook))
+        .is_subagent(self.is_subagent);
 
         // Create and return the stream
         let stream = MpscStream::spawn(
             |tx: tokio::sync::mpsc::Sender<Result<ChatResponse, anyhow::Error>>| {
                 async move {
+                    for warning in hook_warnings(warnings) {
+                        // A closed stream ends the run itself
+                        let _ = tx.send(Ok(warning)).await;
+                    }
                     let mut orch = orch.sender(tx.clone());
 
                     // A successful run has saved the conversation itself.

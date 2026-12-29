@@ -11,9 +11,13 @@ use tokio::sync::Notify;
 use tracing::warn;
 
 use crate::agent::AgentService;
+use crate::command_hooks::{hook_message, hook_warnings};
 use crate::dto::openai::needs_reasoning_off;
 use crate::transformers::{DropReasoningOnlyMessages, ModelSpecificReasoning};
 use crate::{EnvironmentInfra, TemplateEngine};
+
+/// Most times that stop hooks can keep the agent working in one turn.
+const MAX_STOP_HOOK_CONTINUATIONS: usize = 8;
 
 #[derive(Clone, Setters)]
 #[setters(into)]
@@ -27,6 +31,7 @@ pub struct Orchestrator<S> {
     error_tracker: ToolErrorTracker,
     hook: Arc<Hook>,
     config: forge_config::ForgeConfig,
+    is_subagent: bool,
 }
 
 impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orchestrator<S> {
@@ -46,6 +51,7 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
             models: Default::default(),
             error_tracker: Default::default(),
             hook: Arc::new(Hook::default()),
+            is_subagent: false,
         }
     }
 
@@ -280,6 +286,9 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
         // then, not even for a message of the End hook.
         let mut interruption = None;
 
+        // Times that a stop hook has kept the agent working in this turn
+        let mut stop_hook_continuations = 0;
+
         let context_window = self
             .models
             .iter()
@@ -288,8 +297,9 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
 
         // Retrieve the number of requests allowed per tick.
         let max_requests_per_turn = self.agent.max_requests_per_turn;
-        let tool_context =
-            ToolCallContext::new(self.conversation.metrics.clone()).sender(self.sender.clone());
+        let tool_context = ToolCallContext::new(self.conversation.metrics.clone())
+            .sender(self.sender.clone())
+            .for_conversation(self.conversation.id);
 
         while !should_yield {
             // Set context for the current loop iteration
@@ -372,17 +382,17 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
             is_complete =
                 message.finish_reason == Some(FinishReason::Stop) && message.tool_calls.is_empty();
 
-            // Should yield if a tool is asking for a follow-up
-            should_yield = is_complete
-                || message
-                    .tool_calls
-                    .iter()
-                    .any(|call| ToolCatalog::should_yield(&call.name));
-
             // Process tool calls and update context
             let mut tool_call_records = self
                 .execute_tool_calls(&message.tool_calls, &tool_context)
                 .await?;
+
+            // Should yield if a tool is asking for a follow-up. The user did
+            // not see the question if a hook blocked it.
+            should_yield = is_complete
+                || tool_call_records.iter().any(|(call, result)| {
+                    ToolCatalog::should_yield(&call.name) && !result.output.is_hook_blocked()
+                });
 
             // Update context from conversation after response / tool-call hooks
             // run
@@ -488,6 +498,17 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
                         }
                         should_yield = false;
                     }
+                } else if is_complete
+                    && interruption.is_none()
+                    && max_requests_per_turn.is_none_or(|max| request_count < max)
+                    && let Some(reason) = self
+                        .run_stop_hooks(&message.content, stop_hook_continuations)
+                        .await?
+                {
+                    stop_hook_continuations += 1;
+                    let content = Element::new("stop_hook").cdata(reason);
+                    context = context.add_message(ContextMessage::user(content, None));
+                    should_yield = false;
                 }
             }
         }
@@ -504,6 +525,47 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
         }
 
         Ok(())
+    }
+
+    /// Runs the stop hooks after a complete answer.
+    ///
+    /// Returns the text for the model if a hook wants the agent to go on. After
+    /// too many continuations the turn ends anyway, with a warning.
+    async fn run_stop_hooks(
+        &self,
+        answer: &str,
+        continuations: usize,
+    ) -> anyhow::Result<Option<String>> {
+        if self.is_subagent {
+            return Ok(None);
+        }
+        let outcome = self
+            .services
+            .run_stop_hooks(CommandHookInput::new(
+                self.conversation.id,
+                self.services.get_environment().cwd,
+                self.agent.id.clone(),
+                CommandHookEvent::Stop {
+                    stop_hook_active: continuations > 0,
+                    last_assistant_message: Some(answer.to_string()),
+                },
+            ))
+            .await;
+        for warning in hook_warnings(outcome.warnings.clone()) {
+            self.send(warning).await?;
+        }
+        let Some(reason) = &outcome.block else {
+            return Ok(None);
+        };
+        if continuations >= MAX_STOP_HOOK_CONTINUATIONS {
+            let title = format!("Stop hook ignored after {continuations} continuations");
+            self.send(hook_message(TitleFormat::warning(title), reason))
+                .await?;
+            return Ok(None);
+        }
+        self.send(hook_message(TitleFormat::info("Continued by hook"), reason))
+            .await?;
+        Ok(outcome.into_text())
     }
 
     fn get_model(&self) -> ModelId {
