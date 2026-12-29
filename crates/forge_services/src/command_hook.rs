@@ -1105,7 +1105,7 @@ mod tests {
         );
         assert_eq!(
             actual.warnings.last().unwrap(),
-            "Hook 'slow' failed: timed out after 1 seconds"
+            "PreToolUse hook failed: timed out after 1 seconds (slow)"
         );
     }
 }

@@ -16,8 +16,11 @@ const DEFAULT_TIMEOUT: Duration = Duration::from_secs(600);
 /// Most characters of a hook's text that the model gets.
 const MAX_TEXT_CHARS: usize = 10_000;
 
+/// Most characters of a failure's cause that a warning shows.
+const MAX_SHOWN_CAUSE_CHARS: usize = 200;
+
 /// Most characters of a command that a message shows.
-const MAX_SHOWN_COMMAND_CHARS: usize = 80;
+const MAX_SHOWN_COMMAND_CHARS: usize = 40;
 
 /// Fields that change when or how a command runs and are not supported. A hook
 /// with one of them is skipped, because it would do something else than its
@@ -311,10 +314,20 @@ impl CommandHook {
     ///
     /// * `cause` - Why the hook failed
     pub fn failure(&self, cause: &str) -> CommandHookOutcome {
-        let message = format!("Hook '{}' failed: {cause}", self.shown_command());
+        let message = |cause: &str| {
+            format!(
+                "{} hook failed: {cause} ({})",
+                self.kind,
+                self.shown_command()
+            )
+        };
         match self.on_failure {
-            OnFailure::Warn => CommandHookOutcome::default().warnings(vec![message]),
-            OnFailure::Block => CommandHookOutcome::default().block(message),
+            OnFailure::Warn => {
+                let line = cause.split_whitespace().collect::<Vec<_>>().join(" ");
+                let line = shorten(&escape_line(&line), MAX_SHOWN_CAUSE_CHARS);
+                CommandHookOutcome::default().warnings(vec![message(&line)])
+            }
+            OnFailure::Block => CommandHookOutcome::default().block(message(cause)),
         }
     }
 
@@ -358,8 +371,15 @@ impl CommandHook {
         }
     }
 
+    /// Returns the first line of the command, cut if it is long.
     fn shown_command(&self) -> String {
-        shorten(&self.command, MAX_SHOWN_COMMAND_CHARS)
+        let command = self.command.trim();
+        let first = command.lines().next().unwrap_or_default();
+        let shown = shorten(&escape_line(first), MAX_SHOWN_COMMAND_CHARS);
+        if first.len() < command.len() && !shown.ends_with('…') {
+            return format!("{shown}…");
+        }
+        shown
     }
 }
 
@@ -610,7 +630,9 @@ mod tests {
 
     fn hook(event: &str, mut entry: Value) -> CommandHook {
         entry["type"] = json!("command");
-        entry["command"] = json!("check");
+        if entry["command"].is_null() {
+            entry["command"] = json!("check");
+        }
         config(json!({"hooks": {event: [{"hooks": [entry]}]}}))
             .hooks
             .remove(0)
@@ -771,9 +793,29 @@ mod tests {
             CommandHookOutcome::default(),
             CommandHookOutcome::default().block("not allowed"),
             CommandHookOutcome::default().block("Blocked by the hook 'check'"),
-            warning("Hook 'check' failed: exit code 1: broken"),
-            warning("Hook 'check' failed: ended by a signal"),
+            warning("PreToolUse hook failed: exit code 1: broken (check)"),
+            warning("PreToolUse hook failed: ended by a signal (check)"),
         ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_warning_is_one_short_line() {
+        let long = "x".repeat(MAX_SHOWN_COMMAND_CHARS + 1);
+        let fixture = [
+            json!({"command": "first\nsecond"}),
+            json!({"command": long}),
+        ]
+        .map(|fields| hook("PreToolUse", fields));
+
+        let actual = fixture.map(|hook| hook.read_output(Some(1), "", "one\n  two\n"));
+
+        let cut = "x".repeat(MAX_SHOWN_COMMAND_CHARS - 1);
+        let expected = ["first".to_string(), cut].map(|command| {
+            CommandHookOutcome::default().warnings(vec![format!(
+                "PreToolUse hook failed: exit code 1: one two ({command}…)"
+            )])
+        });
         assert_eq!(actual, expected);
     }
 
