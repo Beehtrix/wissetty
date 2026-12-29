@@ -160,6 +160,7 @@ Skills that other tools install into `.agents/skills` in the project or `~/.agen
 | `create-agent` | Write a new [agent](#define-an-agent) |
 | `create-command` | Write a new [command](#create-and-run-a-custom-command) |
 | `create-plan` | Write a small plan to `plans/`, check its structure and, if you ask for it, have it reviewed |
+| `customize-prompt` | Show the status [in your own shell prompt](prompt.md). It asks before it changes your shell files and makes a copy of each |
 | `execute-plan` | Carry out or continue a plan from `plans/` |
 
 A skill of your own with the same name replaces the built-in one.

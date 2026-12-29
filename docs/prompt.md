@@ -7,6 +7,8 @@ The [theme of the plugin](zsh.md#layout-of-the-prompt) shows agent, model and to
 
 Put the setting and your prompt before the block of Wissetty in the startup file. Then open a new terminal.
 
+You can also ask Wissetty to do it: `: add the wissetty status to my prompt, next to the time`. The [built-in skill](customization.md#built-in-skills) `customize-prompt` finds the right file, asks before it changes it and makes a copy.
+
 ## Plain prompt
 
 ZSH, in `.zshrc`:

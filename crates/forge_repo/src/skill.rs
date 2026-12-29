@@ -434,6 +434,7 @@ mod tests {
             "create-command",
             "create-plan",
             "create-skill",
+            "customize-prompt",
             "execute-plan",
         ]
         .into_iter()
@@ -450,6 +451,11 @@ mod tests {
                 "Skill Creator",
             ),
             ("create-plan", "plan", "validate-plan.sh"),
+            (
+                "customize-prompt",
+                "status",
+                "wait for a clear yes before you edit them",
+            ),
             (
                 "execute-plan",
                 "Execute structured task plans",

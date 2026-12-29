@@ -51,6 +51,11 @@ impl BuiltinSkill {
             files: &[],
         },
         BuiltinSkill {
+            name: "customize-prompt",
+            content: include_str!("skills/customize-prompt/SKILL.md"),
+            files: &[],
+        },
+        BuiltinSkill {
             name: "execute-plan",
             content: include_str!("skills/execute-plan/SKILL.md"),
             files: &[],
