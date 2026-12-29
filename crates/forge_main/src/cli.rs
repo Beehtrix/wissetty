@@ -169,6 +169,10 @@ pub enum TopLevelCommand {
     /// Manage Model Context Protocol servers.
     Mcp(McpCommandGroup),
 
+    /// Manage the hooks of the user and the project.
+    #[command(alias = "hooks")]
+    Hook(HookCommandGroup),
+
     /// Suggest shell commands from natural language.
     Suggest {
         /// Natural language description of the desired command.
@@ -441,6 +445,10 @@ pub enum ListCommand {
         custom: bool,
     },
 
+    /// List the hooks of the user and the project, and whether they run.
+    #[command(alias = "hooks")]
+    Hook,
+
     /// List files and directories in the current workspace.
     ///
     /// Includes hidden files and directories (dotfiles), respects .gitignore,
@@ -488,6 +496,19 @@ pub enum ShellCommandGroup {
         #[arg(long)]
         buffer: String,
     },
+}
+
+/// Command group for hooks.
+#[derive(Parser, Debug, Clone)]
+pub struct HookCommandGroup {
+    #[command(subcommand)]
+    pub command: HookCommand,
+}
+
+#[derive(Subcommand, Debug, Clone)]
+pub enum HookCommand {
+    /// Open a file with hooks in an editor.
+    Edit,
 }
 
 /// Command group for MCP server management.
@@ -1811,6 +1832,31 @@ mod tests {
             _ => false,
         };
         assert_eq!(is_skill_list, true);
+    }
+
+    #[test]
+    fn test_list_hook_command_and_alias() {
+        let actual = ["hook", "hooks"].map(|name| {
+            let fixture = Cli::parse_from(["wissetty", "list", name]);
+            match fixture.subcommands {
+                Some(TopLevelCommand::List(list)) => matches!(list.command, ListCommand::Hook),
+                _ => false,
+            }
+        });
+        let expected = [true, true];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_hook_edit_command() {
+        let fixture = Cli::parse_from(["wissetty", "hook", "edit"]);
+        let actual = matches!(
+            fixture.subcommands,
+            Some(TopLevelCommand::Hook(HookCommandGroup {
+                command: HookCommand::Edit
+            }))
+        );
+        assert!(actual);
     }
 
     #[test]

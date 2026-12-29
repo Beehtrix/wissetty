@@ -5,8 +5,8 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use forge_app::dto::ToolsOverview;
 use forge_app::{
-    AgentProviderResolver, AgentRegistry, AllProviderModels, AppConfigService, CommandInfra,
-    CommandLoaderService, ConversationService, DataGenerationApp, EnvironmentInfra,
+    AgentProviderResolver, AgentRegistry, AllProviderModels, AppConfigService, CommandHookService,
+    CommandInfra, CommandLoaderService, ConversationService, DataGenerationApp, EnvironmentInfra,
     FileDiscoveryService, ForgeApp, GitApp, McpConfigManager, McpService, ProviderAuthService,
     ProviderService, Services, Walker,
 };
@@ -301,6 +301,10 @@ impl<
 
     async fn get_skills(&self) -> Result<Vec<Skill>> {
         self.infra.load_skills().await
+    }
+
+    async fn get_command_hooks(&self) -> Result<Vec<CommandHookFile>> {
+        self.services.list_command_hooks().await
     }
     async fn generate_command(&self, prompt: UserPrompt) -> Result<String> {
         use forge_app::CommandGenerator;

@@ -213,6 +213,12 @@ function forge-accept-line() {
         skill)
             _forge_action_skill
         ;;
+        hooks)
+            _forge_action_hooks
+        ;;
+        hooks-edit)
+            _forge_action_hooks_edit
+        ;;
         edit|ed)
             _forge_action_editor "$input_text"
             local action_status=$?

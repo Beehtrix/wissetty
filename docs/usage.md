@@ -68,6 +68,8 @@ Text you type is sent to the agent. Commands start with `/` or `:`, and `!` runs
 | `/logout` | Sign out of a provider |
 | `/tools`, `/t` | List the tools of the current agent. See [Tools](tools.md). |
 | `/skill` | List skills |
+| `/hooks` | List [hooks](customization.md#list-hooks) and whether they run |
+| `/hooks-edit` | Open a file with [hooks](customization.md#edit-hooks) in your editor |
 | `/commit [max-diff]` | Commit with a generated message |
 | `/commit-preview`, `/commit preview [max-diff]` | Generate the message and put the `git commit` command in the prompt |
 | `/suggest`, `/s` | Turn a description into a shell command |
