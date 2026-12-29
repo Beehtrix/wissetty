@@ -115,6 +115,7 @@ Always verify changes by running tests and linting the codebase
 
 ## Documentation
 
+- Write comments only where the code does not explain itself, such as an algorithm, a workaround or a non-obvious decision. Choose names so that plain code needs no comment. The `///` rules below apply to the public interface only.
 - **Always** write Rust docs (`///`) for all public methods, functions, structs, enums, and traits.
 - Document parameters with `# Arguments` and errors with `# Errors` sections when applicable.
 - **Do not include code examples** - docs are for LLMs, not humans. Focus on clear, concise functionality descriptions.
