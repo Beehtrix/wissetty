@@ -199,6 +199,10 @@ pub trait API: Sync + Send {
     /// List of available skills
     async fn get_skills(&self) -> Result<Vec<Skill>>;
 
+    /// Lists the files with command hooks as they are now, also those that the
+    /// user has not accepted. Runs no hook and asks no question
+    async fn get_command_hooks(&self) -> Result<Vec<CommandHookFile>>;
+
     /// Generate a shell command from natural language prompt
     async fn generate_command(&self, prompt: UserPrompt) -> Result<String>;
 

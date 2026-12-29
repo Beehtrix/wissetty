@@ -4,10 +4,10 @@ use std::time::Duration;
 use derive_setters::Setters;
 use forge_domain::{
     AgentId, AnyProvider, Attachment, AuthContextRequest, AuthContextResponse, AuthMethod,
-    ChatCompletionMessage, CommandHookInput, CommandHookOutcome, CommandOutput, Context,
-    Conversation, ConversationId, File, FileInfo, Image, McpConfig, McpServers, Model, ModelId,
-    Provider, ProviderId, ResultStream, Scope, ServerName, SyntaxError, Template, ToolCallFull,
-    ToolOutput,
+    ChatCompletionMessage, CommandHookFile, CommandHookInput, CommandHookOutcome, CommandOutput,
+    Context, Conversation, ConversationId, File, FileInfo, Image, McpConfig, McpServers, Model,
+    ModelId, Provider, ProviderId, ResultStream, Scope, ServerName, SyntaxError, Template,
+    ToolCallFull, ToolOutput,
 };
 use url::Url;
 
@@ -532,6 +532,14 @@ pub trait CommandHookService: Send + Sync {
     ///
     /// * `input` - The event and the data that the hooks get
     async fn run_command_hooks(&self, input: CommandHookInput) -> CommandHookOutcome;
+
+    /// Reads the files with hooks as they are now. Runs no hook and asks no
+    /// question, so a file can be one that the user has not accepted.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the saved answers of the user cannot be read.
+    async fn list_command_hooks(&self) -> anyhow::Result<Vec<CommandHookFile>>;
 }
 
 /// Provider authentication service
@@ -1020,6 +1028,10 @@ impl<I: Services> SkillFetchService for I {
 impl<I: Services> CommandHookService for I {
     async fn run_command_hooks(&self, input: CommandHookInput) -> CommandHookOutcome {
         self.command_hook_service().run_command_hooks(input).await
+    }
+
+    async fn list_command_hooks(&self) -> anyhow::Result<Vec<CommandHookFile>> {
+        self.command_hook_service().list_command_hooks().await
     }
 }
 

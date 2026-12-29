@@ -201,6 +201,7 @@ impl ForgeCommandManager {
                 | "config-edit"
                 | "ce"
                 | "skill"
+                | "hooks"
                 | "edit"
                 | "ed"
                 | "commit-preview"
@@ -535,6 +536,11 @@ pub enum AppCommand {
     #[strum(props(usage = "List all available skills"))]
     Skill,
 
+    /// List the hooks of the user and the project.
+    /// This can be triggered with the '/hooks' command.
+    #[strum(props(usage = "List hooks and whether they run"))]
+    Hooks,
+
     /// Open an external editor to write a prompt.
     /// This can be triggered with the '/edit' command (alias: ed).
     #[strum(props(usage = "Open external editor to write a prompt"))]
@@ -836,6 +842,7 @@ impl AppCommand {
             AppCommand::ConfigSuggestModel => "config-suggest-model",
             AppCommand::ConfigEdit => "config-edit",
             AppCommand::Skill => "skill",
+            AppCommand::Hooks => "hooks",
             AppCommand::Edit { .. } => "edit",
             AppCommand::CommitPreview => "commit-preview",
             AppCommand::Suggest { .. } => "suggest",
@@ -1888,6 +1895,15 @@ mod tests {
         let expected =
             "Unknown command '/celar'. Run '/help' to list available commands.".to_string();
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_parse_hooks_command() {
+        let fixture = ForgeCommandManager::default();
+
+        let actual = fixture.parse("/hooks").unwrap();
+
+        assert_eq!(actual, AppCommand::Hooks);
     }
 
     #[test]

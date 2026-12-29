@@ -5,7 +5,26 @@ use std::sync::Arc;
 use bytes::Bytes;
 use forge_app::domain::{McpTrustResponse, McpTrustStore};
 use forge_app::{FileInfoInfra, FileReaderInfra, FileWriterInfra, UserInfra};
+use strum_macros::Display;
 use tokio::sync::Mutex;
+
+/// Choices of a trust question that has a longer text.
+#[derive(Clone, Display)]
+enum TrustChoice {
+    #[strum(to_string = "{0}")]
+    Answer(McpTrustResponse),
+    #[strum(to_string = "Show commands")]
+    ShowCommands,
+}
+
+/// Text shown with a trust question.
+pub struct TrustDetails {
+    /// Text that is always shown
+    pub text: String,
+    /// Text that replaces it when the user asks for the commands. Without it,
+    /// the question does not offer that.
+    pub commands: Option<String>,
+}
 
 /// Asks the user whether a file of the project may be used, and remembers the
 /// answer for exactly this content of the file.
@@ -48,17 +67,14 @@ impl<I: FileInfoInfra + FileReaderInfra + FileWriterInfra + UserInfra> TrustGate
         path: &Path,
         hash: String,
         question: &str,
-        details: impl FnOnce(bool) -> anyhow::Result<String> + Send,
+        details: impl FnOnce(bool) -> anyhow::Result<TrustDetails> + Send,
     ) -> anyhow::Result<Option<McpTrustResponse>> {
         let mut unanswered = self.unanswered.lock().await;
         let mut store = self.read_store(store_path).await?;
 
         // Skip the prompt if there is an answer for exactly this content
-        if store.is_trusted(path, &hash) {
-            return Ok(Some(McpTrustResponse::Accept));
-        }
-        if store.is_rejected(path, &hash) {
-            return Ok(Some(McpTrustResponse::Reject));
+        if let Some(answer) = find_answer(&store, path, &hash) {
+            return Ok(Some(answer));
         }
 
         let key = (path.to_path_buf(), hash.clone());
@@ -67,14 +83,7 @@ impl<I: FileInfoInfra + FileReaderInfra + FileWriterInfra + UserInfra> TrustGate
         }
 
         let details = details(store.has_accepted_version(path))?;
-        let answer = self
-            .infra
-            .select_one_with_details(
-                question,
-                &details,
-                vec![McpTrustResponse::Accept, McpTrustResponse::Reject],
-            )
-            .await?;
+        let answer = self.ask(question, details).await?;
         match answer {
             Some(McpTrustResponse::Accept) => store.remember(path.to_path_buf(), hash),
             Some(McpTrustResponse::Reject) => store.reject(path.to_path_buf(), hash),
@@ -89,6 +98,55 @@ impl<I: FileInfoInfra + FileReaderInfra + FileWriterInfra + UserInfra> TrustGate
         Ok(answer)
     }
 
+    /// Returns the saved answer for a file and never asks the user.
+    ///
+    /// # Arguments
+    ///
+    /// * `store_path` - File in which the answers are saved
+    /// * `path` - The file in question
+    /// * `hash` - Cryptographic hash of its content
+    ///
+    /// # Errors
+    ///
+    /// Fails when the store cannot be read.
+    pub async fn saved_answer(
+        &self,
+        store_path: &Path,
+        path: &Path,
+        hash: &str,
+    ) -> anyhow::Result<Option<McpTrustResponse>> {
+        let store = self.read_store(store_path).await?;
+        Ok(find_answer(&store, path, hash))
+    }
+
+    /// Asks the question, and once more with the commands if the user wants to
+    /// see them.
+    async fn ask(
+        &self,
+        question: &str,
+        details: TrustDetails,
+    ) -> anyhow::Result<Option<McpTrustResponse>> {
+        let answers = [McpTrustResponse::Accept, McpTrustResponse::Reject].map(TrustChoice::Answer);
+        let mut options = answers.to_vec();
+        if details.commands.is_some() {
+            options.push(TrustChoice::ShowCommands);
+        }
+        let mut choice = self
+            .infra
+            .select_one_with_details(question, &details.text, options)
+            .await?;
+        if let (Some(TrustChoice::ShowCommands), Some(commands)) = (&choice, &details.commands) {
+            choice = self
+                .infra
+                .select_one_with_details(question, commands, answers.to_vec())
+                .await?;
+        }
+        Ok(choice.and_then(|choice| match choice {
+            TrustChoice::Answer(answer) => Some(answer),
+            TrustChoice::ShowCommands => None,
+        }))
+    }
+
     /// Reads the saved answers. The store is empty if the file is absent or
     /// has another format.
     async fn read_store(&self, path: &Path) -> anyhow::Result<McpTrustStore> {
@@ -100,13 +158,23 @@ impl<I: FileInfoInfra + FileReaderInfra + FileWriterInfra + UserInfra> TrustGate
     }
 }
 
-/// Builds the text shown with a trust question.
+fn find_answer(store: &McpTrustStore, path: &Path, hash: &str) -> Option<McpTrustResponse> {
+    if store.is_trusted(path, hash) {
+        Some(McpTrustResponse::Accept)
+    } else if store.is_rejected(path, hash) {
+        Some(McpTrustResponse::Reject)
+    } else {
+        None
+    }
+}
+
+/// Builds a text that shows a file with a trust question.
 ///
 /// # Arguments
 ///
 /// * `path` - Path of the file
 /// * `advice` - When the user should accept the file
-/// * `content` - Everything in the file that the answer covers
+/// * `content` - What the file adds, for the user to judge
 /// * `changed` - Whether an earlier version of the file was accepted
 pub fn trust_details(path: &Path, advice: &str, content: &str, changed: bool) -> String {
     let notice = if changed {

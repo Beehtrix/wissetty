@@ -220,8 +220,8 @@ mod tests {
     use fake::{Fake, Faker};
     use forge_config::ForgeConfig;
     use forge_domain::{
-        CommandHookOutcome, ConfigOperation, Environment, ModelId, ProviderId, Template,
-        UserCommand,
+        CommandHookFile, CommandHookOutcome, ConfigOperation, Environment, ModelId, ProviderId,
+        Template, UserCommand,
     };
     use pretty_assertions::assert_eq;
     use serde_json::json;
@@ -258,6 +258,10 @@ mod tests {
                 .unwrap()
                 .pop_front()
                 .unwrap_or_default()
+        }
+
+        async fn list_command_hooks(&self) -> anyhow::Result<Vec<CommandHookFile>> {
+            unimplemented!()
         }
     }
 

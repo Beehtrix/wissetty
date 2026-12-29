@@ -105,6 +105,7 @@ Names in parentheses are aliases. `<…>` is required and `[…]` is optional.
 | `list conversation [--parent <id>]` | List conversations, or those started by sub-agents of the given one |
 | `list tool <agent>` | List the tools of an agent. See [Tools](tools.md). |
 | `list skill [--custom]` | List [skills](customization.md#create-a-skill). `--custom` leaves out the built-in ones. |
+| `list hook` | List the [hooks](customization.md#list-hooks) of the user and the project, and whether they run |
 | `list file` | List the files of the current directory, without those ignored by Git |
 | `info [--conversation-id <id>]` | Show version, paths and session |
 | `logs [-n <lines>] [--no-follow] [--list] [--file <file>]` | Show the [logs](troubleshooting.md#collect-and-redact-logs) |

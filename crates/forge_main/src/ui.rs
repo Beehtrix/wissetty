@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::io::{IsTerminal, Write};
+use std::path::Path;
 use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -18,8 +19,8 @@ use forge_app::{AllProviderModels, CommitResult, ToolResolver, summarize_provide
 use forge_config::{ConfigReader, ForgeConfig};
 use forge_display::MarkdownFormat;
 use forge_domain::{
-    AuthMethod, ChatResponseContent, ConsoleWriter, ContextMessage, InvalidDefinition,
-    ProviderModels, Role, TitleFormat, UserCommand, env_var,
+    AuthMethod, ChatResponseContent, CommandHookFile, ConsoleWriter, ContextMessage,
+    InvalidDefinition, ProviderModels, Role, TitleFormat, UserCommand, env_var,
 };
 use forge_fs::ForgeFS;
 use forge_select::{ForgeWidget, SelectRow};
@@ -70,6 +71,27 @@ fn filter_skills(skills: Vec<forge_domain::Skill>, custom: bool) -> Vec<forge_do
         .into_iter()
         .filter(|skill| !custom || !skill.builtin)
         .collect()
+}
+
+/// Describes every hook with the file it comes from and whether it runs.
+fn hooks_info(files: &[CommandHookFile], cwd: &Path) -> Info {
+    let mut info = Info::new();
+    for file in files {
+        let path = escape_control_characters(&format_display_path(&file.path, cwd));
+        for hook in &file.config.hooks {
+            let event = hook.kind().to_string();
+            info = info
+                .add_title(event.to_case(Case::Sentence).to_uppercase())
+                .add_key_value("event", event)
+                .add_key_value("status", file.status.to_string())
+                .add_key_value("tools", hook.tools())
+                .add_key_value("command", hook.command_line())
+                .add_key_value("timeout", format!("{}s", hook.timeout().as_secs()))
+                .add_key_value("on failure", hook.on_failure().to_string())
+                .add_key_value("file", path.clone());
+        }
+    }
+    info
 }
 
 /// Replaces control characters with their escape sequences. The name and the
@@ -683,6 +705,9 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                     }
                     ListCommand::Skill { custom } => {
                         self.on_show_skills(porcelain, custom).await?;
+                    }
+                    ListCommand::Hook => {
+                        self.on_show_hooks(porcelain).await?;
                     }
                     ListCommand::File => {
                         self.on_list_files(porcelain).await?;
@@ -1732,6 +1757,38 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
         Ok(())
     }
 
+    /// Lists the hooks of the user and the project. Messages about entries that
+    /// cannot be used go to stderr so that the list can still be parsed.
+    async fn on_show_hooks(&mut self, porcelain: bool) -> anyhow::Result<()> {
+        let files = self.api.get_command_hooks().await?;
+        let cwd = self.api.environment().cwd;
+
+        for file in &files {
+            let path = escape_control_characters(&format_display_path(&file.path, &cwd));
+            for warning in &file.config.warnings {
+                let title = TitleFormat::warning(path.clone())
+                    .sub_title(escape_control_characters(warning));
+                self.writeln_to_stderr(title.display().to_string())?;
+            }
+        }
+
+        if !porcelain && files.iter().all(|file| file.config.hooks.is_empty()) {
+            return self.writeln_title(TitleFormat::info("No hooks found"));
+        }
+
+        let info = hooks_info(&files, &cwd);
+        if porcelain {
+            let porcelain = Porcelain::from(&info)
+                .drop_col(0)
+                .truncate(3, 60)
+                .uppercase_headers();
+            self.writeln(porcelain)?;
+        } else {
+            self.writeln(info)?;
+        }
+        Ok(())
+    }
+
     /// Lists files and directories in the current workspace.
     ///
     /// Uses the same `Walker::max_all()` configuration as the REPL file picker
@@ -2444,6 +2501,9 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
             }
             AppCommand::Skill => {
                 self.on_show_skills(false, false).await?;
+            }
+            AppCommand::Hooks => {
+                self.on_show_hooks(false).await?;
             }
             AppCommand::Edit { content } => {
                 let initial = if content.is_empty() {
@@ -4934,7 +4994,7 @@ mod tests {
     // architecture. The functionality is tested through integration tests
     // instead.
 
-    use forge_domain::Skill;
+    use forge_domain::{CommandHookConfig, CommandHookStatus, Skill};
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -4954,6 +5014,29 @@ mod tests {
 
         let expected = vec![replaced, same_path_text];
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_hooks_info_shows_each_hook_with_the_status_of_its_file() {
+        let config = CommandHookConfig::parse(
+            r#"{"hooks": {
+                "PreToolUse": [{"matcher": "shell", "hooks": [
+                    {"type": "command", "command": "a\u001b[2J", "timeout": 5}
+                ]}],
+                "Stop": [{"hooks": [{"type": "command", "command": "b"}]}]
+            }}"#,
+        )
+        .unwrap();
+        let fixture = vec![CommandHookFile {
+            path: "/project/.wissetty/hooks.json".into(),
+            status: CommandHookStatus::Rejected,
+            config,
+        }];
+
+        let actual =
+            strip_ansi_escapes::strip_str(hooks_info(&fixture, Path::new("/other")).to_string());
+
+        insta::assert_snapshot!(actual);
     }
 
     #[test]

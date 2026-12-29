@@ -82,6 +82,7 @@ function _wissetty_dispatch([string]$Line) {
         '^(config|env|e)$' { _wissetty_action_config }
         '^(config-edit|ce)$' { _wissetty_action_config_edit }
         '^(skill)$' { _wissetty_action_skill }
+        '^(hooks)$' { _wissetty_action_hooks }
         '^(edit|ed)$' { _wissetty_action_editor $text }
         '^(commit)$' { _wissetty_action_commit $text }
         '^(commit-preview)$' { _wissetty_action_commit_preview $text }

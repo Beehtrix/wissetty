@@ -311,9 +311,22 @@ The format is that of Claude Code, but not everything is supported:
 - The answers `ask`, `defer`, `updatedInput`, a changed tool output and `continue: false` count as a failed hook.
 - MCP tools have other names, so change matchers such as `mcp__github__search`.
 
+### List hooks
+
+`/hooks`, `:hooks` in your shell and `wissetty list hook` list the hooks of both files. The list runs no hook and asks nothing. The status says whether the hooks of a file run:
+
+| Status | Meaning |
+| --- | --- |
+| `active` | They run |
+| `not accepted yet` | Wissetty asks you before the first of them runs |
+| `rejected` | You rejected this version of the file. Change the file to be asked again. |
+| `off (disable_hooks)` | The setting `disable_hooks` turns all hooks off |
+
+Entries that Wissetty skips are shown as warnings with the reason. The list shows the files as they are now, also when a running session still uses the hooks it has read before.
+
 ### Trust and changes
 
-Wissetty shows the `hooks.json` of a project and asks before it uses it, and asks again when the file changes. The answer is saved in `.hook_trust.json` in the data directory. Without an answer, for example in a script without a terminal, the hooks of the project do not run, and a warning says so. Your answer does not cover the scripts that the hooks run: they can change without a new question.
+Wissetty asks before it uses the `hooks.json` of a project, and asks again when the file changes. The question shows the number of hooks and their events; choose `Show commands` to see every command before you answer. The answer is saved in `.hook_trust.json` in the data directory. Without an answer, for example in a script without a terminal, the hooks of the project do not run, and a warning says so. Your answer does not cover the scripts that the hooks run: they can change without a new question.
 
 The files are read once, so restart Wissetty after a change. To turn all hooks off, set [`disable_hooks`](configuration.md#agent-behaviour).
 

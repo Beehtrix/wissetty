@@ -217,3 +217,9 @@ function _forge_action_skill() {
     echo
     _forge_exec list skill
 }
+
+# Action handler: Show hooks
+function _forge_action_hooks() {
+    echo
+    _forge_exec list hook
+}

@@ -441,6 +441,10 @@ pub enum ListCommand {
         custom: bool,
     },
 
+    /// List the hooks of the user and the project, and whether they run.
+    #[command(alias = "hooks")]
+    Hook,
+
     /// List files and directories in the current workspace.
     ///
     /// Includes hidden files and directories (dotfiles), respects .gitignore,
@@ -1811,6 +1815,19 @@ mod tests {
             _ => false,
         };
         assert_eq!(is_skill_list, true);
+    }
+
+    #[test]
+    fn test_list_hook_command_and_alias() {
+        let actual = ["hook", "hooks"].map(|name| {
+            let fixture = Cli::parse_from(["wissetty", "list", name]);
+            match fixture.subcommands {
+                Some(TopLevelCommand::List(list)) => matches!(list.command, ListCommand::Hook),
+                _ => false,
+            }
+        });
+        let expected = [true, true];
+        assert_eq!(actual, expected);
     }
 
     #[test]

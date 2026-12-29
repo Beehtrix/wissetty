@@ -131,3 +131,8 @@ _wissetty_action_tools() {
 _wissetty_action_skill() {
     _wissetty_exec list skill
 }
+
+# Action handler: Show hooks
+_wissetty_action_hooks() {
+    _wissetty_exec list hook
+}

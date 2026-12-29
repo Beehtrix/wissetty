@@ -1,9 +1,10 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::Context;
 use forge_app::domain::{
-    CommandHook, CommandHookConfig, CommandHookInput, CommandHookOutcome, McpTrustResponse,
+    CommandHook, CommandHookConfig, CommandHookFile, CommandHookInput, CommandHookOutcome,
+    CommandHookStatus, McpTrustResponse,
 };
 use forge_app::{
     CommandHookService, CommandInfra, EnvironmentInfra, FileInfoInfra, FileReaderInfra,
@@ -12,7 +13,7 @@ use forge_app::{
 use forge_config::ForgeConfig;
 use tokio::sync::OnceCell;
 
-use crate::trust::{TrustGate, trust_details};
+use crate::trust::{TrustDetails, TrustGate, trust_details};
 
 /// Runs the commands from the `hooks.json` of the user and of the project.
 pub struct ForgeCommandHookService<I> {
@@ -47,22 +48,10 @@ where
     /// cannot be used gives a warning.
     async fn load(&self) -> CommandHookConfig {
         let mut config = CommandHookConfig::default();
-        if self
-            .infra
-            .get_config()
-            .is_ok_and(|config| config.disable_hooks)
-        {
+        if self.is_disabled() {
             return config;
         }
-
-        let env = self.infra.get_environment();
-        let user_path = env.hooks_user_path();
-        let local_path = env.hooks_local_path();
-        // Both are the same file when the project is the home directory
-        let local_path = Some(local_path).filter(|path| *path != user_path);
-        for (path, is_project) in std::iter::once((user_path, false))
-            .chain(local_path.into_iter().map(|path| (path, true)))
-        {
+        for (path, is_project) in self.paths() {
             match self.load_file(&path, is_project).await {
                 Ok(file) => {
                     config.hooks.extend(file.hooks);
@@ -76,12 +65,40 @@ where
         config
     }
 
-    async fn load_file(&self, path: &Path, is_project: bool) -> anyhow::Result<CommandHookConfig> {
+    fn is_disabled(&self) -> bool {
+        self.infra
+            .get_config()
+            .is_ok_and(|config| config.disable_hooks)
+    }
+
+    /// Returns the files that can have hooks, in the order in which they run,
+    /// and whether the file belongs to the project.
+    fn paths(&self) -> Vec<(PathBuf, bool)> {
+        let env = self.infra.get_environment();
+        let user_path = env.hooks_user_path();
+        let local_path = env.hooks_local_path();
+        // Both are the same file when the project is the home directory
+        if local_path == user_path {
+            return vec![(user_path, false)];
+        }
+        vec![(user_path, false), (local_path, true)]
+    }
+
+    /// Reads a file without a check whether its hooks may run. Returns nothing
+    /// if there is no file.
+    async fn read_file(&self, path: &Path) -> anyhow::Result<Option<(String, CommandHookConfig)>> {
         if !self.infra.is_file(path).await.unwrap_or(false) {
-            return Ok(CommandHookConfig::default());
+            return Ok(None);
         }
         let content = self.infra.read_utf8(path).await?;
         let config = CommandHookConfig::parse(&content).context("The file is not valid")?;
+        Ok(Some((content, config)))
+    }
+
+    async fn load_file(&self, path: &Path, is_project: bool) -> anyhow::Result<CommandHookConfig> {
+        let Some((content, config)) = self.read_file(path).await? else {
+            return Ok(CommandHookConfig::default());
+        };
         // The question is only needed if there is something to run
         if !is_project || config.hooks.is_empty() {
             return Ok(config);
@@ -95,14 +112,16 @@ where
                 compute_hash(&content),
                 "Run the hooks of this project?",
                 |changed| {
-                    Ok(trust_details(
-                        path,
-                        "Accept only if you trust every command in it. Your answer does not \
-                         cover the scripts that these commands run: they can change later \
-                         without a new question.",
-                        &content,
-                        changed,
-                    ))
+                    Ok(TrustDetails {
+                        text: summarize(&config.hooks),
+                        commands: Some(trust_details(
+                            path,
+                            "Accept only if you trust these commands and the scripts they run. \
+                             The scripts can change later without a new question.",
+                            &list_commands(&config.hooks),
+                            changed,
+                        )),
+                    })
                 },
             )
             .await?;
@@ -111,6 +130,31 @@ where
             Some(McpTrustResponse::Reject) => Ok(CommandHookConfig::default()),
             None => anyhow::bail!("You have not accepted the file"),
         }
+    }
+
+    /// Returns whether the hooks of a file run, without a question.
+    async fn status(
+        &self,
+        path: &Path,
+        is_project: bool,
+        content: &str,
+    ) -> anyhow::Result<CommandHookStatus> {
+        if self.is_disabled() {
+            return Ok(CommandHookStatus::Disabled);
+        }
+        if !is_project {
+            return Ok(CommandHookStatus::Active);
+        }
+        let store_path = self.infra.get_environment().hooks_trust_path();
+        let answer = self
+            .trust
+            .saved_answer(&store_path, path, &compute_hash(content))
+            .await?;
+        Ok(match answer {
+            Some(McpTrustResponse::Accept) => CommandHookStatus::Active,
+            Some(McpTrustResponse::Reject) => CommandHookStatus::Rejected,
+            None => CommandHookStatus::Unanswered,
+        })
     }
 
     async fn run_hook(&self, hook: &CommandHook, cwd: &Path, input: String) -> CommandHookOutcome {
@@ -164,12 +208,57 @@ where
         }
         outcome.shorten()
     }
+
+    async fn list_command_hooks(&self) -> anyhow::Result<Vec<CommandHookFile>> {
+        let mut files = Vec::new();
+        for (path, is_project) in self.paths() {
+            let (content, config) = match self.read_file(&path).await {
+                Ok(Some(file)) => file,
+                Ok(None) => continue,
+                Err(err) => {
+                    let warnings = vec![format!("{err:#}")];
+                    (String::new(), CommandHookConfig { hooks: vec![], warnings })
+                }
+            };
+            let status = self.status(&path, is_project, &content).await?;
+            files.push(CommandHookFile { path, status, config });
+        }
+        Ok(files)
+    }
+}
+
+/// Returns the number of hooks and their events, for the trust question.
+fn summarize(hooks: &[CommandHook]) -> String {
+    let mut events: Vec<_> = hooks.iter().map(|hook| hook.kind().to_string()).collect();
+    // The hooks of one event are next to each other
+    events.dedup();
+    let count = match hooks.len() {
+        1 => "1 hook is".to_string(),
+        count => format!("{count} hooks are"),
+    };
+    format!("{count} new or changed: {}", events.join(", "))
+}
+
+/// Returns one line with the complete command for every hook.
+fn list_commands(hooks: &[CommandHook]) -> String {
+    let lines: Vec<_> = hooks
+        .iter()
+        .map(|hook| {
+            let tools = hook.tools().map(|tools| format!(" ({tools})"));
+            format!(
+                "{}{}: {}",
+                hook.kind(),
+                tools.unwrap_or_default(),
+                hook.command_line()
+            )
+        })
+        .collect();
+    lines.join("\n")
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, HashMap};
-    use std::path::PathBuf;
     use std::sync::Mutex;
     use std::time::Duration;
 
@@ -192,6 +281,8 @@ mod tests {
         config: ForgeConfig,
         files: Mutex<HashMap<PathBuf, String>>,
         answer: Option<McpTrustResponse>,
+        /// Chooses `Show commands` when the question offers it
+        shows_commands: bool,
         prompts: Mutex<Vec<String>>,
         commands: Mutex<Vec<String>>,
     }
@@ -206,6 +297,7 @@ mod tests {
                 config: ForgeConfig::default(),
                 files: Default::default(),
                 answer: None,
+                shows_commands: false,
                 prompts: Default::default(),
                 commands: Default::default(),
             }
@@ -351,9 +443,12 @@ mod tests {
         ) -> anyhow::Result<Option<T>> {
             self.prompts.lock().unwrap().push(details.to_string());
             let answer = self.answer.as_ref().map(ToString::to_string);
-            Ok(options
-                .into_iter()
-                .find(|option| Some(option.to_string()) == answer))
+            let find = |text: Option<String>| {
+                let mut options = options.iter();
+                options.find(|option| Some(option.to_string()) == text)
+            };
+            let shown = find(Some("Show commands".to_string())).filter(|_| self.shows_commands);
+            Ok(shown.or_else(|| find(answer)).cloned())
         }
 
         async fn select_many<T: std::fmt::Display + Clone + Send + 'static>(
@@ -468,6 +563,121 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_question_is_short_until_the_commands_are_wanted() {
+        let long = "x".repeat(200);
+        let mut fixture = MockInfra::new()
+            .answer(McpTrustResponse::Accept)
+            .project_hooks(&["first\n\u{1b}[2J", &long]);
+        fixture.shows_commands = true;
+        let path = fixture.environment.hooks_local_path();
+        let fixture = Arc::new(fixture);
+
+        let (_, ran, _) = run(&fixture).await;
+
+        let actual = fixture.prompts.lock().unwrap().clone();
+        let expected = vec![
+            "2 hooks are new or changed: PreToolUse".to_string(),
+            format!(
+                "This file is new.\nAccept only if you trust these commands and the scripts they \
+                 run. The scripts can change later without a new question.\n{}\n\nPreToolUse \
+                 (*): first\\n\\u{{1b}}[2J\nPreToolUse (*): {long}",
+                path.display()
+            ),
+        ];
+        assert_eq!(actual, expected);
+        assert_eq!(ran.len(), 2);
+    }
+
+    /// Lists the hooks of a new start as status, commands and warnings
+    async fn list(infra: &Arc<MockInfra>) -> Vec<(CommandHookStatus, Vec<String>, Vec<String>)> {
+        ForgeCommandHookService::new(infra.clone())
+            .list_command_hooks()
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|file| {
+                let hooks = file.config.hooks.iter();
+                let commands = hooks.map(CommandHook::command_line).collect();
+                (file.status, commands, file.config.warnings)
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn test_list_shows_the_saved_answer() {
+        let mut actual = Vec::new();
+        for answer in [
+            None,
+            Some(McpTrustResponse::Accept),
+            Some(McpTrustResponse::Reject),
+        ] {
+            let mut fixture = MockInfra::new().project_hooks(&["project"]);
+            fixture.answer = answer;
+            let fixture = Arc::new(fixture);
+            run(&fixture).await;
+            actual.extend(list(&fixture).await);
+        }
+
+        let expected = [
+            CommandHookStatus::Unanswered,
+            CommandHookStatus::Active,
+            CommandHookStatus::Rejected,
+        ]
+        .map(|status| (status, commands(&["project"]), vec![]))
+        .to_vec();
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_list_does_not_ask_run_or_save() {
+        let fixture = Arc::new(
+            MockInfra::new()
+                .answer(McpTrustResponse::Accept)
+                .user_hooks(&["user"])
+                .project_hooks(&["project"]),
+        );
+        let files = fixture.files.lock().unwrap().clone();
+
+        let actual = list(&fixture).await;
+
+        let expected = vec![
+            (CommandHookStatus::Active, commands(&["user"]), vec![]),
+            (
+                CommandHookStatus::Unanswered,
+                commands(&["project"]),
+                vec![],
+            ),
+        ];
+        assert_eq!(actual, expected);
+        assert_eq!(*fixture.files.lock().unwrap(), files);
+        assert!(fixture.prompts.lock().unwrap().is_empty());
+        assert!(fixture.commands.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_list_shows_disabled_hooks_and_wrong_files() {
+        let mut fixture = MockInfra::new().user_hooks(&["user"]);
+        fixture.config.disable_hooks = true;
+        let path = fixture.environment.hooks_local_path();
+        let fixture = Arc::new(fixture.file(path, "[]"));
+
+        let actual = list(&fixture).await;
+
+        let (status, hooks, warnings) = actual.last().unwrap();
+        assert_eq!(
+            actual.first().unwrap(),
+            &(CommandHookStatus::Disabled, commands(&["user"]), vec![])
+        );
+        assert_eq!((status, hooks.len()), (&CommandHookStatus::Disabled, 0));
+        assert!(
+            warnings
+                .first()
+                .unwrap()
+                .starts_with("The file is not valid")
+        );
+    }
+
+    #[tokio::test]
     async fn test_saved_answer_is_used_without_a_question() {
         let fixture = Arc::new(
             MockInfra::new()
@@ -522,12 +732,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_changed_file_is_asked_again_and_shown_completely() {
-        let fixture = Arc::new(
-            MockInfra::new()
-                .answer(McpTrustResponse::Accept)
-                .project_hooks(&["project"]),
-        );
+    async fn test_changed_file_is_asked_again() {
+        let mut fixture = MockInfra::new()
+            .answer(McpTrustResponse::Accept)
+            .project_hooks(&["project"]);
+        fixture.shows_commands = true;
+        let fixture = Arc::new(fixture);
         run(&fixture).await;
         let path = fixture.environment.hooks_local_path();
         let content =
@@ -541,10 +751,10 @@ mod tests {
         run(&fixture).await;
 
         let actual = fixture.prompts.lock().unwrap().clone();
-        assert_eq!(actual.len(), 1);
-        let shown = actual.first().unwrap();
+        assert_eq!(actual.first().unwrap(), "1 hook is new or changed: Stop");
+        let shown = actual.last().unwrap();
         assert!(shown.starts_with("This file has changed since you accepted it."));
-        assert!(shown.ends_with(content));
+        assert!(shown.ends_with("\n\nStop: new"));
     }
 
     #[tokio::test]

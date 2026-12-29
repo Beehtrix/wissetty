@@ -164,6 +164,9 @@ _wissetty_dispatch() {
         skill)
             _wissetty_action_skill
         ;;
+        hooks)
+            _wissetty_action_hooks
+        ;;
         edit|ed)
             _wissetty_action_editor "$input_text"
         ;;
