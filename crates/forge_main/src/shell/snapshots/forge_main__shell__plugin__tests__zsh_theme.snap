@@ -52,7 +52,7 @@ setopt PROMPT_SUBST
 # Set RPROMPT if empty, otherwise append to existing value. The original forge
 # theme uses the same function name, so its prompt entry is reused. The function
 # comes from lib/prompt.zsh, which is also part of the generated theme.
-if [[ "$RPROMPT" != *_forge_prompt_info* ]]; then
+if [[ "$WISSETTY_PROMPT_LAYOUT" != off && "$RPROMPT" != *_forge_prompt_info* ]]; then
     RPROMPT='$(_forge_prompt_info)'"${RPROMPT:+ ${RPROMPT}}"
 fi
 
@@ -61,7 +61,7 @@ fi
 function _forge_split_prompt() {
     emulate -L zsh
     setopt prompt_subst extended_glob
-    [[ "$WISSETTY_PROMPT_LAYOUT" != inline ]] || return 0
+    [[ "$WISSETTY_PROMPT_LAYOUT" != (inline|off) ]] || return 0
 
     # Empty lines at the start do not count
     local body="${PROMPT##$'\n'#}"

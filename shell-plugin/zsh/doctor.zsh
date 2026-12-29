@@ -210,14 +210,14 @@ function has_p10k_status() {
 }
 
 # Powerlevel10k replaces the right prompt of the theme, so it comes first
-if (( $+functions[p10k] )); then
-    if has_p10k_status; then
-        print_result pass "Powerlevel10k shows the Wissetty status"
-    else
-        print_result warn "Powerlevel10k does not show the Wissetty status"
-        print_result instruction "Add the word wissetty to this list in ~/.p10k.zsh, then run: exec zsh"
-        print_result code "POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS=(... wissetty)"
-    fi
+if (( $+functions[p10k] )) && has_p10k_status; then
+    print_result pass "Powerlevel10k shows the Wissetty status"
+elif [[ "$WISSETTY_PROMPT_LAYOUT" == off ]]; then
+    print_result pass "Your own prompt is used (WISSETTY_PROMPT_LAYOUT=off)"
+elif (( $+functions[p10k] )); then
+    print_result warn "Powerlevel10k does not show the Wissetty status"
+    print_result instruction "Add the word wissetty to this list in ~/.p10k.zsh, then run: exec zsh"
+    print_result code "POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS=(... wissetty)"
 # Check if wissetty theme is loaded by checking environment variable
 elif [[ -n "$_WISSETTY_THEME_LOADED" ]]; then
     print_result pass "Wissetty theme loaded"

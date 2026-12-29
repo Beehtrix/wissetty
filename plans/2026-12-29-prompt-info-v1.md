@@ -12,8 +12,8 @@ Users who build their own prompt, or use Powerlevel10k, Starship or oh-my-posh, 
 
 ## Status
 
-- Done: tasks 1 to 4
-- Next: task 5
+- Done: tasks 1 to 5
+- Next: task 6
 - Open questions: none
 
 ## Implementation Plan
@@ -22,7 +22,7 @@ Users who build their own prompt, or use Powerlevel10k, Starship or oh-my-posh, 
 - [x] 2. Bash: with `off`, the theme leaves `PS1` and the right prompt of ble.sh alone. `shell-plugin/bash/doctor.bash` reports it as a choice. Tests for both.
 - [x] 3. PowerShell: move the request from `shell-plugin/powershell/theme.ps1` to a function that the module exports. It keeps `$?` and `$LASTEXITCODE`. Tests in `crates/forge_main/tests/powershell/`.
 - [x] 4. PowerShell: with `off`, the prompt function of the theme returns the prompt of the user unchanged. `shell-plugin/powershell/doctor.ps1` reports it as a choice. Tests for both.
-- [ ] 5. ZSH, after the merge of the branch of #312: `off` in `shell-plugin/zsh/theme.zsh` and in the doctor, with tests.
+- [x] 5. ZSH, after the merge of the branch of #312: `off` in `shell-plugin/zsh/theme.zsh` and in the doctor, with tests.
 - [ ] 6. Write `docs/prompt.md` with examples that were run with the real tools. Link it from `docs/README.md` and the pages of the shells, and update the setting where it is described.
 - [ ] 7. Run all checks, move the decisions to `docs/decisions/` and remove this plan.
 
