@@ -21,6 +21,18 @@ const TIME_LIMIT: Duration = Duration::from_secs(20);
 
 /// Prompt of the test sessions
 pub const PROMPT: &str = "READY> ";
+
+/// Returns the last line of the prompt when the theme splits it. Root keeps the
+/// usual sign.
+pub fn split_prompt() -> &'static str {
+    // SAFETY: geteuid has no preconditions
+    if unsafe { libc::geteuid() } == 0 {
+        "# "
+    } else {
+        "❯ "
+    }
+}
+
 /// Readline prints this when it starts to read a line, before the prompt
 const LINE_START: &str = "\x1b[?2004h";
 const STATUS_REQUEST: &str = "\x1b[5n";
@@ -83,6 +95,8 @@ pub struct Session {
     after: String,
     /// Loads the theme too
     theme: bool,
+    /// Last line of the prompt that the shell shows
+    prompt: String,
     /// Answers the status request like a terminal
     answers: bool,
     /// Environment of the shell
@@ -97,6 +111,7 @@ impl Default for Session {
             before: String::new(),
             after: String::new(),
             theme: false,
+            prompt: PROMPT.to_string(),
             answers: true,
             env: Vec::new(),
             files: Vec::new(),
@@ -205,6 +220,7 @@ impl Session {
             input: File::from(pty.master),
             output,
             seen: 0,
+            prompt: self.prompt,
             child,
             home,
             _dir: dir,
@@ -261,6 +277,7 @@ pub struct Terminal {
     output: Output,
     /// Length of the output that earlier waits have consumed
     seen: usize,
+    prompt: String,
     child: Child,
     home: PathBuf,
     _dir: tempfile::TempDir,
@@ -306,7 +323,8 @@ impl Terminal {
     /// without what Readline prints at the end of a line.
     pub fn wait_for_prompt(&mut self) -> String {
         let output = self.wait_for(LINE_START);
-        self.wait_for(PROMPT);
+        let prompt = self.prompt.clone();
+        self.wait_for(&prompt);
         output
             .replace("\x1b[?2004l\r", "")
             .replace("\x1b[?2004l", "")

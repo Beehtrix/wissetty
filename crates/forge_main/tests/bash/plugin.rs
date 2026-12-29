@@ -2,7 +2,7 @@
 
 use pretty_assertions::assert_eq;
 
-use crate::terminal::{PROMPT, STATUS_ANSWER, Session, Terminal, bash, is_supported};
+use crate::terminal::{PROMPT, STATUS_ANSWER, Session, Terminal, bash, is_supported, split_prompt};
 
 const COMMANDS: &str = "COMMAND TYPE DESCRIPTION\nsage AGENT Research\nmuse AGENT Plans\nwissetty AGENT Code\nreview CUSTOM Review\n";
 
@@ -10,6 +10,15 @@ fn session() -> Session {
     Session::default()
         .file("out-list", COMMANDS)
         .file("out-conversation", "c1")
+}
+
+/// Sign that the theme writes into PS1
+fn sign() -> &'static str {
+    if split_prompt() == "# " {
+        "\\$ "
+    } else {
+        split_prompt()
+    }
 }
 
 fn pairs(context: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -193,13 +202,20 @@ fn test_theme_that_rebuilds_the_prompt() {
     let session = || {
         session()
             .theme(true)
+            .prompt(split_prompt())
             .file("rprompt", " status")
             .file("out-suggest", "echo $((40 + 2))")
     };
     let sessions = [session().before(theme), session().after(theme)];
     let actual = sessions.map(|session| {
-        let mut fixture = session.start().unwrap();
-        fixture.run("true");
+        let mut fixture = session.spawn().unwrap();
+        // A theme that was loaded last owns the first prompts, until the hook
+        // of the plugin has moved behind it
+        for _ in 0..2 {
+            fixture.wait_for("\x1b[?2004h");
+            fixture.send("true\r");
+        }
+        fixture.wait_for_prompt();
         fixture.run(":suggest something");
         fixture.wait_for("echo $((40 + 2))");
         let output = fixture.run("");
@@ -210,7 +226,7 @@ fn test_theme_that_rebuilds_the_prompt() {
     let expected = [(); 2].map(|_| {
         (
             true,
-            "${_WISSETTY_STATUS-}READY> ".to_string(),
+            format!("${{_WISSETTY_STATUS-}}READY\\n{}", sign()),
             "5".to_string(),
         )
     });
@@ -1018,12 +1034,110 @@ fn test_status_is_shown_and_not_evaluated() {
         .spawn()
         .unwrap();
     fixture.wait_for("\x1b[?2004h");
-    let shown = fixture.wait_for(PROMPT);
+    // Readline versions differ in the carriage returns before a new line
+    let shown = fixture.wait_for(split_prompt()).replace('\r', "");
     let actual = (shown, fixture.home().join("hacked").exists());
     let expected = (
-        "\x1b[1m$(touch hacked) `touch hacked` \\w\x1b[0m ".to_string(),
+        "\x1b[1m$(touch hacked) `touch hacked` \\w\x1b[0m\nREADY\n".to_string(),
         false,
     );
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_theme_splits_the_prompt() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .theme(true)
+        .prompt(split_prompt())
+        .start()
+        .unwrap();
+    let prompts = [
+        // Debian and Ubuntu
+        r"\[\e]0;\w\a\]\[\e[32m\]\u@\h\[\e[0m\]:\w\[\e[0m\]\$ ",
+        r"\w \[\e[31m\]\$\[\e[0m\] ",
+        r"\nin \w > ",
+        r"[\w] ",
+        r"\w \# ",
+        r"\$ ",
+        r"\w\n\$ ",
+    ];
+    let actual = prompts.map(|prompt| {
+        fixture.run(&format!(
+            " before=$PS1; PS1='{prompt}'; _wissetty_theme_update; themed=$PS1; PS1=$before"
+        ));
+        fixture.value("$themed")
+    });
+    let expected = [
+        (
+            r"",
+            r"\[\e]0;\w\a\]\[\e[32m\]\u@\h\[\e[0m\]:\w\[\e[0m\]\n",
+            sign(),
+        ),
+        (r"", r"\w \[\e[31m\]\[\e[0m\]\n", sign()),
+        (r"\n", r"in \w\n", sign()),
+        (r"", r"[\w]\n", sign()),
+        (r"", r"\w \#\n", sign()),
+        (r"", r"", sign()),
+        (r"", r"\w\n", r"\$ "),
+    ]
+    .map(|(start, body, sign)| format!("{start}${{_WISSETTY_STATUS-}}{body}{sign}"));
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_submitted_line_is_shown_after_the_split_prompt() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .theme(true)
+        .prompt(split_prompt())
+        .file("rprompt", " status")
+        .start()
+        .unwrap();
+    let output = fixture.run(": hello");
+    let actual = (
+        output.contains(&format!("\x1b[1A\r\x1b[J{}: hello\r\n", split_prompt())),
+        fixture.prompts(),
+    );
+    let expected = (true, vec!["hello".to_string()]);
+    assert_eq!(actual, expected, "{output:?}");
+}
+
+#[test]
+fn test_removed_hooks_restore_the_prompt() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .theme(true)
+        .prompt(split_prompt())
+        .start()
+        .unwrap();
+    fixture.send(" _wissetty_remove_hooks; printf %s \"$PS1\" >restored\r");
+    fixture.wait_for(PROMPT);
+    let actual = std::fs::read_to_string(fixture.home().join("restored")).unwrap();
+    let expected = PROMPT;
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_inline_layout_keeps_one_line() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .theme(true)
+        .before("WISSETTY_PROMPT_LAYOUT=inline")
+        .file("rprompt", " status")
+        .spawn()
+        .unwrap();
+    fixture.wait_for("\x1b[?2004h");
+    let actual = fixture.wait_for(PROMPT);
+    let expected = "status ";
     assert_eq!(actual, expected);
 }
 
