@@ -278,5 +278,7 @@ function forge-accept-line() {
     # Exceptions: editor, commit-preview, and suggest actions return early as they intentionally modify BUFFER,
     # and rename without a name puts a command to edit into it
     [[ "$BUFFER" != "$typed_buffer" ]] || _forge_reset
+    # Only set when the Powerlevel10k segment is in use
+    (( ! ${+_WISSETTY_P10K_STATUS} )) || _forge_update_p10k_status
     return $action_status
 }
