@@ -35,7 +35,22 @@ Never edit between these two markers: setup replaces that part.
 
 Set `WISSETTY_PROMPT_LAYOUT=off` **before** the managed block, or the theme shows the status a second time. In PowerShell write `$env:WISSETTY_PROMPT_LAYOUT = 'off'`. Only Powerlevel10k does not need it. Your other lines go before the block too.
 
-**Powerlevel10k:** add `wissetty` to `POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS` or `POWERLEVEL9K_LEFT_PROMPT_ELEMENTS` in its configuration file, at the wanted place, such as before `time`. The plugin contains the segment. `p10k configure` writes this file again and removes the element; tell the user.
+**Powerlevel10k:** add `wissetty` to `POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS` or `POWERLEVEL9K_LEFT_PROMPT_ELEMENTS` in its configuration file, at the wanted place, such as before `time`. The plugin contains the segment, so do not write a function for it. If an older segment of the user exists, put `wissetty` in place of its element and remove its function.
+
+Only if the user wants to keep something that `wissetty` does not show, such as the provider, keep their function and change just the command that gets the status:
+
+```zsh
+function prompt_my_status() {
+  local info="$(wissetty_prompt_info)"
+  [[ -n "$info" ]] || return
+  # ... what the user adds to $info
+  p10k segment -t "${info# }"
+}
+```
+
+`wissetty_prompt_info` is a function, not a variable: `$wissetty_prompt_info` without the parentheses is empty, and the status disappears. A segment with an own function does not change directly after a `:` command, only when the user presses Enter again; say so before you edit.
+
+`p10k configure` writes this file again and removes the element; tell the user.
 
 **ZSH, own prompt, framework theme or Starship:** after the line that sets the prompt:
 
@@ -106,7 +121,7 @@ If the user already has a function with one of these names, add the line to it i
 
 ## 3. Ask, back up, edit
 
-1. Show the user each file and the exact lines you would add, change or remove. These files are outside the project: **wait for a clear yes before you edit them.** If the old segment shows more than the new one, name what would disappear and ask whether to keep it. To keep it, keep the user's own function and only make it call `wissetty_prompt_info` instead of the old command. In Powerlevel10k such a segment does not change directly after a `:` command, only when the user presses Enter again; say so.
+1. Show the user each file and the exact lines you would add, change or remove. These files are outside the project: **wait for a clear yes before you edit them.** If the old segment shows more than the new one, name what would disappear and ask whether to keep it. To keep it, keep the user's own function and only make it call `$(wissetty_prompt_info)` instead of the old command.
 2. Copy each file first and keep its permissions, for example `cp -p ~/.zshrc ~/.zshrc.bak.$(date +%Y%m%d-%H%M%S)`. Copy only to the same directory: the file may hold secrets.
 3. Make the smallest change that works, and nothing else.
 
