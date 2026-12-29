@@ -1,6 +1,6 @@
 # Customization
 
-You can give Wissetty instructions for your project, define your own agents, and save tasks you repeat as skills or commands. All of these are Markdown files, so you can keep them in your repository and share them with your team.
+You can give Wissetty instructions for your project, define your own agents, save tasks you repeat as skills or commands, and run your own commands with hooks. All of these are text files, so you can keep them in your repository and share them with your team.
 
 ## Choose an agent
 
@@ -211,6 +211,112 @@ An agent or command file that is invalid, for example because of an error in the
 - Wissetty cannot read the `id` or `name` in an invalid file and goes by the file name. Give the file the same name as its `id` or `name`.
 - With the shell plugin you do not see the warning; it only says that the command was not found. Run `wissetty cmd list --custom` or `wissetty agent list` to see it.
 
+## Run your own commands with hooks
+
+A hook is a command that Wissetty runs at a fixed point, for example before every shell command. Unlike an instruction in `AGENTS.md`, it does not depend on the model. It can block the action or give the agent more information.
+
+| Event | Runs | A block |
+| --- | --- | --- |
+| `PreToolUse` | before a tool, also before the [permission rules](security-and-privacy.md#restricted-mode-and-permission-rules) are checked | The tool does not run, and the agent gets the reason |
+| `PostToolUse` | after a tool that ran without an error | Undoes nothing; the agent gets the reason with the result |
+| `UserPromptSubmit` | when you send a prompt or a custom command | The prompt is not sent or saved, and you see the reason |
+| `Stop` | when the agent has finished its answer | The agent gets the reason and continues, at most 8 times per prompt |
+
+The tool events also run for sub-agents. The other two run only for your own prompts. `Stop` does not run when a limit ends the turn.
+
+Write hooks to `hooks.json` in the data directory for all projects, or to `.wissetty/hooks.json` in the project. If both files exist, both are used, yours first. This example blocks `git push` and lets the agent continue until the tests pass:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "shell",
+        "hooks": [
+          { "type": "command", "command": ".wissetty/hooks/no-push.sh", "timeout": 10, "onFailure": "block" }
+        ]
+      }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "make test >&2 || exit 2" }] }
+    ]
+  }
+}
+```
+
+`.wissetty/hooks/no-push.sh`, which needs `jq` and has to be executable:
+
+```sh
+#!/bin/sh
+if jq -r '.tool_input.command' | grep -q 'git push'; then
+  echo "Do not push. Ask the user to do it." >&2
+  exit 2
+fi
+```
+
+| Field | Meaning |
+| --- | --- |
+| `matcher` | Tools for which the hooks run; only for the tool events. Empty or `*` means all. Names can be separated by `\|` or a comma. A text with other characters, such as `mcp_github_.*`, is a regular expression. Case does not matter. |
+| `type` | Always `command` |
+| `command` | Command line for the shell that the [`shell` tool](tools.md) uses, also on Windows. It runs in the current directory. |
+| `timeout` | Time limit in seconds, 600 by default |
+| `onFailure` | `warn` (default) or `block`: what happens when the hook fails |
+
+[Tools](tools.md) lists the names of the tools. MCP tools are named `mcp_<server>_tool_<tool>`. `Bash` also stands for `shell`, `Edit` for `patch` and `multi_patch`, and `Write` for `write`.
+
+### What a hook receives
+
+The command gets a JSON object on standard input:
+
+| Field | Events |
+| --- | --- |
+| `hook_event_name`, `session_id`, `cwd`, `agent_type` | all |
+| `tool_name`, `tool_input`, `tool_use_id` | `PreToolUse`, `PostToolUse` |
+| `tool_response`: the result as text | `PostToolUse` |
+| `prompt`: your prompt, or the name and parameters of a command, with piped text | `UserPromptSubmit` |
+| `last_assistant_message` | `Stop` |
+| `stop_hook_active`: `true` if a hook has already made the agent continue | `Stop` |
+
+### What a hook can answer
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Go on. The output can be one of the JSON objects below. For `UserPromptSubmit`, plain text is added to the prompt. |
+| `2` | Block. The error output is the reason. |
+| other | The hook failed, as with a timeout. You see a warning and the action goes on, unless `onFailure` is `block`. |
+
+```json
+{ "decision": "block", "reason": "Run the linter first" }
+```
+
+```json
+{
+  "hookSpecificOutput": {
+    "permissionDecision": "deny",
+    "permissionDecisionReason": "This directory is generated",
+    "additionalContext": "The sources are in schema/"
+  }
+}
+```
+
+`additionalContext` is text for the agent. A `Stop` hook can use it only together with a block. The decision `allow` does not skip a permission rule. Reasons and context are cut to 10,000 characters.
+
+Hooks run one after another until one blocks.
+
+### Hooks from Claude Code
+
+The format is that of Claude Code, but not everything is supported:
+
+- Hooks with other events, other types than `command`, or the fields `if`, `args`, `shell`, `async` or `asyncRewake` are skipped with a warning. Other unknown fields are ignored.
+- The answers `ask`, `defer`, `updatedInput`, a changed tool output and `continue: false` count as a failed hook.
+- MCP tools have other names, so change matchers such as `mcp__github__search`.
+
+### Trust and changes
+
+Wissetty shows the `hooks.json` of a project and asks before it uses it, and asks again when the file changes. The answer is saved in `.hook_trust.json` in the data directory. Without an answer, for example in a script without a terminal, the hooks of the project do not run, and a warning says so. Your answer does not cover the scripts that the hooks run: they can change without a new question.
+
+The files are read once, so restart Wissetty after a change. To turn all hooks off, set [`disable_hooks`](configuration.md#agent-behaviour).
+
 ## Discovery and precedence
 
 If the same name exists more than once, the entry closest to the top of this list is used:
@@ -226,4 +332,4 @@ If the same name exists more than once, the entry closest to the top of this lis
 
 "In the project" means the directory in which you start Wissetty. The data directory is usually `~/.wissetty`, see [Find your configuration](configuration.md#find-your-configuration).
 
-Agents, skills, commands and `AGENTS.md` from a repository influence what the agent does on your machine. Read them before you start Wissetty in a project you do not trust.
+Agents, skills, commands and `AGENTS.md` from a repository influence what the agent does on your machine, and Wissetty does not ask before it uses them. Read them before you start Wissetty in a project you do not trust.

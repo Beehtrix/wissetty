@@ -18,7 +18,7 @@ Wissetty is an AI assistant for the terminal. These pages describe how to use it
 
 - [Providers and models](providers.md): sign in, choose a model, add your own endpoint
 - [Configuration](configuration.md): settings, environment variables and files
-- [Customization](customization.md): agents, `AGENTS.md`, skills and your own commands
+- [Customization](customization.md): agents, `AGENTS.md`, skills, your own commands and hooks
 - [MCP servers](mcp.md): connect external tools
 
 ## Security and support

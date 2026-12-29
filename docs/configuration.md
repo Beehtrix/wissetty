@@ -81,6 +81,7 @@ max_attempts = 5
 | `subagents` | `true` | Let the agent delegate work to other agents |
 | `research_subagent` | `false` | Suggest `sage` to the model for delegated work |
 | `verify_todos` | `true` | Remind the agent of open items on its task list before it finishes |
+| `disable_hooks` | `false` | Do not run any [hooks](customization.md#run-your-own-commands-with-hooks) |
 | `use_forge_committer` | `true` | Set Wissetty as the committer in `wissetty commit` |
 | `max_commit_count` | `20` | Recent commit subjects sent for a commit message |
 
@@ -210,6 +211,7 @@ A `.env` file can come with a project you did not write, so some variables in it
 - `WISSETTY_CONFIG`, `WISSETTY_EDITOR`, `WISSETTY_HTTP__ACCEPT_INVALID_CERTS` and `WISSETTY_HTTP__ROOT_CERT_PATHS`, also with the `FORGE_` prefix, and `SSL_CERT_FILE` and `SSL_CERT_DIR`
 - `TMUX`, `TMUX_PANE`, `TMUX_TMPDIR` and the internal `_WISSETTY_TERM_OUTPUT`, because they choose which [terminal text](zsh.md#terminal-output-in-tmux) is sent
 - `WISSETTY_RESTRICTED`, unless it turns restricted mode on
+- `WISSETTY_DISABLE_HOOKS`, because hooks can protect your files
 
 The list cannot cover every program. A `.env` file can still change other settings, for example the model or the address of a provider (`OPENAI_URL`) when its key is imported, so be careful in projects you do not trust.
 

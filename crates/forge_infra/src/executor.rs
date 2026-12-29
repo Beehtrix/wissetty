@@ -902,7 +902,7 @@ mod tests {
                 .args(["-o", "stat=", "-p", &pid.to_string()])
                 .output()
                 .unwrap();
-            let state = String::from_utf8_lossy(&state.stdout).trim().to_string();
+            let state = state.stdout.to_str_lossy().trim().to_string();
             if state.is_empty() || state.starts_with('Z') {
                 return true;
             }
