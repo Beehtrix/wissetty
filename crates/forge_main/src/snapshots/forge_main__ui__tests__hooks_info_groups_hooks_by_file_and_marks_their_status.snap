@@ -1,0 +1,27 @@
+---
+source: crates/forge_main/src/ui.rs
+expression: actual
+---
+
+HOOKS IN /project/.wissetty/hooks.json
+
+PreToolUse
+  status     ● active
+  tools      shell
+  command    a\u{1b}[2J
+             b
+  timeout    5s
+  on failure warn
+
+PreToolUse
+  status     ○ inactive (rejected)
+  tools      shell
+  command    c
+  timeout    600s
+  on failure warn
+
+Stop
+  status     ○ inactive (not accepted yet)
+  command    d
+  timeout    600s
+  on failure warn

@@ -171,6 +171,10 @@ function _forge_action_hooks() {
     echo
     _forge_exec list hook
 }
+function _forge_action_hooks_edit() {
+    echo
+    _forge_exec_interactive hook edit
+}
 function _forge_switch_conversation() {
     local new_conversation_id="$1"
     if [[ -n "$_WISSETTY_CONVERSATION_ID" && "$_WISSETTY_CONVERSATION_ID" != "$new_conversation_id" ]]; then
@@ -854,6 +858,9 @@ function forge-accept-line() {
         ;;
         hooks)
             _forge_action_hooks
+        ;;
+        hooks-edit)
+            _forge_action_hooks_edit
         ;;
         edit|ed)
             _forge_action_editor "$input_text"

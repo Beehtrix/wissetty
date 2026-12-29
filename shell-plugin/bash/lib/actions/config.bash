@@ -136,3 +136,8 @@ _wissetty_action_skill() {
 _wissetty_action_hooks() {
     _wissetty_exec list hook
 }
+
+# Action handler: Open a file with hooks in the editor
+_wissetty_action_hooks_edit() {
+    _wissetty_exec_interactive hook edit
+}

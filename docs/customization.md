@@ -301,7 +301,7 @@ The command gets a JSON object on standard input:
 
 `additionalContext` is text for the agent. A `Stop` hook can use it only together with a block. The decision `allow` does not skip a permission rule. Reasons and context are cut to 10,000 characters.
 
-Hooks run one after another until one blocks.
+An event can have any number of hooks, as several entries in one `hooks` list or in several groups. They run one after another in the order of the file, those from the data directory before those of the project. The first block ends the event, and the hooks after it do not run.
 
 ### Hooks from Claude Code
 
@@ -313,20 +313,26 @@ The format is that of Claude Code, but not everything is supported:
 
 ### List hooks
 
-`/hooks`, `:hooks` in your shell and `wissetty list hook` list the hooks of both files. The list runs no hook and asks nothing. The status says whether the hooks of a file run:
+`/hooks`, `:hooks` in your shell and `wissetty list hook` list the hooks of each file. Those of one event are in the order in which they run. The list runs no hook and asks nothing. The status says whether a hook runs:
 
 | Status | Meaning |
 | --- | --- |
-| `active` | They run |
-| `not accepted yet` | Wissetty asks you before the first of them runs |
-| `rejected` | You rejected this version of the file. Change the file to be asked again. |
-| `off (disable_hooks)` | The setting `disable_hooks` turns all hooks off |
+| `● active` | It runs |
+| `○ inactive (not accepted yet)` | Wissetty asks you before it runs |
+| `○ inactive (rejected)` | You rejected it |
+| `○ inactive (disable_hooks)` | The setting `disable_hooks` turns all hooks off |
+
+A command with several lines keeps them. `wissetty list hook --porcelain` prints one line for every hook, with `\n` for a line break, and shortens long commands.
 
 Entries that Wissetty skips are shown as warnings with the reason. The list shows the files as they are now, also when a running session still uses the hooks it has read before.
 
+### Edit hooks
+
+`/hooks-edit`, `:hooks-edit` in your shell and `wissetty hook edit` ask whether you want to edit the hooks of the project or those for all projects, and open the file in your editor. A missing file is created. After you close the editor, the list shows the hooks and any mistakes.
+
 ### Trust and changes
 
-Wissetty asks before it uses the `hooks.json` of a project, and asks again when the file changes. The question shows the number of hooks and their events; choose `Show commands` to see every command before you answer. The answer is saved in `.hook_trust.json` in the data directory. Without an answer, for example in a script without a terminal, the hooks of the project do not run, and a warning says so. Your answer does not cover the scripts that the hooks run: they can change without a new question.
+Wissetty asks before it runs the hooks of a project. The question shows the number of hooks and their events. Choose `Accept all`, `Reject all` or `Review one by one`, which shows every hook with its complete command and lets you accept or reject it. Every hook has its own answer, so after a change you are asked only about the hooks that are new or changed. To be asked again about the others, remove the project from `.hook_trust.json` in the data directory, where the answers are saved. Without an answer, for example in a script without a terminal, a hook of the project does not run, and a warning says so. Your answer does not cover the scripts that the hooks run: they can change without a new question.
 
 The files are read once, so restart Wissetty after a change. To turn all hooks off, set [`disable_hooks`](configuration.md#agent-behaviour).
 

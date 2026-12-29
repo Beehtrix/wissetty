@@ -259,6 +259,13 @@ impl CommandHook {
         escape_line(&self.command)
     }
 
+    /// Returns the complete command with its line breaks, for display. Other
+    /// control and invisible characters are escaped.
+    pub fn command_text(&self) -> String {
+        let lines: Vec<_> = self.command.split('\n').map(escape_line).collect();
+        lines.join("\n")
+    }
+
     /// Returns what happens to the action when the hook fails.
     pub fn on_failure(&self) -> OnFailure {
         self.on_failure
@@ -422,20 +429,20 @@ impl CommandHookConfig {
     }
 }
 
-/// Whether the hooks of a file run.
+/// Whether a hook runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Display)]
 pub enum CommandHookStatus {
-    /// They run.
+    /// It runs.
     #[strum(to_string = "active")]
     Active,
-    /// The user has not answered the question about this content of the file.
-    #[strum(to_string = "not accepted yet")]
+    /// The user has not answered the question about the hook.
+    #[strum(to_string = "inactive (not accepted yet)")]
     Unanswered,
-    /// The user rejected this content of the file.
-    #[strum(to_string = "rejected")]
+    /// The user rejected the hook.
+    #[strum(to_string = "inactive (rejected)")]
     Rejected,
     /// The setting `disable_hooks` turns off all hooks.
-    #[strum(to_string = "off (disable_hooks)")]
+    #[strum(to_string = "inactive (disable_hooks)")]
     Disabled,
 }
 
@@ -444,10 +451,10 @@ pub enum CommandHookStatus {
 pub struct CommandHookFile {
     /// Path of the file
     pub path: PathBuf,
-    /// Whether its hooks run
-    pub status: CommandHookStatus,
-    /// Its hooks and the messages about entries that cannot be used
-    pub config: CommandHookConfig,
+    /// Its hooks in the order in which they run, and whether they run
+    pub hooks: Vec<(CommandHook, CommandHookStatus)>,
+    /// Messages about entries that cannot be used
+    pub warnings: Vec<String>,
 }
 
 #[derive(Deserialize)]

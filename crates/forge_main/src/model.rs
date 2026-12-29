@@ -202,6 +202,7 @@ impl ForgeCommandManager {
                 | "ce"
                 | "skill"
                 | "hooks"
+                | "hooks-edit"
                 | "edit"
                 | "ed"
                 | "commit-preview"
@@ -541,6 +542,12 @@ pub enum AppCommand {
     #[strum(props(usage = "List hooks and whether they run"))]
     Hooks,
 
+    /// Open a file with hooks in an editor.
+    /// This can be triggered with the '/hooks-edit' command.
+    #[strum(props(usage = "Open the hooks file in an editor"))]
+    #[command(name = "hooks-edit")]
+    HooksEdit,
+
     /// Open an external editor to write a prompt.
     /// This can be triggered with the '/edit' command (alias: ed).
     #[strum(props(usage = "Open external editor to write a prompt"))]
@@ -843,6 +850,7 @@ impl AppCommand {
             AppCommand::ConfigEdit => "config-edit",
             AppCommand::Skill => "skill",
             AppCommand::Hooks => "hooks",
+            AppCommand::HooksEdit => "hooks-edit",
             AppCommand::Edit { .. } => "edit",
             AppCommand::CommitPreview => "commit-preview",
             AppCommand::Suggest { .. } => "suggest",
@@ -1898,12 +1906,13 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_hooks_command() {
+    fn test_parse_hooks_commands() {
         let fixture = ForgeCommandManager::default();
 
-        let actual = fixture.parse("/hooks").unwrap();
+        let actual = ["/hooks", "/hooks-edit"].map(|command| fixture.parse(command).unwrap());
 
-        assert_eq!(actual, AppCommand::Hooks);
+        let expected = [AppCommand::Hooks, AppCommand::HooksEdit];
+        assert_eq!(actual, expected);
     }
 
     #[test]

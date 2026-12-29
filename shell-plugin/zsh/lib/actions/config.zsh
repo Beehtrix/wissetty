@@ -223,3 +223,9 @@ function _forge_action_hooks() {
     echo
     _forge_exec list hook
 }
+
+# Action handler: Open a file with hooks in the editor
+function _forge_action_hooks_edit() {
+    echo
+    _forge_exec_interactive hook edit
+}

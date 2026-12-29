@@ -10,7 +10,7 @@ use forge_app::{
 };
 use merge::Merge;
 
-use crate::trust::{TrustDetails, TrustGate, trust_details};
+use crate::trust::{TrustGate, trust_details};
 
 pub struct ForgeMcpManager<I> {
     infra: Arc<I>,
@@ -74,10 +74,7 @@ where
                 local_path,
                 trust_hash(&local)?,
                 "Use the MCP servers of this project?",
-                |changed| {
-                    let text = format_trust_details(local_path, &local, changed)?;
-                    Ok(TrustDetails { text, commands: None })
-                },
+                |changed| format_trust_details(local_path, &local, changed),
             )
             .await?;
         match answer {

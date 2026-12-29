@@ -169,6 +169,10 @@ pub enum TopLevelCommand {
     /// Manage Model Context Protocol servers.
     Mcp(McpCommandGroup),
 
+    /// Manage the hooks of the user and the project.
+    #[command(alias = "hooks")]
+    Hook(HookCommandGroup),
+
     /// Suggest shell commands from natural language.
     Suggest {
         /// Natural language description of the desired command.
@@ -492,6 +496,19 @@ pub enum ShellCommandGroup {
         #[arg(long)]
         buffer: String,
     },
+}
+
+/// Command group for hooks.
+#[derive(Parser, Debug, Clone)]
+pub struct HookCommandGroup {
+    #[command(subcommand)]
+    pub command: HookCommand,
+}
+
+#[derive(Subcommand, Debug, Clone)]
+pub enum HookCommand {
+    /// Open a file with hooks in an editor.
+    Edit,
 }
 
 /// Command group for MCP server management.
@@ -1828,6 +1845,18 @@ mod tests {
         });
         let expected = [true, true];
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_hook_edit_command() {
+        let fixture = Cli::parse_from(["wissetty", "hook", "edit"]);
+        let actual = matches!(
+            fixture.subcommands,
+            Some(TopLevelCommand::Hook(HookCommandGroup {
+                command: HookCommand::Edit
+            }))
+        );
+        assert!(actual);
     }
 
     #[test]

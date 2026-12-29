@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::io::{IsTerminal, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,8 +19,8 @@ use forge_app::{AllProviderModels, CommitResult, ToolResolver, summarize_provide
 use forge_config::{ConfigReader, ForgeConfig};
 use forge_display::MarkdownFormat;
 use forge_domain::{
-    AuthMethod, ChatResponseContent, CommandHookFile, ConsoleWriter, ContextMessage,
-    InvalidDefinition, ProviderModels, Role, TitleFormat, UserCommand, env_var,
+    AuthMethod, ChatResponseContent, CommandHookFile, CommandHookStatus, ConsoleWriter,
+    ContextMessage, InvalidDefinition, ProviderModels, Role, TitleFormat, UserCommand, env_var,
 };
 use forge_fs::ForgeFS;
 use forge_select::{ForgeWidget, SelectRow};
@@ -32,8 +32,8 @@ use tokio_stream::StreamExt;
 use url::Url;
 
 use crate::cli::{
-    Cli, CommitCommandGroup, ConversationCommand, ListCommand, McpCommand, SelectCommand,
-    ShellCommandGroup, TopLevelCommand,
+    Cli, CommitCommandGroup, ConversationCommand, HookCommand, ListCommand, McpCommand,
+    SelectCommand, ShellCommandGroup, TopLevelCommand,
 };
 use crate::conversation_selector::ConversationSelector;
 use crate::display_constants::{CommandType, headers, markers, status};
@@ -73,17 +73,17 @@ fn filter_skills(skills: Vec<forge_domain::Skill>, custom: bool) -> Vec<forge_do
         .collect()
 }
 
-/// Describes every hook with the file it comes from and whether it runs.
-fn hooks_info(files: &[CommandHookFile], cwd: &Path) -> Info {
+/// Creates a table with one row for every hook, for scripts.
+fn hooks_table(files: &[CommandHookFile], cwd: &Path) -> Info {
     let mut info = Info::new();
     for file in files {
         let path = escape_control_characters(&format_display_path(&file.path, cwd));
-        for hook in &file.config.hooks {
+        for (hook, status) in &file.hooks {
             let event = hook.kind().to_string();
             info = info
-                .add_title(event.to_case(Case::Sentence).to_uppercase())
+                .add_title(event.clone())
                 .add_key_value("event", event)
-                .add_key_value("status", file.status.to_string())
+                .add_key_value("status", status.to_string())
                 .add_key_value("tools", hook.tools())
                 .add_key_value("command", hook.command_line())
                 .add_key_value("timeout", format!("{}s", hook.timeout().as_secs()))
@@ -92,6 +92,74 @@ fn hooks_info(files: &[CommandHookFile], cwd: &Path) -> Info {
         }
     }
     info
+}
+
+/// Describes the hooks of each file in the order in which they run.
+fn hooks_info(files: &[CommandHookFile], cwd: &Path) -> Info {
+    // The longest key of a hook sets the column of the values
+    const LAST_KEY: &str = "on failure";
+    let line_break = format!("\n{}", " ".repeat(LAST_KEY.len() + 3));
+
+    let mut info = Info::new();
+    for file in files.iter().filter(|file| !file.hooks.is_empty()) {
+        let path = escape_control_characters(&format_display_path(&file.path, cwd));
+        info = info.add_title(format!("HOOKS IN {path}"));
+        for (hook, status) in &file.hooks {
+            let status = match status {
+                CommandHookStatus::Active => format!("● {status}").green(),
+                CommandHookStatus::Unanswered
+                | CommandHookStatus::Rejected
+                | CommandHookStatus::Disabled => format!("○ {status}").red(),
+            };
+            info = info
+                .add_title(hook.kind())
+                .add_key_value("status", status.to_string());
+            if let Some(tools) = hook.tools() {
+                info = info.add_key_value("tools", tools);
+            }
+            info = info
+                .add_key_value("command", hook.command_text().replace('\n', &line_break))
+                .add_key_value("timeout", format!("{}s", hook.timeout().as_secs()))
+                .add_key_value(LAST_KEY, hook.on_failure().to_string());
+        }
+    }
+    info
+}
+
+/// One of the files with hooks, as a choice for the editor.
+#[derive(Clone)]
+struct HooksFileChoice {
+    label: &'static str,
+    path: PathBuf,
+}
+
+impl std::fmt::Display for HooksFileChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let path = escape_control_characters(&self.path.display().to_string());
+        write!(f, "{}: {path}", self.label)
+    }
+}
+
+const DEFAULT_EDITOR: &str = if cfg!(windows) { "notepad.exe" } else { "nano" };
+
+/// Opens a file in the editor of the user and waits until it is closed.
+fn open_in_editor(path: &Path) -> anyhow::Result<()> {
+    let editor = env_var("WISSETTY_EDITOR")
+        .or_else(|| std::env::var("EDITOR").ok())
+        .unwrap_or_else(|| DEFAULT_EDITOR.to_string());
+    let mut parts = editor.split_whitespace();
+    let binary = parts.next().unwrap_or(DEFAULT_EDITOR);
+    let status = std::process::Command::new(binary)
+        .args(parts)
+        .arg(path)
+        .status()
+        .with_context(|| {
+            format!("Failed to open editor '{binary}'. Set WISSETTY_EDITOR or EDITOR.")
+        })?;
+    if !status.success() {
+        anyhow::bail!("Editor exited with error code: {status}");
+    }
+    Ok(())
 }
 
 /// Replaces control characters with their escape sequences. The name and the
@@ -728,6 +796,12 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
             #[cfg(any(windows, feature = "powershell"))]
             TopLevelCommand::PowerShell(command) => {
                 self.on_shell_command(Shell::PowerShell, command).await?;
+                return Ok(());
+            }
+            TopLevelCommand::Hook(group) => {
+                match group.command {
+                    HookCommand::Edit => self.on_hooks_edit().await?,
+                }
                 return Ok(());
             }
             TopLevelCommand::Mcp(mcp_command) => match mcp_command.command {
@@ -1765,28 +1839,52 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
 
         for file in &files {
             let path = escape_control_characters(&format_display_path(&file.path, &cwd));
-            for warning in &file.config.warnings {
+            for warning in &file.warnings {
                 let title = TitleFormat::warning(path.clone())
                     .sub_title(escape_control_characters(warning));
                 self.writeln_to_stderr(title.display().to_string())?;
             }
         }
 
-        if !porcelain && files.iter().all(|file| file.config.hooks.is_empty()) {
+        if !porcelain && files.iter().all(|file| file.hooks.is_empty()) {
             return self.writeln_title(TitleFormat::info("No hooks found"));
         }
 
-        let info = hooks_info(&files, &cwd);
         if porcelain {
-            let porcelain = Porcelain::from(&info)
+            let porcelain = Porcelain::from(&hooks_table(&files, &cwd))
                 .drop_col(0)
                 .truncate(3, 60)
                 .uppercase_headers();
             self.writeln(porcelain)?;
         } else {
-            self.writeln(info)?;
+            self.writeln(hooks_info(&files, &cwd))?;
         }
         Ok(())
+    }
+
+    /// Lets the user choose one of the files with hooks, opens it in the editor
+    /// and then lists the hooks, which also shows mistakes in the file.
+    async fn on_hooks_edit(&mut self) -> anyhow::Result<()> {
+        let env = self.api.environment();
+        let mut choices =
+            vec![HooksFileChoice { label: "This project", path: env.hooks_local_path() }];
+        // Both are the same file when the project is the home directory
+        if env.hooks_user_path() != env.hooks_local_path() {
+            choices.push(HooksFileChoice { label: "All projects", path: env.hooks_user_path() });
+        }
+        let choice = ForgeWidget::select("Which hooks do you want to edit?", choices).prompt()?;
+        let Some(HooksFileChoice { path, .. }) = choice else {
+            return Ok(());
+        };
+
+        if !path.exists() {
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(&path, "{\n  \"hooks\": {}\n}\n")?;
+        }
+        open_in_editor(&path)?;
+        self.on_show_hooks(false).await
     }
 
     /// Lists files and directories in the current workspace.
@@ -2496,6 +2594,9 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
             AppCommand::ConfigSuggestModel => {
                 self.on_config_suggest_model().await?;
             }
+            AppCommand::HooksEdit => {
+                self.on_hooks_edit().await?;
+            }
             AppCommand::ConfigEdit => {
                 self.on_config_edit().await?;
             }
@@ -2701,29 +2802,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
             std::fs::File::create(&config_path)?;
         }
 
-        let editor = env_var("WISSETTY_EDITOR")
-            .or_else(|| std::env::var("EDITOR").ok())
-            .unwrap_or_else(|| "nano".to_string());
-        let editor_binary = editor
-            .split_whitespace()
-            .next()
-            .unwrap_or("nano")
-            .to_string();
-
-        let status = std::process::Command::new(&editor_binary)
-            .arg(&config_path)
-            .status()
-            .map_err(|e| {
-                anyhow::anyhow!(
-                    "Failed to open editor '{}': {}. Set WISSETTY_EDITOR or EDITOR.",
-                    editor_binary,
-                    e
-                )
-            })?;
-
-        if !status.success() {
-            return Err(anyhow::anyhow!("Editor exited with error code: {}", status));
-        }
+        open_in_editor(&config_path)?;
 
         self.writeln_title(TitleFormat::info(format!(
             "Config saved: {}",
@@ -5017,20 +5096,26 @@ mod tests {
     }
 
     #[test]
-    fn test_hooks_info_shows_each_hook_with_the_status_of_its_file() {
+    fn test_hooks_info_groups_hooks_by_file_and_marks_their_status() {
         let config = CommandHookConfig::parse(
             r#"{"hooks": {
                 "PreToolUse": [{"matcher": "shell", "hooks": [
-                    {"type": "command", "command": "a\u001b[2J", "timeout": 5}
+                    {"type": "command", "command": "a\u001b[2J\nb", "timeout": 5},
+                    {"type": "command", "command": "c"}
                 ]}],
-                "Stop": [{"hooks": [{"type": "command", "command": "b"}]}]
+                "Stop": [{"hooks": [{"type": "command", "command": "d"}]}]
             }}"#,
         )
         .unwrap();
+        let statuses = [
+            CommandHookStatus::Active,
+            CommandHookStatus::Rejected,
+            CommandHookStatus::Unanswered,
+        ];
         let fixture = vec![CommandHookFile {
             path: "/project/.wissetty/hooks.json".into(),
-            status: CommandHookStatus::Rejected,
-            config,
+            hooks: config.hooks.into_iter().zip(statuses).collect(),
+            warnings: vec![],
         }];
 
         let actual =

@@ -191,7 +191,7 @@ These settings exist only as variables:
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `WISSETTY_CONFIG` | see above | Data directory |
-| `WISSETTY_EDITOR` | `$EDITOR`, then `nano`; for `:` commands in PowerShell `notepad.exe` | Editor for prompts and the configuration file |
+| `WISSETTY_EDITOR` | `$EDITOR`, then `nano`, on Windows `notepad.exe` | Editor for prompts, the configuration file and hooks |
 | `WISSETTY_BANNER` | Wissetty logo | Text shown instead of the logo at the start |
 | `WISSETTY_LOG` | `forge=info` | [Log level](troubleshooting.md#collect-and-redact-logs), for example `forge=debug` |
 | `NERD_FONT`, `USE_NERD_FONT` | on | `0` shows no icons in the shell prompt |

@@ -106,6 +106,7 @@ Names in parentheses are aliases. `<…>` is required and `[…]` is optional.
 | `list tool <agent>` | List the tools of an agent. See [Tools](tools.md). |
 | `list skill [--custom]` | List [skills](customization.md#create-a-skill). `--custom` leaves out the built-in ones. |
 | `list hook` | List the [hooks](customization.md#list-hooks) of the user and the project, and whether they run |
+| `hook edit` | Open a file with [hooks](customization.md#edit-hooks) in your editor |
 | `list file` | List the files of the current directory, without those ignored by Git |
 | `info [--conversation-id <id>]` | Show version, paths and session |
 | `logs [-n <lines>] [--no-follow] [--list] [--file <file>]` | Show the [logs](troubleshooting.md#collect-and-redact-logs) |
