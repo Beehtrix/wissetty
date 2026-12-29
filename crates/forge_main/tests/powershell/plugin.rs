@@ -5,7 +5,7 @@ use std::process::Command;
 use bstr::ByteSlice;
 use pretty_assertions::assert_eq;
 
-use crate::terminal::{Session, generated, pwsh};
+use crate::terminal::{Session, Terminal, generated, pwsh};
 
 const COMMANDS: &str = "COMMAND TYPE DESCRIPTION\nsage AGENT Research\nmuse AGENT Plans\nwissetty AGENT Code\nreview CUSTOM Reviews\ntools COMMAND Tools";
 
@@ -114,6 +114,96 @@ fn test_status_reaches_prompt_and_reader_of_the_user() {
     let passed = fixture.value("\"$Seen $Read\"");
     let actual = [failed, passed];
     let expected = ["False,7 False,7 7", "True,7 True,7"];
+    assert_eq!(actual, expected);
+}
+
+/// Returns the prompts of the user as the theme shows them.
+fn themed(fixture: &mut Terminal, prompts: &[&str]) -> Vec<String> {
+    let prompts = prompts.join(", ");
+    fixture.run(&format!(
+        "$shown = & (Get-Module Wissetty) {{ param($all) $saved = $PreviousPrompt; \
+         foreach ($one in $all) {{ $script:PreviousPrompt = {{ $one }}; prompt }}; \
+         $script:PreviousPrompt = $saved }} @({prompts})"
+    ));
+    let shown =
+        fixture.value("($shown -join '|').Replace(\"`n\", '/').Replace(\"`e\", 'ESC').Trim()");
+    shown.split('|').map(str::to_string).collect()
+}
+
+#[test]
+fn test_theme_splits_the_prompt() {
+    let Some(mut fixture) = session().theme(true).start() else {
+        return;
+    };
+    let actual = themed(
+        &mut fixture,
+        &[
+            "'PS C:\\a> '",
+            "'PS C:\\a>> '",
+            "\"`e[32mhome $`e[0m \"",
+            "\"`nhome> \"",
+            "\"home`n> \"",
+            "'> '",
+            "'home'",
+        ],
+    );
+    let expected = [
+        "PS C:\\a/❯ ",
+        "PS C:\\a/❯❯ ",
+        "ESC[32mhome ESC[0m/❯ ",
+        "/home/❯ ",
+        "home/> ",
+        "❯ ",
+        "home/❯",
+    ];
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_status_and_inline_layout() {
+    let Some(mut fixture) = Session::default()
+        .theme(true)
+        .answers(vec![("powershell rprompt", "STATUS")])
+        .start()
+    else {
+        return;
+    };
+    let split = themed(&mut fixture, &["\"`nhome> \"", "\"home`n> \""]);
+    fixture.send("$env:WISSETTY_PROMPT_LAYOUT = 'inline'\r");
+    fixture.wait_for("STATUS READY");
+    fixture.send("Set-Content lines.txt (Get-PSReadLineOption).ExtraPromptLineCount\r");
+    fixture.wait_for("STATUS READY");
+    let actual = [split.concat(), fixture.file("lines.txt").trim().to_string()];
+    let expected = ["/STATUS/home/❯ STATUS/home/>", "0"];
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_line_count_of_the_prompt() {
+    let before = "Set-PSReadLineOption -ExtraPromptLineCount 1";
+    let load = "Get-Content -Raw plugin.txt | Invoke-Expression; \
+                Get-Content -Raw theme.txt | Invoke-Expression";
+    let Some(mut fixture) = Session::default()
+        .before(before)
+        .theme(true)
+        .answers(vec![("powershell rprompt", "STATUS")])
+        .start()
+    else {
+        return;
+    };
+    let count = "(Get-PSReadLineOption).ExtraPromptLineCount";
+    let first = fixture.value(count);
+    fixture.run(load);
+    let again = fixture.value(count);
+    // Without the module there is no prompt to wait for
+    fixture.send(&format!(
+        "Remove-Module Wissetty; Set-Content lines.txt {count}; 'DO' + 'NE'\r"
+    ));
+    fixture.wait_for("DONE");
+    let removed = fixture.file("lines.txt").trim().to_string();
+    // One line of the user, the status and the split prompt
+    let actual = [first, again, removed];
+    let expected = ["3", "3", "1"];
     assert_eq!(actual, expected);
 }
 

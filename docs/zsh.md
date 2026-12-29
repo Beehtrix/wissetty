@@ -24,6 +24,25 @@ Load Wissetty after your other ZSH plugins, so below the line that loads Oh My Z
 
 Optional: with [`bat`](https://github.com/sharkdp/bat) 0.20 or newer installed as `bat`, file previews have syntax highlighting. `wissetty zsh doctor` also looks for [`fd`](https://github.com/sharkdp/fd), but Wissetty lists files without it.
 
+### Layout of the prompt
+
+The theme shows the status on the right and gives the command a line of its own:
+
+```text
+user@host ~/project
+❯                                 WISSETTY 16.6k  Qwen4-35B MEDIUM
+```
+
+- The sign at the end of your prompt, such as `%`, becomes `❯`. Root keeps `#`, and a locale without UTF-8 keeps `%`.
+- A prompt that already has several lines, for example from Powerlevel10k or Starship, keeps its layout and its sign.
+- ZSH hides the status while a long command needs the space.
+
+To keep your prompt unchanged, set the variable in `.zshrc`, before the block of Wissetty:
+
+```zsh
+WISSETTY_PROMPT_LAYOUT=inline
+```
+
 ## Prompt with `:`
 
 Type a colon, a space and your question:

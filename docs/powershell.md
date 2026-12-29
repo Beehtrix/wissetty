@@ -24,6 +24,25 @@ Keep the block at the end of the profile. If `Set-PSReadLineOption -EditMode`, o
 
 The block loads two parts: `wissetty powershell plugin` with the `:` commands, keys and completion, and `wissetty powershell theme` with agent, model and token usage in the prompt. Without the line for the theme the prompt stays as it was.
 
+### Layout of the prompt
+
+The theme shows the status and your own prompt on separate lines, so the whole width of the last line is free for the command:
+
+```text
+WISSETTY 16.6k  Qwen4-35B MEDIUM
+PS C:\project
+❯
+```
+
+- The sign at the end of your prompt, such as `>`, becomes `❯`. A nested prompt shows several, like `>>`.
+- A prompt that already has several lines, for example from Starship, keeps its layout and its sign. Only the status gets a line of its own.
+
+To have the status and your unchanged prompt on one line, set the variable in your profile, before the block:
+
+```powershell
+$env:WISSETTY_PROMPT_LAYOUT = 'inline'
+```
+
 ## Prompt with `:`
 
 Type a colon, a space and your question, or a command:
@@ -58,7 +77,7 @@ They work in the Windows, Emacs and Vi mode of PSReadLine. On other lines Enter 
 - There are no Alt keys. Use `:edit` to write a prompt in your editor.
 - `:edit` and the other commands that open an editor use `WISSETTY_EDITOR` or `EDITOR`, otherwise Notepad.
 - `:commands` and attached files are not coloured while you type, and the path of a file that you drop on the window is not marked with `@`.
-- Agent, model and token usage are shown in front of the prompt.
+- Agent, model and token usage are shown [above the prompt](#layout-of-the-prompt).
 - `:suggest` writes a PowerShell command. The results of `:suggest`, `:edit` and `:commit-preview` (or `:commit preview`) appear in the next prompt line after about a third of a second. Wait for them before you type.
 
 ## Terminal context
