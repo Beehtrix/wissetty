@@ -96,6 +96,19 @@ impl Cli {
         }
     }
 
+    /// Stores text from a pipe where it is used: as the diff of `commit`, or
+    /// as the piped input of a prompt.
+    ///
+    /// # Arguments
+    ///
+    /// * `text` - The text that was read from stdin
+    pub fn set_piped_input(&mut self, text: String) {
+        match &mut self.subcommands {
+            Some(TopLevelCommand::Commit(group)) => group.diff = Some(text),
+            _ => self.piped_input = Some(text),
+        }
+    }
+
     /// Returns true for `config migrate`, which has to run before the rest of
     /// the application starts up.
     pub fn is_config_migrate(&self) -> bool {
@@ -1699,6 +1712,27 @@ mod tests {
         ]
         .map(|args| Cli::parse_from(args).accepts_piped_input());
         let expected = [true, true, true, false, false, false, false, false];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_set_piped_input() {
+        let actual = [
+            vec!["wissetty"],
+            vec!["wissetty", "-p", "hello"],
+            vec!["wissetty", "commit", "--preview"],
+        ]
+        .map(|args| {
+            let mut fixture = Cli::parse_from(args);
+            fixture.set_piped_input("text".to_string());
+            let diff = match fixture.subcommands {
+                Some(TopLevelCommand::Commit(group)) => group.diff,
+                _ => None,
+            };
+            (fixture.piped_input, diff)
+        });
+        let text = Some("text".to_string());
+        let expected = [(text.clone(), None), (text.clone(), None), (None, text)];
         assert_eq!(actual, expected);
     }
 

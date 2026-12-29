@@ -119,7 +119,7 @@ async fn run() -> Result<ExitCode> {
         std::io::stdin().read_to_string(&mut stdin_content)?;
         let trimmed_content = stdin_content.trim();
         if !trimmed_content.is_empty() {
-            cli.piped_input = Some(trimmed_content.to_string());
+            cli.set_piped_input(trimmed_content.to_string());
         }
     }
 
