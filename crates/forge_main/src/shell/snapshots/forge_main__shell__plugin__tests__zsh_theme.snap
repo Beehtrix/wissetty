@@ -4,15 +4,14 @@ expression: "Shell::Zsh.theme()"
 ---
 #!/usr/bin/env zsh
 
-# Enable prompt substitution for RPROMPT
-setopt PROMPT_SUBST
+# Status of the current session for the prompt. The generated theme contains
+# this file too, so that it works without the plugin.
 
-# Model and agent info with token count
-# Fully formatted output directly from Rust
-# Returns ZSH-formatted string ready for use in RPROMPT
-function _forge_prompt_info() {
+# Public: prints agent, model and token usage with ZSH prompt markup, fully
+# formatted by wissetty
+function wissetty_prompt_info() {
     local forge_bin="${_WISSETTY_BIN:-${WISSETTY_BIN:-wissetty}}"
-    
+
     # Get fully formatted prompt from wissetty (single command).
     # Pass session model/provider as CLI flags when set so the rprompt
     # reflects the active session override rather than global config.
@@ -25,9 +24,27 @@ function _forge_prompt_info() {
     _WISSETTY_CONVERSATION_ID=$_WISSETTY_CONVERSATION_ID _WISSETTY_ACTIVE_AGENT=$_WISSETTY_ACTIVE_AGENT COLUMNS=$COLUMNS "${forge_cmd[@]}" 2>/dev/null
 }
 
+# Name from before wissetty_prompt_info, which prompts of users still call
+function _forge_prompt_info() {
+    wissetty_prompt_info
+}
+
+# Powerlevel10k segment "wissetty". Powerlevel10k replaces RPROMPT, so the user
+# adds the segment to its list of elements instead.
+function prompt_wissetty() {
+    local info="$(wissetty_prompt_info)"
+    [[ -z "$info" ]] || p10k segment -t "${info# }"
+}
+
+#!/usr/bin/env zsh
+
+# Enable prompt substitution for RPROMPT
+setopt PROMPT_SUBST
+
 # Right prompt: agent and model with token count (uses single wissetty prompt command)
 # Set RPROMPT if empty, otherwise append to existing value. The original forge
-# theme uses the same function name, so its prompt entry is reused.
+# theme uses the same function name, so its prompt entry is reused. The function
+# comes from lib/prompt.zsh, which is also part of the generated theme.
 if [[ "$RPROMPT" != *_forge_prompt_info* ]]; then
     RPROMPT='$(_forge_prompt_info)'"${RPROMPT:+ ${RPROMPT}}"
 fi

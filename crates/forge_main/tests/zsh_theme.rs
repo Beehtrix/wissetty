@@ -1,10 +1,31 @@
-//! Loads the generated ZSH theme in a real ZSH and checks the prompt. The tests
-//! do nothing if ZSH is not installed.
+//! Loads the generated ZSH theme and plugin in a real ZSH and checks the
+//! prompt. The tests do nothing if ZSH is not installed.
 #![cfg(unix)]
 
 use std::process::Command;
 
 use pretty_assertions::assert_eq;
+
+/// Returns the output of a script, or nothing without ZSH.
+///
+/// # Arguments
+/// * `script` - Script that finds the binary in `$1` and `argument` in `$2`
+/// * `argument` - Text for the script
+/// * `locale` - Value of `LC_ALL`
+fn run_zsh(script: &str, argument: &str, locale: &str) -> Option<String> {
+    let output = Command::new("zsh")
+        .args(["-f", "-c", script, "zsh"])
+        .arg(env!("CARGO_BIN_EXE_wissetty"))
+        .arg(argument)
+        .env("LC_ALL", locale)
+        .output();
+    let Ok(output) = output else {
+        eprintln!("ZSH is missing, so the test does nothing");
+        return None;
+    };
+    assert!(output.status.success(), "{output:?}");
+    Some(String::from_utf8(output.stdout).unwrap())
+}
 
 /// Returns the prompt after the theme was loaded, or nothing without ZSH.
 ///
@@ -14,18 +35,8 @@ use pretty_assertions::assert_eq;
 /// * `locale` - Value of `LC_ALL`
 fn themed(prompt: &str, settings: &str, locale: &str) -> Option<String> {
     let script =
-        format!("PROMPT=$1\n{settings}\neval \"$($2 zsh theme)\"\nprint -rn -- \"$PROMPT\"");
-    let output = Command::new("zsh")
-        .args(["-f", "-c", &script, "zsh", prompt])
-        .arg(env!("CARGO_BIN_EXE_wissetty"))
-        .env("LC_ALL", locale)
-        .output();
-    let Ok(output) = output else {
-        eprintln!("ZSH is missing, so the test does nothing");
-        return None;
-    };
-    assert!(output.status.success(), "{output:?}");
-    Some(String::from_utf8(output.stdout).unwrap())
+        format!("PROMPT=$2\n{settings}\neval \"$($1 zsh theme)\"\nprint -rn -- \"$PROMPT\"");
+    run_zsh(&script, prompt, locale)
 }
 
 /// Checks prompts of the user and what the theme makes of them.
@@ -82,4 +93,29 @@ fn test_inline_layout_keeps_the_prompt() {
 #[test]
 fn test_sign_without_utf8() {
     check("", "C", &[("%m%# ", "%m\n%(!.#.%%) ")]);
+}
+
+#[test]
+fn test_status_functions_with_plugin_or_theme() {
+    // Stand-ins for the binary and for Powerlevel10k print how they are called
+    let script = r#"
+        status_stub() { print -r -- " $* $_WISSETTY_ACTIVE_AGENT" }
+        p10k() { print -r -- "p10k|${(j:|:)@}" }
+        WISSETTY_BIN=status_stub
+        for part in ${=2}; do eval "$($1 zsh $part)"; done
+        _WISSETTY_ACTIVE_AGENT=sage
+        wissetty_prompt_info
+        _forge_prompt_info
+        prompt_wissetty
+        status_stub() { }
+        prompt_wissetty
+    "#;
+
+    for fixture in ["plugin", "theme", "plugin theme", "theme plugin"] {
+        let Some(actual) = run_zsh(script, fixture, "C.UTF-8") else {
+            return;
+        };
+        let expected = " zsh rprompt sage\n zsh rprompt sage\np10k|segment|-t|zsh rprompt sage\n";
+        assert_eq!(actual, expected, "{fixture}");
+    }
 }
