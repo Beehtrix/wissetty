@@ -66,7 +66,7 @@ Optional fields, only when the user needs them:
 | `top_p` | 0 to 1 |
 | `top_k` | 1 to 1000 |
 | `max_tokens` | 1 to 100000 |
-| `max_turns`, `max_requests_per_turn`, `max_tool_failure_per_turn` | limits, whole numbers |
+| `max_requests_per_turn`, `max_tool_failure_per_turn` | limits, whole numbers |
 | `custom_rules` | additional rules for the system prompt |
 | `tool_supported` | `false` for a model without tool calls |
 

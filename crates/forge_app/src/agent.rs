@@ -88,10 +88,8 @@ impl<T: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> AgentSe
 pub trait AgentExt {
     /// Applies workflow-level configuration overrides to this agent.
     ///
-    /// Fields in `config` always win over agent defaults, except for
-    /// `max_tool_failure_per_turn` and `max_requests_per_turn` where the
-    /// agent's own value takes priority (i.e. the workflow value is only
-    /// applied when the agent has no value set).
+    /// The agent's own values take priority. A value from `config` is only
+    /// applied when the agent has no value set.
     ///
     /// # Arguments
     /// * `config` - The top-level Forge configuration.
@@ -102,24 +100,20 @@ impl AgentExt for Agent {
     fn apply_config(self, config: &ForgeConfig) -> Agent {
         let mut agent = self;
 
-        if let Some(temperature) = config
-            .temperature
-            .and_then(|d| Temperature::new(d.0 as f32).ok())
-        {
-            agent.temperature = Some(temperature);
-        }
-
-        if let Some(top_p) = config.top_p.and_then(|d| TopP::new(d.0 as f32).ok()) {
-            agent.top_p = Some(top_p);
-        }
-
-        if let Some(top_k) = config.top_k.and_then(|k| TopK::new(k).ok()) {
-            agent.top_k = Some(top_k);
-        }
-
-        if let Some(max_tokens) = config.max_tokens.and_then(|m| MaxTokens::new(m).ok()) {
-            agent.max_tokens = Some(max_tokens);
-        }
+        agent.temperature = agent.temperature.or_else(|| {
+            config
+                .temperature
+                .and_then(|d| Temperature::new(d.0 as f32).ok())
+        });
+        agent.top_p = agent
+            .top_p
+            .or_else(|| config.top_p.and_then(|d| TopP::new(d.0 as f32).ok()));
+        agent.top_k = agent
+            .top_k
+            .or_else(|| config.top_k.and_then(|k| TopK::new(k).ok()));
+        agent.max_tokens = agent
+            .max_tokens
+            .or_else(|| config.max_tokens.and_then(|m| MaxTokens::new(m).ok()));
 
         if agent.max_tool_failure_per_turn.is_none()
             && let Some(max_tool_failure_per_turn) = config.max_tool_failure_per_turn
@@ -127,7 +121,7 @@ impl AgentExt for Agent {
             agent.max_tool_failure_per_turn = Some(max_tool_failure_per_turn);
         }
 
-        agent.tool_supported = Some(config.tool_supported);
+        agent.tool_supported = agent.tool_supported.or(Some(config.tool_supported));
 
         if agent.max_requests_per_turn.is_none()
             && let Some(max_requests_per_turn) = config.max_requests_per_turn
@@ -157,8 +151,6 @@ impl AgentExt for Agent {
 
         // Apply workflow reasoning configuration to agents.
         // Agent-level fields take priority; config fills in any unset fields.
-        // Exception: config `enabled = false` always wins — it is an explicit
-        // global disable that must override any per-agent setting.
         if let Some(ref config_reasoning) = config.reasoning {
             use forge_config::Effort as ConfigEffort;
             let config_as_domain = ReasoningConfig {
@@ -179,11 +171,6 @@ impl AgentExt for Agent {
             // config.
             let mut merged = agent.reasoning.clone().unwrap_or_default();
             merged.merge(config_as_domain);
-            // If the config explicitly disables reasoning, honour that override
-            // regardless of what the agent definition says.
-            if config_reasoning.enabled == Some(false) {
-                merged.enabled = Some(false);
-            }
             agent.reasoning = Some(merged);
         }
 
@@ -254,18 +241,14 @@ mod tests {
         assert_eq!(actual, expected);
     }
 
-    /// When config sets `enabled = false`, it must override the agent's
-    /// `enabled = true`. This prevents reasoning parameters from being sent to
-    /// models that don't support them (e.g. claude-haiku with effort set).
     #[test]
-    fn test_config_disabled_overrides_agent_enabled() {
+    fn test_agent_enabled_overrides_config_disabled() {
         let config = ForgeConfig::default().reasoning(
             ConfigReasoningConfig::default()
                 .enabled(false)
                 .effort(ConfigEffort::None),
         );
 
-        // Agent has reasoning explicitly enabled.
         let agent = fixture_agent().reasoning(
             ReasoningConfig::default()
                 .enabled(true)
@@ -274,8 +257,83 @@ mod tests {
 
         let actual = agent.apply_config(&config).reasoning;
 
-        // enabled must be false even though the agent said true.
-        assert_eq!(actual.as_ref().and_then(|r| r.enabled), Some(false));
+        let expected = Some(
+            ReasoningConfig::default()
+                .enabled(true)
+                .effort(Effort::High),
+        );
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_config_disables_reasoning_when_agent_leaves_it_unset() {
+        let fixture = ForgeConfig::default().reasoning(
+            ConfigReasoningConfig::default()
+                .enabled(false)
+                .effort(ConfigEffort::Medium),
+        );
+
+        let actual = fixture_agent().apply_config(&fixture).reasoning;
+
+        let expected = Some(
+            ReasoningConfig::default()
+                .enabled(false)
+                .effort(Effort::Medium),
+        );
+        assert_eq!(actual, expected);
+    }
+
+    fn fixture_model_config() -> ForgeConfig {
+        ForgeConfig::default()
+            .temperature(forge_config::Decimal(0.5))
+            .top_p(forge_config::Decimal(0.25))
+            .top_k(30_u32)
+            .max_tokens(20480_u32)
+            .tool_supported(true)
+    }
+
+    fn fixture_agent_with_model_settings() -> Agent {
+        fixture_agent()
+            .temperature(Temperature::new(0.0).unwrap())
+            .top_p(TopP::new(0.75).unwrap())
+            .top_k(TopK::new(5).unwrap())
+            .max_tokens(MaxTokens::new(1000).unwrap())
+            .tool_supported(false)
+    }
+
+    #[test]
+    fn test_model_settings_of_agent_override_config() {
+        let fixture = fixture_agent_with_model_settings();
+
+        let actual = fixture.clone().apply_config(&fixture_model_config());
+
+        let expected = fixture;
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_model_settings_filled_from_config() {
+        let fixture = fixture_agent();
+
+        let actual = fixture.apply_config(&fixture_model_config());
+
+        let expected = fixture_agent()
+            .temperature(Temperature::new(0.5).unwrap())
+            .top_p(TopP::new(0.25).unwrap())
+            .top_k(TopK::new(30).unwrap())
+            .max_tokens(MaxTokens::new(20480).unwrap())
+            .tool_supported(true);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_model_settings_of_agent_kept_without_config() {
+        let fixture = fixture_agent_with_model_settings();
+
+        let actual = fixture.clone().apply_config(&ForgeConfig::default());
+
+        let expected = fixture;
+        assert_eq!(actual, expected);
     }
 
     /// Configuration that sets both windows and all limits used below
