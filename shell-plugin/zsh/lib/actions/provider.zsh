@@ -4,8 +4,9 @@
 
 # Action handler: Select the provider for the current session.
 # Sets _WISSETTY_SESSION_PROVIDER in the shell environment so that every
-# subsequent wissetty invocation uses that provider via --provider flag
-# without touching the permanent global configuration.
+# subsequent wissetty invocation uses that provider via
+# WISSETTY_SESSION__PROVIDER_ID without touching the permanent global
+# configuration.
 function _forge_action_session_provider() {
     local input_text="$1"
     echo

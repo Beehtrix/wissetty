@@ -250,7 +250,7 @@
       ]
     },
     "research_subagent": {
-      "description": "Whether the deep research agent is available.\n\nWhen set to `true`, the Sage agent is added to the agent list and\nthe `:sage` app command is enabled. Defaults to `false`.",
+      "description": "Whether the `task` tool offers the Sage research agent to the other\nagents. The Sage agent itself, the `:sage` command and agents with\n`sage` in their tools work with both values. Defaults to `false`.",
       "type": "boolean",
       "default": false
     },
@@ -282,7 +282,7 @@
       ]
     },
     "subagents": {
-      "description": "Enables subagent support via the task tool; when true the wissetty agent\ngains access to the `task` tool for delegating work to specialised\nsub-agents, and the `sage` research-only agent tool is removed.\nWhen false the `task` tool is disabled and `sage` is available instead.",
+      "description": "Whether the wissetty agent has the `task` tool to delegate work to\nother agents. It never has the `sage` tool, with either value.",
       "type": "boolean",
       "default": false
     },

@@ -24,8 +24,8 @@ typeset -gh _WISSETTY_ACTIVE_AGENT
 typeset -gh _WISSETTY_PREVIOUS_CONVERSATION_ID
 
 # Session-scoped model and provider overrides (set via :model / :m).
-# When non-empty, these are passed as --model / --provider to every wissetty
-# invocation for the lifetime of the current shell session.
+# When non-empty, these are exported as WISSETTY_SESSION__MODEL_ID and
+# WISSETTY_SESSION__PROVIDER_ID for every wissetty invocation.
 typeset -gh _WISSETTY_SESSION_MODEL
 typeset -gh _WISSETTY_SESSION_PROVIDER
 
