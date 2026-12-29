@@ -15,21 +15,13 @@ impl ApplyTunableParameters {
     pub fn apply(self, mut conversation: Conversation) -> Conversation {
         let mut ctx = conversation.context.take().unwrap_or_default();
 
-        if let Some(temperature) = self.agent.temperature {
-            ctx = ctx.temperature(temperature);
-        }
-        if let Some(top_p) = self.agent.top_p {
-            ctx = ctx.top_p(top_p);
-        }
-        if let Some(top_k) = self.agent.top_k {
-            ctx = ctx.top_k(top_k);
-        }
-        if let Some(max_tokens) = self.agent.max_tokens {
-            ctx = ctx.max_tokens(max_tokens.value() as usize);
-        }
-        if let Some(ref reasoning) = self.agent.reasoning {
-            ctx = ctx.reasoning(reasoning.clone());
-        }
+        // The context can still have the values of another agent, so a value
+        // that this agent does not set is removed
+        ctx.temperature = self.agent.temperature;
+        ctx.top_p = self.agent.top_p;
+        ctx.top_k = self.agent.top_k;
+        ctx.max_tokens = self.agent.max_tokens.map(|limit| limit.value() as usize);
+        ctx.reasoning = self.agent.reasoning;
 
         conversation.context(ctx.tools(self.tool_definitions))
     }
@@ -79,5 +71,27 @@ mod tests {
         assert_eq!(ctx.top_p, Some(TopP::new(0.9).unwrap()));
         assert_eq!(ctx.reasoning, Some(reasoning));
         assert_eq!(ctx.tools, vec![tool_def]);
+    }
+
+    #[test]
+    fn test_apply_removes_parameters_of_the_previous_agent() {
+        let fixture = Conversation::new(ConversationId::generate()).context(
+            Context::default()
+                .temperature(Temperature::new(0.1).unwrap())
+                .max_tokens(1000_usize)
+                .top_k(TopK::new(50).unwrap())
+                .top_p(TopP::new(0.9).unwrap())
+                .reasoning(ReasoningConfig::default().max_tokens(2000_usize)),
+        );
+        let agent = Agent::new(
+            AgentId::new("test"),
+            ProviderId::ANTHROPIC,
+            ModelId::new("claude-3-5-sonnet-20241022"),
+        );
+
+        let actual = ApplyTunableParameters::new(agent, vec![]).apply(fixture);
+
+        let expected = Some(Context::default());
+        assert_eq!(actual.context, expected);
     }
 }
