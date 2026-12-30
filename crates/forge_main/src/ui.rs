@@ -127,19 +127,23 @@ fn hooks_info(files: &[CommandHookFile], cwd: &Path) -> Info {
     info
 }
 
-/// One of the files with hooks, as a choice for the editor.
+/// One of the configuration files of the project and the user, as a choice for
+/// the editor.
 #[derive(Clone)]
-struct HooksFileChoice {
+struct FileChoice {
     label: &'static str,
     path: PathBuf,
 }
 
-impl std::fmt::Display for HooksFileChoice {
+impl std::fmt::Display for FileChoice {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let path = escape_control_characters(&self.path.display().to_string());
         write!(f, "{}: {path}", self.label)
     }
 }
+
+/// Content of a new `.mcp.json`
+const EMPTY_MCP_CONFIG: &str = "{\n  \"mcpServers\": {}\n}\n";
 
 const DEFAULT_EDITOR: &str = if cfg!(windows) { "notepad.exe" } else { "nano" };
 
@@ -229,6 +233,99 @@ fn format_mcp_headers(server: &forge_domain::McpServerConfig) -> Option<String> 
                         .join(", "),
                 )
             }
+        }
+    }
+}
+
+/// Creates the rows of the server picker. The value of a row is the exact name
+/// of the server.
+///
+/// # Arguments
+/// * `config` - The configured servers
+/// * `remote` - Leaves out the servers that run as a local program
+///
+/// Returns no rows, not even the header, if no server matches.
+fn mcp_server_rows(config: &forge_domain::McpConfig, remote: bool) -> Vec<SelectRow> {
+    const NAME: &str = "NAME";
+    let servers: Vec<_> = config
+        .mcp_servers
+        .iter()
+        .filter(|(_, server)| !remote || matches!(server, forge_domain::McpServerConfig::Http(_)))
+        .map(|(name, server)| {
+            let label = escape_control_characters(name.as_str());
+            let target = escape_control_characters(&format_mcp_server(server));
+            (name, label, target)
+        })
+        .collect();
+    let Some(width) = servers
+        .iter()
+        .map(|(_, label, _)| console::measure_text_width(label).max(NAME.len()))
+        .max()
+    else {
+        return Vec::new();
+    };
+
+    let line = |label: &str, target: &str| {
+        let label = console::pad_str(label, width, console::Alignment::Left, None);
+        format!("{label}  {target}")
+    };
+    let target_title = if remote { "URL" } else { "COMMAND OR URL" };
+    let mut rows = vec![SelectRow::header(line(NAME, target_title))];
+    rows.extend(
+        servers
+            .iter()
+            .map(|(name, label, target)| SelectRow::new(name.as_str(), line(label, target))),
+    );
+    rows
+}
+
+/// Describes the settings of an MCP server and its tools. The values of
+/// environment variables and headers are hidden.
+fn mcp_server_info(
+    name: &forge_api::ServerName,
+    server: &forge_domain::McpServerConfig,
+    all_tools: &forge_domain::McpServers,
+) -> Info {
+    let label = match server {
+        forge_domain::McpServerConfig::Stdio(_) => "Command",
+        forge_domain::McpServerConfig::Http(_) => "URL",
+    };
+    let mut info = Info::new()
+        .add_title(name.to_string())
+        .add_key_value("Type", server.server_type())
+        .add_key_value(label, format_mcp_server(server));
+
+    // Add headers for HTTP servers if present
+    if let Some(headers) = format_mcp_headers(server) {
+        info = info.add_key_value("Headers", headers);
+    }
+
+    if server.is_disabled() {
+        info = info.add_key_value("Status", status::NO);
+    }
+
+    // Add tools for this MCP server
+    if let Some(tools) = all_tools.get_servers().get(name)
+        && !tools.is_empty()
+    {
+        info = info.add_key_value("Tools", tools.len().to_string());
+        for tool in tools {
+            info = info.add_value(tool.name.to_string());
+        }
+    }
+    info
+}
+
+/// Creates a file with its directory. An existing file stays as it is.
+fn create_file_if_missing(path: &Path, content: &str) -> anyhow::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    match std::fs::File::create_new(path) {
+        Ok(mut file) => Ok(file.write_all(content.as_bytes())?),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+        Err(error) => {
+            Err(error).with_context(|| format!("Failed to create the file {}", path.display()))
         }
     }
 }
@@ -909,29 +1006,13 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                     self.writeln_title(TitleFormat::info(format!("Removed server: {name}")))?;
                 }
                 McpCommand::Show(val) => {
-                    let config = self.api.read_mcp_config(None).await?;
-                    let (name, server) = config
-                        .find_server(&val.name)
-                        .ok_or_else(|| anyhow::anyhow!(mcp_not_found(&val.name, &config)))?;
-
-                    // Get MCP servers to check for failures
-                    let tools = self.api.get_tools().await?;
-
-                    // Display server configuration
-                    self.writeln_title(TitleFormat::info(format!(
-                        "{name}: {}",
-                        format_mcp_server(server)
-                    )))?;
-
-                    // Display error if the server failed to initialize
-                    if let Some(error) = tools.mcp.get_failures().get(&name) {
-                        self.writeln_title(TitleFormat::error(error))?;
-                    }
+                    self.on_show_mcp_server(&val.name).await?;
+                }
+                McpCommand::Edit => {
+                    self.on_mcp_edit().await?;
                 }
                 McpCommand::Reload => {
-                    self.spinner.start(Some("Reloading MCPs"))?;
-                    self.api.reload_mcp().await?;
-                    self.writeln_title(TitleFormat::info("MCP reloaded"))?;
+                    self.on_mcp_reload().await?;
                 }
                 McpCommand::Login(args) => {
                     self.handle_mcp_login(&args.name, args.ssh).await?;
@@ -1048,7 +1129,10 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                 return Ok(());
             }
             TopLevelCommand::Select(cmd) => {
-                if !matches!(&cmd.command, SelectCommand::File { .. }) {
+                if !matches!(
+                    &cmd.command,
+                    SelectCommand::File { .. } | SelectCommand::Mcp { .. }
+                ) {
                     self.init_state(false).await?;
                 }
 
@@ -1067,6 +1151,11 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                             crate::completer::select_workspace_file(files, query.clone())?
                         {
                             self.writeln(file)?;
+                        }
+                    }
+                    SelectCommand::Mcp { query, remote } => {
+                        if let Some(name) = self.select_mcp_server(*remote, query.clone()).await? {
+                            self.writeln(name)?;
                         }
                     }
                     SelectCommand::Model { query } => {
@@ -1918,27 +2007,37 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
         Ok(())
     }
 
+    /// Lets the user choose between the file of the project and the one for all
+    /// projects.
+    fn select_config_file(
+        question: &str,
+        project: PathBuf,
+        user: PathBuf,
+    ) -> anyhow::Result<Option<PathBuf>> {
+        // Both are the same file when the project is the home directory
+        let is_same = project == user;
+        let mut choices = vec![FileChoice { label: "This project", path: project }];
+        if !is_same {
+            choices.push(FileChoice { label: "All projects", path: user });
+        }
+        let choice = ForgeWidget::select(question, choices).prompt()?;
+        Ok(choice.map(|choice| choice.path))
+    }
+
     /// Lets the user choose one of the files with hooks, opens it in the editor
     /// and then lists the hooks, which also shows mistakes in the file.
     async fn on_hooks_edit(&mut self) -> anyhow::Result<()> {
         let env = self.api.environment();
-        let mut choices =
-            vec![HooksFileChoice { label: "This project", path: env.hooks_local_path() }];
-        // Both are the same file when the project is the home directory
-        if env.hooks_user_path() != env.hooks_local_path() {
-            choices.push(HooksFileChoice { label: "All projects", path: env.hooks_user_path() });
-        }
-        let choice = ForgeWidget::select("Which hooks do you want to edit?", choices).prompt()?;
-        let Some(HooksFileChoice { path, .. }) = choice else {
+        let Some(path) = Self::select_config_file(
+            "Which hooks do you want to edit?",
+            env.hooks_local_path(),
+            env.hooks_user_path(),
+        )?
+        else {
             return Ok(());
         };
 
-        if !path.exists() {
-            if let Some(parent) = path.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            std::fs::write(&path, "{\n  \"hooks\": {}\n}\n")?;
-        }
+        create_file_if_missing(&path, "{\n  \"hooks\": {}\n}\n")?;
         open_in_editor(&path)?;
         self.on_show_hooks(false).await
     }
@@ -2068,6 +2167,91 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
         Ok(())
     }
 
+    /// Displays the settings, the tools and the complete error of an MCP server
+    async fn on_show_mcp_server(&mut self, name: &str) -> anyhow::Result<()> {
+        let config = self.api.read_mcp_config(None).await?;
+        let (name, server) = config
+            .find_server(name)
+            .ok_or_else(|| anyhow::anyhow!(mcp_not_found(name, &config)))?;
+
+        // Get MCP servers to check for failures
+        let tools = self.api.get_tools().await?;
+        self.writeln(mcp_server_info(&name, server, &tools.mcp))?;
+
+        // Display error if the server failed to initialize
+        if let Some(error) = tools.mcp.get_failures().get(&name) {
+            self.writeln_title(TitleFormat::error(error))?;
+        }
+        Ok(())
+    }
+
+    /// Drops the stored tools, so that the servers are read again when they are
+    /// needed
+    async fn on_mcp_reload(&mut self) -> anyhow::Result<()> {
+        self.spinner.start(Some("Reloading MCPs"))?;
+        self.api.reload_mcp().await?;
+        self.writeln_title(TitleFormat::info("MCP reloaded"))
+    }
+
+    /// Lets the user choose a configuration file of the MCP servers, opens it
+    /// in the editor and then lists the servers. This loads them, so a changed
+    /// project file is asked about before it is used.
+    async fn on_mcp_edit(&mut self) -> anyhow::Result<()> {
+        let env = self.api.environment();
+        let Some(path) = Self::select_config_file(
+            "Which MCP servers do you want to edit?",
+            env.mcp_local_config(),
+            env.mcp_user_config(),
+        )?
+        else {
+            return Ok(());
+        };
+
+        create_file_if_missing(&path, EMPTY_MCP_CONFIG)?;
+        open_in_editor(&path)?;
+        self.on_show_mcp_servers(false).await
+    }
+
+    /// Opens the list of MCP servers and returns the name of the chosen one.
+    /// Says so on stderr if there is no server to choose, because the shell
+    /// plugins read the choice from stdout.
+    ///
+    /// # Arguments
+    /// * `remote` - Leaves out the servers that run as a local program
+    /// * `query` - Initial text of the search
+    async fn select_mcp_server(
+        &mut self,
+        remote: bool,
+        query: Option<String>,
+    ) -> anyhow::Result<Option<String>> {
+        let rows = mcp_server_rows(&self.api.read_mcp_config(None).await?, remote);
+        if rows.is_empty() {
+            let message = if remote {
+                "No remote MCP servers are configured."
+            } else {
+                "No MCP servers are configured."
+            };
+            self.writeln_to_stderr(TitleFormat::info(message).display().to_string())?;
+            return Ok(None);
+        }
+        let row = self.select_raw_row("MCP server", query, rows, 1, None)?;
+        Ok(row.map(|row| row.raw))
+    }
+
+    /// Returns the server name that was typed after a command, or lets the user
+    /// choose a server if there is none.
+    async fn mcp_server_or_select(
+        &mut self,
+        words: Vec<String>,
+        remote: bool,
+    ) -> anyhow::Result<Option<String>> {
+        if words.is_empty() {
+            self.select_mcp_server(remote, None).await
+        } else {
+            Ok(Some(words.join(" ")))
+        }
+    }
+
     /// Displays all MCP servers with their available tools
     async fn on_show_mcp_servers(&mut self, porcelain: bool) -> anyhow::Result<()> {
         self.spinner.start(Some("Loading MCP servers"))?;
@@ -2076,35 +2260,8 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
 
         let mut info = Info::new();
 
-        for (name, server) in mcp_servers.mcp_servers {
-            let label = match server {
-                forge_domain::McpServerConfig::Stdio(_) => "Command",
-                forge_domain::McpServerConfig::Http(_) => "URL",
-            };
-
-            info = info
-                .add_title(name.to_string())
-                .add_key_value("Type", server.server_type())
-                .add_key_value(label, format_mcp_server(&server));
-
-            // Add headers for HTTP servers if present
-            if let Some(headers) = format_mcp_headers(&server) {
-                info = info.add_key_value("Headers", headers);
-            }
-
-            if server.is_disabled() {
-                info = info.add_key_value("Status", status::NO);
-            }
-
-            // Add tools for this MCP server
-            if let Some(tools) = all_tools.mcp.get_servers().get(&name)
-                && !tools.is_empty()
-            {
-                info = info.add_key_value("Tools", tools.len().to_string());
-                for tool in tools {
-                    info = info.add_value(tool.name.to_string());
-                }
-            }
+        for (name, server) in &mcp_servers.mcp_servers {
+            info = info.extend(mcp_server_info(name, server, &all_tools.mcp));
         }
 
         if porcelain {
@@ -2692,6 +2849,32 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
             }
             AppCommand::HooksEdit => {
                 self.on_hooks_edit().await?;
+            }
+            AppCommand::Mcp => {
+                self.on_show_mcp_servers(false).await?;
+            }
+            AppCommand::McpShow { name } => {
+                if let Some(name) = self.mcp_server_or_select(name, false).await? {
+                    self.on_show_mcp_server(&name).await?;
+                }
+            }
+            AppCommand::McpLogin { name } => {
+                if let Some(name) = self.mcp_server_or_select(name, true).await? {
+                    self.handle_mcp_login(&name, false).await?;
+                }
+            }
+            AppCommand::McpLogout { name } => {
+                if let Some(name) = self.mcp_server_or_select(name, true).await? {
+                    self.handle_mcp_logout(&name).await?;
+                }
+            }
+            AppCommand::McpReload => {
+                self.on_mcp_reload().await?;
+                // The reload only drops the stored tools
+                self.on_show_mcp_servers(false).await?;
+            }
+            AppCommand::McpEdit => {
+                self.on_mcp_edit().await?;
             }
             AppCommand::Experiments => {
                 self.on_experiments().await?;
@@ -5405,6 +5588,98 @@ mod tests {
         let actual = mcp_not_found("nope", &fixture);
 
         let expected = "MCP server 'nope' not found. No servers are configured.";
+        assert_eq!(actual, expected);
+    }
+
+    fn fixture_mcp_config() -> anyhow::Result<forge_domain::McpConfig> {
+        Ok(serde_json::from_str(
+            r#"{"mcpServers": {
+                "my db": {"command": "npx", "args": ["db"], "env": {"TOKEN": "secret"}},
+                "tracker": {
+                    "url": "https://example.com/mcp",
+                    "headers": {"Authorization": "secret"},
+                    "disable": true
+                }
+            }}"#,
+        )?)
+    }
+
+    #[test]
+    fn test_mcp_server_rows_keep_names_and_hide_values() {
+        let fixture = fixture_mcp_config().unwrap();
+
+        let actual = mcp_server_rows(&fixture, false);
+
+        let expected = vec![
+            SelectRow::header("NAME     COMMAND OR URL"),
+            SelectRow::new("my db", "my db    npx db TOKEN=***"),
+            SelectRow::new("tracker", "tracker  https://example.com/mcp"),
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_mcp_server_rows_of_remote_servers() {
+        let fixture = fixture_mcp_config().unwrap();
+
+        let actual = mcp_server_rows(&fixture, true);
+
+        let expected = vec![
+            SelectRow::header("NAME     URL"),
+            SelectRow::new("tracker", "tracker  https://example.com/mcp"),
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_mcp_server_rows_without_a_matching_server() {
+        let mut fixture = fixture_mcp_config().unwrap();
+        fixture
+            .mcp_servers
+            .retain(|name, _| name.as_str() == "my db");
+
+        let actual = mcp_server_rows(&fixture, true);
+
+        let expected = vec![];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_mcp_server_info_hides_values() {
+        let fixture = fixture_mcp_config().unwrap();
+
+        let actual = fixture
+            .mcp_servers
+            .iter()
+            .map(|(name, server)| mcp_server_info(name, server, &Default::default()).to_string())
+            .collect::<String>();
+
+        insta::assert_snapshot!(strip_ansi_escapes::strip_str(actual));
+    }
+
+    #[test]
+    fn test_create_file_if_missing_creates_an_empty_mcp_config() {
+        let fixture = tempfile::tempdir().unwrap();
+        let path = fixture.path().join("new/.mcp.json");
+
+        create_file_if_missing(&path, EMPTY_MCP_CONFIG).unwrap();
+
+        let actual: forge_domain::McpConfig =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let expected = forge_domain::McpConfig::default();
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_create_file_if_missing_keeps_an_existing_file() {
+        let fixture = tempfile::tempdir().unwrap();
+        let path = fixture.path().join(".mcp.json");
+        std::fs::write(&path, "mine").unwrap();
+
+        create_file_if_missing(&path, EMPTY_MCP_CONFIG).unwrap();
+
+        let actual = std::fs::read_to_string(path).unwrap();
+        let expected = "mine";
         assert_eq!(actual, expected);
     }
 }

@@ -1,0 +1,14 @@
+---
+source: crates/forge_main/src/ui.rs
+expression: "strip_ansi_escapes::strip_str(actual)"
+---
+
+my db
+  type    STDIO
+  command npx db TOKEN=***
+
+tracker
+  type    HTTP
+  url     https://example.com/mcp
+  headers Authorization=***
+  status  [no]

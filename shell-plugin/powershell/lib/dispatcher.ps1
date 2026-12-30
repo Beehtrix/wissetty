@@ -84,6 +84,12 @@ function _wissetty_dispatch([string]$Line) {
         '^(skill)$' { _wissetty_action_skill }
         '^(hooks)$' { _wissetty_action_hooks }
         '^(hooks-edit)$' { _wissetty_action_hooks_edit }
+        '^(mcp)$' { _wissetty_action_mcp }
+        '^(mcp-show)$' { _wissetty_action_mcp_show $text }
+        '^(mcp-login)$' { _wissetty_action_mcp_login $text }
+        '^(mcp-logout)$' { _wissetty_action_mcp_logout $text }
+        '^(mcp-reload)$' { _wissetty_action_mcp_reload }
+        '^(mcp-edit)$' { _wissetty_action_mcp_edit }
         '^(experiments)$' { _wissetty_action_experiments }
         '^(edit|ed)$' { _wissetty_action_editor $text }
         '^(commit)$' { _wissetty_action_commit $text }

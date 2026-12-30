@@ -170,6 +170,24 @@ _wissetty_dispatch() {
         hooks-edit)
             _wissetty_action_hooks_edit
         ;;
+        mcp)
+            _wissetty_action_mcp
+        ;;
+        mcp-show)
+            _wissetty_action_mcp_show "$input_text"
+        ;;
+        mcp-login)
+            _wissetty_action_mcp_login "$input_text"
+        ;;
+        mcp-logout)
+            _wissetty_action_mcp_logout "$input_text"
+        ;;
+        mcp-reload)
+            _wissetty_action_mcp_reload
+        ;;
+        mcp-edit)
+            _wissetty_action_mcp_edit
+        ;;
         experiments)
             _wissetty_action_experiments
         ;;

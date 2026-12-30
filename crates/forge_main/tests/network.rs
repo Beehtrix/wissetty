@@ -91,6 +91,30 @@ fn run(args: &[&str], dir: &Path, proxy: &RecordingProxy) -> anyhow::Result<Opti
     Ok(output.status.code())
 }
 
+#[test]
+fn test_mcp_picker_without_servers_leaves_stdout_empty() {
+    let dir = tempfile::tempdir().unwrap();
+    fixture_config(dir.path()).unwrap();
+    std::fs::write(
+        dir.path().join(".mcp.json"),
+        r#"{"mcpServers":{"local":{"command":"false"}}}"#,
+    )
+    .unwrap();
+    let fixture = RecordingProxy::start().unwrap();
+
+    let output = command(&["select", "mcp", "--remote"], dir.path(), &fixture)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+
+    let message = String::from_utf8(output.stderr)
+        .unwrap()
+        .contains("No remote MCP servers are configured.");
+    let actual = (output.status.code(), output.stdout, message);
+    let expected = (Some(0), vec![], true);
+    assert_eq!(actual, expected);
+}
+
 /// Runs the binary with a pipe as stdin that stays open and returns its exit
 /// code, or `None` if it had to be stopped after the time limit
 fn run_with_open_stdin(

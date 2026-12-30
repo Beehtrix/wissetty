@@ -549,6 +549,57 @@ pub enum AppCommand {
     #[command(name = "hooks-edit")]
     HooksEdit,
 
+    /// List the MCP servers with their tools and errors.
+    /// This can be triggered with the '/mcp' command.
+    #[strum(props(usage = "List MCP servers, their tools and errors"))]
+    Mcp,
+
+    /// Show the settings of an MCP server and its complete error.
+    /// This can be triggered with the '/mcp-show' command.
+    #[strum(props(
+        usage = "Show the settings and the error of an MCP server. Format: :mcp-show [name]"
+    ))]
+    #[command(name = "mcp-show")]
+    McpShow {
+        /// Name of the server (optional — opens a list if absent)
+        #[arg(trailing_var_arg = true, num_args = 0..)]
+        name: Vec<String>,
+    },
+
+    /// Sign in to a remote MCP server with OAuth.
+    /// This can be triggered with the '/mcp-login' command.
+    #[strum(props(usage = "Sign in to an MCP server with OAuth. Format: :mcp-login [name]"))]
+    #[command(name = "mcp-login")]
+    McpLogin {
+        /// Name of the server (optional — opens a list if absent)
+        #[arg(trailing_var_arg = true, num_args = 0..)]
+        name: Vec<String>,
+    },
+
+    /// Remove the stored OAuth credentials of a remote MCP server.
+    /// This can be triggered with the '/mcp-logout' command.
+    #[strum(props(
+        usage = "Remove the OAuth credentials of an MCP server. Format: :mcp-logout [name]"
+    ))]
+    #[command(name = "mcp-logout")]
+    McpLogout {
+        /// Name of the server (optional — opens a list if absent)
+        #[arg(trailing_var_arg = true, num_args = 0..)]
+        name: Vec<String>,
+    },
+
+    /// Read the MCP servers and their tools again.
+    /// This can be triggered with the '/mcp-reload' command.
+    #[strum(props(usage = "Read the MCP servers and tools again"))]
+    #[command(name = "mcp-reload")]
+    McpReload,
+
+    /// Open a file with MCP servers in an editor.
+    /// This can be triggered with the '/mcp-edit' command.
+    #[strum(props(usage = "Open the .mcp.json of the project or the user in an editor"))]
+    #[command(name = "mcp-edit")]
+    McpEdit,
+
     /// Show the experimental features and turn them on or off.
     /// This can be triggered with the '/experiments' command.
     #[strum(props(usage = "Turn experimental features on or off"))]
@@ -857,6 +908,12 @@ impl AppCommand {
             AppCommand::Skill => "skill",
             AppCommand::Hooks => "hooks",
             AppCommand::HooksEdit => "hooks-edit",
+            AppCommand::Mcp => "mcp",
+            AppCommand::McpShow { .. } => "mcp-show",
+            AppCommand::McpLogin { .. } => "mcp-login",
+            AppCommand::McpLogout { .. } => "mcp-logout",
+            AppCommand::McpReload => "mcp-reload",
+            AppCommand::McpEdit => "mcp-edit",
             AppCommand::Experiments => "experiments",
             AppCommand::Edit { .. } => "edit",
             AppCommand::CommitPreview => "commit-preview",
@@ -1919,6 +1976,33 @@ mod tests {
         let actual = ["/hooks", "/hooks-edit"].map(|command| fixture.parse(command).unwrap());
 
         let expected = [AppCommand::Hooks, AppCommand::HooksEdit];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_parse_mcp_commands() {
+        let fixture = ForgeCommandManager::default();
+
+        let actual = [
+            "/mcp",
+            "/mcp-show",
+            "/mcp-show tracker",
+            "/mcp-login my tracker",
+            "/mcp-logout all",
+            "/mcp-reload",
+            "/mcp-edit",
+        ]
+        .map(|command| fixture.parse(command).unwrap());
+
+        let expected = [
+            AppCommand::Mcp,
+            AppCommand::McpShow { name: vec![] },
+            AppCommand::McpShow { name: vec!["tracker".to_string()] },
+            AppCommand::McpLogin { name: vec!["my".to_string(), "tracker".to_string()] },
+            AppCommand::McpLogout { name: vec!["all".to_string()] },
+            AppCommand::McpReload,
+            AppCommand::McpEdit,
+        ];
         assert_eq!(actual, expected);
     }
 

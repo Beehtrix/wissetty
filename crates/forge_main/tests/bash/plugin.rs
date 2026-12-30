@@ -488,6 +488,69 @@ fn test_rename_selects_the_conversation() {
 }
 
 #[test]
+fn test_mcp_commands_use_the_chosen_server() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .file("out-select-mcp", "my server")
+        .start()
+        .unwrap();
+    for line in [
+        ":mcp",
+        ":mcp-show my",
+        ":mcp-login",
+        ":mcp-logout",
+        ":mcp-reload",
+        ":mcp-edit",
+    ] {
+        fixture.run(line);
+    }
+    let actual = mcp_calls(&fixture);
+    let expected = [
+        "mcp|list",
+        "select|mcp|--query|my",
+        "mcp|show|--|my server",
+        "select|mcp|--remote",
+        "mcp|login|--|my server",
+        "select|mcp|--remote",
+        "mcp|logout|--|my server",
+        "mcp|reload",
+        "mcp|list",
+        "mcp|edit",
+    ];
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_mcp_commands_do_nothing_without_a_choice() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session().start().unwrap();
+    for line in [":mcp-show", ":mcp-login", ":mcp-logout"] {
+        fixture.run(line);
+    }
+    let actual = mcp_calls(&fixture);
+    let expected = ["select|mcp", "select|mcp|--remote", "select|mcp|--remote"];
+    assert_eq!(actual, expected);
+}
+
+/// Returns the calls about MCP servers without the agent, their arguments
+/// separated by `|`
+fn mcp_calls(fixture: &Terminal) -> Vec<String> {
+    fixture
+        .calls()
+        .into_iter()
+        .map(|call| {
+            let start = if call.args[0] == "--agent" { 2 } else { 0 };
+            call.args[start..].join("|")
+        })
+        .filter(|call| call.starts_with("mcp|") || call.starts_with("select|mcp"))
+        .collect()
+}
+
+#[test]
 fn test_act_is_an_alias_of_the_default_agent() {
     if !is_supported() {
         return;

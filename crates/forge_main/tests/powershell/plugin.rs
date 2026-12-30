@@ -436,6 +436,60 @@ fn test_every_action_calls_wissetty() {
 }
 
 #[test]
+fn test_mcp_commands_use_the_chosen_server() {
+    let Some(mut fixture) = session().answers(vec![("select mcp", "my server")]).start() else {
+        return;
+    };
+    for line in [
+        ":mcp",
+        ":mcp-show my",
+        ":mcp-login",
+        ":mcp-logout",
+        ":mcp-reload",
+        ":mcp-edit",
+    ] {
+        fixture.run(line);
+    }
+    let actual: Vec<String> = fixture
+        .calls()
+        .into_iter()
+        .map(|(arguments, _)| arguments.join("|"))
+        .filter(|call| call.contains("mcp"))
+        .collect();
+    let expected = [
+        "--agent|wissetty|mcp|list",
+        "select|mcp|--query|my",
+        "--agent|wissetty|mcp|show|--|my server",
+        "select|mcp|--remote",
+        "--agent|wissetty|mcp|login|--|my server",
+        "select|mcp|--remote",
+        "--agent|wissetty|mcp|logout|--|my server",
+        "--agent|wissetty|mcp|reload",
+        "--agent|wissetty|mcp|list",
+        "--agent|wissetty|mcp|edit",
+    ];
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_mcp_commands_do_nothing_without_a_choice() {
+    let Some(mut fixture) = session().start() else {
+        return;
+    };
+    for line in [":mcp-show", ":mcp-login", ":mcp-logout"] {
+        fixture.run(line);
+    }
+    let actual: Vec<String> = fixture
+        .calls()
+        .into_iter()
+        .map(|(arguments, _)| arguments.join("|"))
+        .filter(|call| call.contains("mcp"))
+        .collect();
+    let expected = ["select|mcp", "select|mcp|--remote", "select|mcp|--remote"];
+    assert_eq!(actual, expected);
+}
+
+#[test]
 fn test_rename_chooses_the_conversation() {
     let id = "0c7d5a3e-1111-4222-8333-444455556666";
     let Some(mut fixture) = session()
