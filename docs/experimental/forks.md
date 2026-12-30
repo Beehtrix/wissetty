@@ -10,7 +10,7 @@ For one start:
 WISSETTY_FORK_SUBAGENT=true wissetty
 ```
 
-Permanently, in the [configuration file](README.md#turn-an-experiment-on-or-off):
+Permanently, choose **Forks** in the list of [`/experiments` or `:experiments`](README.md#turn-an-experiment-on-or-off), or set it in the configuration file:
 
 ```toml
 fork_subagent = true

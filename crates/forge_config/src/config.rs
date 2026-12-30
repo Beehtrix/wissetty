@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use derive_setters::Setters;
 use fake::Dummy;
+use forge_domain::Experiment;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -348,6 +349,29 @@ impl ForgeConfig {
             .build()
     }
 
+    /// Returns whether an experiment is on.
+    ///
+    /// # Arguments
+    /// * `experiment` - The experiment to look up
+    pub fn is_experiment_on(&self, experiment: Experiment) -> bool {
+        match experiment {
+            Experiment::ForkSubagent => self.fork_subagent,
+            Experiment::AskUser => self.ask_user,
+        }
+    }
+
+    /// Turns an experiment on or off, without saving the configuration.
+    ///
+    /// # Arguments
+    /// * `experiment` - The experiment to change
+    /// * `on` - The new state
+    pub fn set_experiment(&mut self, experiment: Experiment, on: bool) {
+        match experiment {
+            Experiment::ForkSubagent => self.fork_subagent = on,
+            Experiment::AskUser => self.ask_user = on,
+        }
+    }
+
     /// Writes the configuration to the user config file.
     ///
     /// # Errors
@@ -363,6 +387,7 @@ impl ForgeConfig {
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
+    use strum::IntoEnumIterator;
 
     use super::*;
     use crate::UpdateFrequency;
@@ -500,6 +525,27 @@ models = "http://example.com/v1/models"
                 .auto_update(false),
         );
         assert_eq!(actual.updates, expected);
+    }
+
+    #[test]
+    fn test_experiment_reads_and_changes_the_field_of_its_setting() {
+        let fixture = ConfigReader::default().read_defaults().build().unwrap();
+
+        for experiment in Experiment::iter() {
+            let mut actual = fixture.clone();
+            actual.set_experiment(experiment, true);
+
+            let expected = ConfigReader::default()
+                .read_defaults()
+                .read_toml(&format!("{} = true", experiment.setting()))
+                .build()
+                .unwrap();
+            assert_eq!(actual, expected);
+            assert_eq!(
+                [&fixture, &actual].map(|config| config.is_experiment_on(experiment)),
+                [false, true]
+            );
+        }
     }
 
     #[test]
