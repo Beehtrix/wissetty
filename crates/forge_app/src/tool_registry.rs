@@ -6,9 +6,9 @@ use anyhow::Context;
 use console::style;
 use forge_domain::{
     Agent, AgentId, AgentInput, ChatResponse, ChatResponseContent, Environment, InputModality,
-    McpConfig, Model, PermissionOperation, ServerName, SystemContext, TemplateConfig, TitleFormat,
-    ToolCallContext, ToolCallFull, ToolCatalog, ToolDefinition, ToolKind, ToolName, ToolOutput,
-    ToolResult,
+    McpConfig, Model, PermissionOperation, ServerName, SystemContext, TaskContext, TaskInput,
+    TemplateConfig, TitleFormat, ToolCallContext, ToolCallFull, ToolCatalog, ToolDefinition,
+    ToolKind, ToolName, ToolOutput, ToolResult,
 };
 use forge_template::Element;
 use futures::future::join_all;
@@ -17,6 +17,7 @@ use strum::IntoEnumIterator;
 use tokio::time::timeout;
 
 use crate::agent_executor::AgentExecutor;
+use crate::app::build_template_config;
 use crate::command_hooks::{ToolRun, call_with_hooks};
 use crate::dto::ToolsOverview;
 use crate::error::Error;
@@ -122,6 +123,45 @@ async fn call_with_timeout(
         .context(Error::CallTimeout { timeout: limit.as_secs(), tool_name: tool_name.clone() })?
 }
 
+/// Removes the parameter `context` from the schema of the `task` tool.
+fn hide_task_context(definition: &mut ToolDefinition) {
+    let schema = &mut definition.input_schema;
+    for (parent, key) in [("/properties", "context"), ("/$defs", "TaskContext")] {
+        if let Some(Value::Object(object)) = schema.pointer_mut(parent) {
+            object.remove(key);
+        }
+    }
+    if schema.get("$defs") == Some(&json!({})) {
+        schema.remove("$defs");
+    }
+}
+
+/// Returns the context a fork starts with.
+///
+/// # Errors
+/// Fails when the input asks for something a fork cannot do, or when the
+/// conversation cannot be forked.
+fn fork_source(
+    enabled: bool,
+    agent: &Agent,
+    input: &TaskInput,
+    context: &ToolCallContext,
+) -> Result<Arc<forge_domain::Context>, Error> {
+    if !enabled {
+        return Err(Error::ForkDisabled);
+    }
+    if input.session_id.is_some() {
+        return Err(Error::ForkWithSession);
+    }
+    if AgentId::new(&input.agent_id) != agent.id {
+        return Err(Error::ForkWithOtherAgent {
+            agent: agent.id.clone(),
+            requested: input.agent_id.clone(),
+        });
+    }
+    context.get_fork_context().ok_or(Error::ForkInSubagent)
+}
+
 pub struct ToolRegistry<S> {
     tool_executor: ToolExecutor<S>,
     agent_executor: AgentExecutor<S>,
@@ -150,6 +190,7 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
     /// put in its place.
     async fn call_inner(
         &self,
+        agent: &Agent,
         input: ToolCallFull,
         changed: Option<ToolCallFull>,
         context: &ToolCallContext,
@@ -165,6 +206,20 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
             // Special handling for Task tool - delegate to AgentExecutor
             if let ToolCatalog::Task(task_input) = tool_input {
                 let executor = self.agent_executor.clone();
+                if task_input.context == TaskContext::Fork {
+                    let enabled = self.services.get_config()?.fork_subagent;
+                    let source = fork_source(enabled, agent, &task_input, context)?;
+                    let outputs = join_all(
+                        task_input
+                            .tasks
+                            .into_iter()
+                            .map(|task| executor.fork(agent, task, context, &source)),
+                    )
+                    .await
+                    .into_iter()
+                    .collect::<anyhow::Result<Vec<_>>>()?;
+                    return Ok(ToolRun::Executed(ToolOutput::from(outputs.into_iter())));
+                }
                 let session_id = task_input.session_id.clone();
                 let agent_id = task_input.agent_id.clone();
                 // Parse session_id into ConversationId if present
@@ -302,7 +357,7 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
             return ToolResult::from(call).failure(err.into());
         }
         let run = async |changed: Option<ToolCallFull>| {
-            self.call_inner(call.clone(), changed, context).await
+            self.call_inner(agent, call.clone(), changed, context).await
         };
         call_with_hooks(&*self.services, agent, context, &call, run).await
     }
@@ -362,14 +417,7 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
             });
         }
 
-        let template_config = TemplateConfig {
-            max_read_size: config.max_read_lines as usize,
-            max_line_length: config.max_line_chars,
-            max_image_size: config.max_image_size_bytes as usize,
-            stdout_max_prefix_length: config.max_stdout_prefix_lines,
-            stdout_max_suffix_length: config.max_stdout_suffix_lines,
-            stdout_max_line_length: config.max_stdout_line_chars,
-        };
+        let template_config = build_template_config(&config);
 
         Ok(ToolsOverview::new()
             .system(Self::get_system_tools(
@@ -420,6 +468,9 @@ impl<S> ToolRegistry<S> {
                 // Render template variables in description
                 if let Ok(rendered) = handlebars.render_template(&def.description, &ctx) {
                     def.description = rendered;
+                }
+                if !template_config.fork_subagent && def.name == ToolKind::Task.name() {
+                    hide_task_context(&mut def);
                 }
                 def
             })
@@ -517,24 +568,69 @@ impl<S> ToolRegistry<S> {
 mod tests {
     use std::collections::BTreeMap;
     use std::path::PathBuf;
-    use std::sync::Mutex;
+    use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
     use fake::{Fake, Faker};
     use forge_config::ForgeConfig;
     use forge_domain::{
         Agent, AgentId, ConfigOperation, Environment, McpConfig, ModelId, PermissionOperation,
-        ProviderId, TemplateConfig, ToolCallArguments, ToolCallContext, ToolCallFull, ToolCatalog,
-        ToolName,
+        ProviderId, TaskInput, TemplateConfig, ToolCallArguments, ToolCallContext, ToolCallFull,
+        ToolCatalog, ToolName,
     };
     use pretty_assertions::assert_eq;
 
+    use crate::app::build_template_config;
     use crate::error::Error;
     use crate::tool_registry::{
         ToolRegistry, call_with_timeout, create_test_agents, denied_output, describe_mcp_call,
-        mcp_call_limit, mcp_operation,
+        fork_source, mcp_call_limit, mcp_operation,
     };
     use crate::{EnvironmentInfra, PolicyDecision, PolicyService};
+
+    fn fork_error(enabled: bool, input: TaskInput, context: &ToolCallContext) -> Option<String> {
+        let agent = Agent::new(
+            AgentId::new("wissetty"),
+            ProviderId::ANTHROPIC,
+            ModelId::new("test-model"),
+        );
+        fork_source(enabled, &agent, &input, context)
+            .err()
+            .map(|error| error.to_string())
+    }
+
+    #[test]
+    fn test_fork_source_refuses_what_a_fork_cannot_do() {
+        let main = ToolCallContext::new(Default::default())
+            .fork_context(Some(Arc::new(forge_domain::Context::default())));
+        let subagent = ToolCallContext::new(Default::default());
+        let own = TaskInput { agent_id: "wissetty".to_string(), ..Default::default() };
+        let other = TaskInput { agent_id: "muse".to_string(), ..Default::default() };
+        let resumed = TaskInput { session_id: Some("id".to_string()), ..own.clone() };
+
+        let actual = [
+            fork_error(true, own.clone(), &main),
+            fork_error(false, own.clone(), &main),
+            fork_error(true, resumed, &main),
+            fork_error(true, other, &main),
+            fork_error(true, own, &subagent),
+        ];
+
+        let expected = [
+            None,
+            Some(Error::ForkDisabled.to_string()),
+            Some(Error::ForkWithSession.to_string()),
+            Some(
+                Error::ForkWithOtherAgent {
+                    agent: AgentId::new("wissetty"),
+                    requested: "muse".to_string(),
+                }
+                .to_string(),
+            ),
+            Some(Error::ForkInSubagent.to_string()),
+        ];
+        assert_eq!(actual, expected);
+    }
 
     #[test]
     fn test_mcp_call_limit_of_a_server() {
@@ -905,6 +1001,36 @@ mod tests {
     }
 
     #[test]
+    fn test_task_offers_a_fork_only_when_it_is_turned_on() {
+        let env: Environment = Faker.fake();
+        // Whether the description, the parameters and the types know the choice
+        let offered = |fork_subagent: bool| {
+            let config = ForgeConfig { fork_subagent, ..Default::default() };
+            let tools = ToolRegistry::<()>::get_system_tools(
+                &env,
+                None,
+                create_test_agents(),
+                &build_template_config(&config),
+            );
+            let task = tools
+                .iter()
+                .find(|tool| tool.name.as_str() == "task")
+                .expect("Task tool should exist");
+            let schema = serde_json::to_string(&task.input_schema).unwrap();
+            [
+                task.description.contains("fork"),
+                schema.contains("\"context\""),
+                schema.contains("TaskContext") || schema.contains("fork"),
+            ]
+        };
+
+        let actual = [offered(false), offered(true)];
+
+        let expected = [[false; 3], [true; 3]];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
     fn test_task_tool_description_is_stable_across_agent_order() {
         use fake::{Fake, Faker};
         let env: Environment = Faker.fake();
@@ -1238,6 +1364,7 @@ fn test_all_rendered_tool_descriptions() {
         stdout_max_prefix_length: 200,
         stdout_max_suffix_length: 200,
         stdout_max_line_length: 2000,
+        fork_subagent: false,
     };
 
     let tools =

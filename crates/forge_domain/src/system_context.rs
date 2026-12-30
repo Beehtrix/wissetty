@@ -82,6 +82,10 @@ pub struct TemplateConfig {
     /// Maximum characters per line in shell stdout before truncation (maps to
     /// `ForgeConfig::max_stdout_line_chars`).
     pub stdout_max_line_length: usize,
+    /// Whether the `task` tool offers to fork the conversation (maps to
+    /// `ForgeConfig::fork_subagent`).
+    #[serde(default)]
+    pub fork_subagent: bool,
 }
 
 #[derive(Debug, Setters, Clone, PartialEq, Serialize, Deserialize)]

@@ -41,6 +41,7 @@ pub(crate) fn build_template_config(config: &ForgeConfig) -> forge_domain::Templ
         stdout_max_prefix_length: config.max_stdout_prefix_lines,
         stdout_max_suffix_length: config.max_stdout_suffix_lines,
         stdout_max_line_length: config.max_stdout_line_chars,
+        fork_subagent: config.fork_subagent,
     }
 }
 
@@ -135,8 +136,6 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ForgeAp
         let tool_resolver = ToolResolver::new(all_tool_definitions);
         let tool_definitions: Vec<ToolDefinition> =
             tool_resolver.resolve(&agent).into_iter().cloned().collect();
-        let max_tool_failure_per_turn = agent.max_tool_failure_per_turn.unwrap_or(3);
-
         let current_time = Local::now();
 
         // Insert system prompt
@@ -170,6 +169,51 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ForgeAp
         let conversation = ApplyTunableParameters::new(agent.clone(), tool_definitions.clone())
             .apply(conversation);
         let conversation = SetConversationId.apply(conversation);
+
+        self.launch(conversation, agent, tool_definitions, models, warnings)
+    }
+
+    /// Continues a conversation whose context is already complete. The system
+    /// prompt, the tools and the messages are sent as they are.
+    ///
+    /// # Arguments
+    ///
+    /// * `conversation` - The conversation with the next message of the user
+    /// * `agent` - The agent with the applied configuration
+    ///
+    /// # Errors
+    /// Returns an error if the provider or its models can't be read.
+    pub async fn resume_prepared(
+        &self,
+        conversation: Conversation,
+        agent: Agent,
+    ) -> Result<MpscStream<Result<ChatResponse, anyhow::Error>>> {
+        let provider = AgentProviderResolver::new(self.services.clone())
+            .get_provider(Some(agent.id.clone()))
+            .await?;
+        let models = self.services.models(provider).await?;
+        let tools = conversation
+            .context
+            .as_ref()
+            .map(|context| context.tools.clone())
+            .unwrap_or_default();
+        self.launch(conversation, agent, tools, models, Vec::new())
+    }
+
+    /// Runs the agent loop for a prepared conversation in the background and
+    /// returns its events.
+    fn launch(
+        &self,
+        conversation: Conversation,
+        agent: Agent,
+        tool_definitions: Vec<ToolDefinition>,
+        models: Vec<Model>,
+        warnings: Vec<String>,
+    ) -> Result<MpscStream<Result<ChatResponse, anyhow::Error>>> {
+        let services = self.services.clone();
+        let environment = services.get_environment();
+        let forge_config = services.get_config()?;
+        let max_tool_failure_per_turn = agent.max_tool_failure_per_turn.unwrap_or(3);
 
         // Create the orchestrator with all necessary dependencies
         let tracing_handler = TracingHandler::new();

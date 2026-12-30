@@ -91,6 +91,7 @@ mod tests {
             stream: None,
             response_format: None,
             initiator: None,
+            fork: false,
         };
 
         Request::try_from(context).unwrap()

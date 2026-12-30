@@ -770,6 +770,8 @@ pub(super) struct ContextRecord {
     conversation_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     initiator: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    fork: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     messages: Vec<ContextMessageRecord>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -795,6 +797,7 @@ impl From<&Context> for ContextRecord {
         Self {
             conversation_id: context.conversation_id.as_ref().map(|id| id.into_string()),
             initiator: context.initiator.clone(),
+            fork: context.fork,
             messages: context
                 .messages
                 .iter()
@@ -851,6 +854,7 @@ impl TryFrom<ContextRecord> for Context {
         Ok(Context {
             conversation_id,
             initiator: record.initiator,
+            fork: record.fork,
             messages: messages?,
             tools: tools?,
             tool_choice: record.tool_choice.map(Into::into),

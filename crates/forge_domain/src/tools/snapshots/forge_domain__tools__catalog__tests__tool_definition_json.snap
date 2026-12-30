@@ -414,6 +414,22 @@ expression: tools
       "description": "The ID of the specialized agent to delegate to (e.g., \"wissetty\",\n\"muse\", \"sage\")",
       "type": "string"
     },
+    "context": {
+      "description": "What the agent knows at the start. \"fresh\" (default): only the text of\nthe task. \"fork\": this whole conversation, so the task can refer to it.",
+      "default": "fresh",
+      "oneOf": [
+        {
+          "description": "Only the text of the task",
+          "type": "string",
+          "const": "fresh"
+        },
+        {
+          "description": "The conversation of the caller and the text of the task",
+          "type": "string",
+          "const": "fork"
+        }
+      ]
+    },
     "session_id": {
       "description": "Optional session ID to continue an existing agent session. If not\nprovided, a new stateless session will be created. Use this to\nmaintain context across multiple task invocations with the same\nagent.",
       "type": "string",

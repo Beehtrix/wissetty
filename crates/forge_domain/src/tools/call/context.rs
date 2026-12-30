@@ -2,7 +2,9 @@ use std::sync::{Arc, Mutex};
 
 use derive_setters::Setters;
 
-use crate::{ArcSender, ChatResponse, ConversationId, Metrics, TitleFormat, Todo, TodoItem};
+use crate::{
+    ArcSender, ChatResponse, Context, ConversationId, Metrics, TitleFormat, Todo, TodoItem,
+};
 
 /// Provides additional context for tool calls.
 #[derive(Debug, Clone, Setters)]
@@ -11,6 +13,8 @@ pub struct ToolCallContext {
     metrics: Arc<Mutex<Metrics>>,
     #[setters(rename = "for_conversation")]
     conversation_id: ConversationId,
+    /// The context of the last request, when the conversation can be forked
+    fork_context: Option<Arc<Context>>,
 }
 
 impl ToolCallContext {
@@ -21,12 +25,19 @@ impl ToolCallContext {
             sender: None,
             metrics: Arc::new(Mutex::new(metrics)),
             conversation_id: ConversationId::generate(),
+            fork_context: None,
         }
     }
 
     /// Returns the id of the conversation in which the tool is called.
     pub fn conversation_id(&self) -> ConversationId {
         self.conversation_id
+    }
+
+    /// Returns the context of the last request of the conversation, or nothing
+    /// when the conversation cannot be forked.
+    pub fn get_fork_context(&self) -> Option<Arc<Context>> {
+        self.fork_context.clone()
     }
 
     /// Send a message through the sender if available

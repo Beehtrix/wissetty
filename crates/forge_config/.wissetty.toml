@@ -25,6 +25,7 @@ top_k = 30
 top_p = 0.8
 verify_todos = true
 research_subagent = false
+fork_subagent = false
 currency_symbol = "$"
 currency_conversion_rate = 1.0
 subagents = true

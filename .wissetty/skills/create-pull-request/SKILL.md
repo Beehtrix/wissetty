@@ -65,7 +65,7 @@ git push -u origin HEAD
 gh pr create --repo aigentist/wissetty --base main --title '<title>' --body-file '<file>'
 ```
 
-- Add `--label 'release: skip changelog'` when users do not notice the change, and `--label 'type: security'` for a security fix.
+- Add `--label 'release: skip changelog'` when users do not notice the change, `--label 'type: security'` for a security fix, and `--label 'type: experimental'` for a feature in `docs/experimental.md`.
 - For an existing pull request use `gh api -X PATCH repos/aigentist/wissetty/pulls/<number> -f title='<title>' -F body=@'<file>'`. `gh pr edit` fails in some versions of `gh`.
 - If a command fails, look with `gh pr list --repo aigentist/wissetty --head <branch>` whether the pull request exists before you try again.
 

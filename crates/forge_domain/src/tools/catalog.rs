@@ -95,6 +95,22 @@ pub struct TaskInput {
     /// agent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
+
+    /// What the agent knows at the start. "fresh" (default): only the text of
+    /// the task. "fork": this whole conversation, so the task can refer to it.
+    #[serde(default)]
+    pub context: TaskContext,
+}
+
+/// What a new agent of the task tool knows at the start.
+#[derive(Default, Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskContext {
+    /// Only the text of the task
+    #[default]
+    Fresh,
+    /// The conversation of the caller and the text of the task
+    Fork,
 }
 
 /// A task of an agent as a model may write it: the text itself, or an object
