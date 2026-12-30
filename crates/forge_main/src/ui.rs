@@ -19,9 +19,10 @@ use forge_app::{AllProviderModels, CommitResult, ToolResolver, summarize_provide
 use forge_config::{ConfigReader, ForgeConfig};
 use forge_display::MarkdownFormat;
 use forge_domain::{
-    AuthMethod, ChatResponseContent, CommandHookFile, CommandHookStatus, ConsoleWriter,
-    ContextMessage, ENDED_EXPERIMENTS, Experiment, InvalidDefinition, MessageQueue, ProviderModels,
-    Role, TitleFormat, UserCommand, env_var,
+    ActiveWorktree, AuthMethod, ChatResponseContent, CommandHookFile, CommandHookStatus,
+    ConsoleWriter, ContextMessage, ENDED_EXPERIMENTS, Experiment, InvalidDefinition,
+    ListedWorktree, MessageQueue, ProviderModels, Role, TitleFormat, UserCommand, WorktreeLosses,
+    WorktreeRemoval, env_var,
 };
 use forge_fs::ForgeFS;
 use forge_select::{ForgeWidget, SelectRow};
@@ -34,7 +35,7 @@ use url::Url;
 
 use crate::cli::{
     Cli, CommitCommandGroup, ConversationCommand, HookCommand, ListCommand, McpCommand,
-    SelectCommand, ShellCommandGroup, TopLevelCommand,
+    SelectCommand, ShellCommandGroup, TopLevelCommand, WorktreeCommand,
 };
 use crate::clipboard::CopyOutcome;
 use crate::conversation_selector::ConversationSelector;
@@ -278,6 +279,39 @@ fn mcp_server_rows(config: &forge_domain::McpConfig, remote: bool) -> Vec<Select
             .map(|(name, label, target)| SelectRow::new(name.as_str(), line(label, target))),
     );
     rows
+}
+
+/// Describes the active worktree of a conversation and the other worktrees of
+/// the repository.
+///
+/// # Arguments
+/// * `active` - The worktree in which the agent works
+/// * `listed` - All worktrees of the repository
+fn worktree_info(active: Option<&ActiveWorktree>, listed: &[ListedWorktree]) -> Info {
+    let mut info = Info::new().add_title("ACTIVE WORKTREE");
+    info = match active {
+        Some(worktree) => {
+            let missing = if worktree.path.is_dir() {
+                ""
+            } else {
+                " (does not exist any more, use /worktree leave)"
+            };
+            info.add_key_value("path", format!("{}{missing}", worktree.path.display()))
+                .add_key_value("branch", worktree.branch.clone())
+                .add_key_value("main directory", worktree.main_dir.display().to_string())
+        }
+        None => info.add_value("None, the agent works in the current directory"),
+    };
+
+    info = info.add_title("OTHER WORKTREES");
+    let others = listed
+        .iter()
+        .filter(|other| active.is_none_or(|active| active.path != other.path));
+    for other in others {
+        let branch = other.branch.as_deref().unwrap_or("no branch");
+        info = info.add_value(format!("{} ({branch})", other.path.display()));
+    }
+    info
 }
 
 /// Creates the rows of the list that turns MCP servers on and off. The value of
@@ -1366,6 +1400,9 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                 self.on_clone_conversation(conversation, porcelain).await?;
                 self.spinner.stop(None)?;
             }
+            ConversationCommand::Worktree { id, action } => {
+                self.on_worktree(Some(id), action).await?;
+            }
             ConversationCommand::Rename { id, name } => {
                 self.validate_conversation_exists(&id).await?;
 
@@ -2105,6 +2142,88 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
             experiment.name()
         );
         Ok(())
+    }
+
+    /// Shows, leaves or removes the worktree in which the agent of a
+    /// conversation works. This also works while the experiment is off, because
+    /// the worktree stays active then.
+    async fn on_worktree(
+        &mut self,
+        id: Option<ConversationId>,
+        action: Option<WorktreeCommand>,
+    ) -> anyhow::Result<()> {
+        let conversation = match id {
+            Some(id) => self.api.conversation(&id).await?,
+            None => None,
+        };
+        let active = conversation
+            .and_then(|conversation| Some((conversation.id, conversation.metrics.worktree?)));
+        if active.is_none() {
+            self.ensure_experiment_on(Experiment::AgentWorktree)?;
+        }
+
+        match (action, active) {
+            (None, active) => {
+                let active = active.map(|(_, worktree)| worktree);
+                let directory = match &active {
+                    Some(worktree) => worktree.main_dir.clone(),
+                    None => self.api.environment().cwd,
+                };
+                let listed = self.api.list_worktrees(&directory).await?;
+                self.writeln(worktree_info(active.as_ref(), &listed))
+            }
+            (Some(_), None) => anyhow::bail!("This conversation has no active worktree"),
+            (Some(WorktreeCommand::Leave), Some((id, worktree))) => {
+                self.api.leave_worktree(&id).await?;
+                self.writeln_title(TitleFormat::info(format!(
+                    "The agent works in {} again. The branch {} and the directory {} are kept, if they still exist.",
+                    worktree.main_dir.display(),
+                    worktree.branch,
+                    worktree.path.display()
+                )))
+            }
+            (Some(WorktreeCommand::Remove), Some((id, worktree))) => {
+                self.on_worktree_remove(&id, &worktree).await
+            }
+        }
+    }
+
+    /// Removes the worktree of a conversation. Asks first if something would be
+    /// lost, and again if that changed while the question was open.
+    async fn on_worktree_remove(
+        &mut self,
+        id: &ConversationId,
+        worktree: &ActiveWorktree,
+    ) -> anyhow::Result<()> {
+        let mut confirmed = WorktreeLosses::default();
+        while let WorktreeRemoval::Refused(losses) =
+            self.api.remove_worktree(id, &confirmed).await?
+        {
+            self.writeln_title(TitleFormat::warning(format!(
+                "Removing {} loses this:",
+                worktree.path.display()
+            )))?;
+            for line in losses.lines() {
+                self.writeln(format!("  {}", escape_control_characters(&line)))?;
+            }
+            anyhow::ensure!(
+                std::io::stdin().is_terminal() && std::io::stderr().is_terminal(),
+                "The worktree is kept, because nobody can confirm this without a terminal"
+            );
+            let answer = ForgeWidget::confirm("Remove the worktree anyway?")
+                .with_default(false)
+                .prompt()?;
+            if answer != Some(true) {
+                return self.writeln_title(TitleFormat::info("The worktree is kept"));
+            }
+            confirmed = losses;
+        }
+        self.writeln_title(TitleFormat::info(format!(
+            "Removed {}. The branch {} is kept, and the agent works in {} again.",
+            worktree.path.display(),
+            worktree.branch,
+            worktree.main_dir.display()
+        )))
     }
 
     /// Lists the experiments and switches the selected one until the user
@@ -3020,6 +3139,9 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
             }
             AppCommand::McpToggle => {
                 self.on_mcp_toggle().await?;
+            }
+            AppCommand::Worktree { action } => {
+                self.on_worktree(self.state.conversation_id, action).await?;
             }
             AppCommand::Experiments => {
                 self.on_experiments().await?;
@@ -5801,6 +5923,28 @@ mod tests {
         let actual = mcp_server_rows(&fixture, true);
 
         let expected = vec![];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_worktree_info_separates_the_active_worktree() {
+        let fixture = ActiveWorktree::new("/no/app-feat", "feat", "/no/app");
+        let listed = [
+            ListedWorktree::new("/no/app").branch("main"),
+            ListedWorktree::new("/no/app-feat").branch("feat"),
+            ListedWorktree::new("/no/app-old"),
+        ];
+
+        let actual = worktree_info(Some(&fixture), &listed).to_string();
+        let actual = console::strip_ansi_codes(&actual);
+
+        let expected = [
+            ("/no/app-feat (does not exist any more", 1),
+            ("/no/app (main)", 1),
+            ("/no/app-feat (feat)", 0),
+            ("/no/app-old (no branch)", 1),
+        ];
+        let actual = expected.map(|(text, _)| (text, actual.matches(text).count()));
         assert_eq!(actual, expected);
     }
 

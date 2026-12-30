@@ -14,8 +14,8 @@ A user can ask "implement X in its own worktree". The main agent then creates a 
 
 ## Status
 
-- Done: tasks 1 to 7
-- Next: task 8
+- Done: tasks 1 to 8
+- Next: task 9
 - Open questions: none
 
 ## Implementation Plan
@@ -33,7 +33,7 @@ A user can ask "implement X in its own worktree". The main agent then creates a 
 - [x] 5. Use the worktree as working directory in `crates/forge_app/src/tool_registry.rs` and `tool_executor.rs`: relative paths, shell commands without a directory, displayed paths. Two services find the directory themselves and get it as an argument instead: `fs_search.rs` without a path and `plan_create.rs`. Relative permission rules are matched in the worktree and, for the resolved target, in the checkout that contains it; the stricter decision wins. Tests: each tool; rules for both directories; reading a denied file of the main directory through a link.
 - [x] 6. Guard changes in one place in the executor for `write`, `patch`, `multi_patch`, `remove`, `undo` and `plan`: resolve links and then `..`, also for files that do not exist yet, and refuse a target in the main directory outside the worktree. When the directory of the worktree is missing, refuse these tools and `shell` and name `/worktree leave`. Tests: each kind of path and link, missing worktree.
 - [x] 7. Carry the worktree on: new subagents, resumed subagents and forks in `crates/forge_app/src/agent_executor.rs` get the current one of the parent; the system prompt in `app.rs` shows the worktree as working directory with one rule about the main directory; `@file` in a message is read from the worktree; tool hooks get the worktree as `cwd` in their input. `CommandHookInput` gets a separate directory to run in, still the main directory, so that hooks with a relative path keep working. Tests for each.
-- [ ] 8. Add `/worktree`, `/worktree leave` and `/worktree remove`, following the MCP commands: `crates/forge_main/src/{model,ui,cli}.rs`, `forge_api`, `:worktree` in the shell plugins, which call `wissetty conversation worktree <id>`. They also work for an active worktree when the experiment is off. `remove` lists the losses, asks, and asks again when they changed meanwhile; without a terminal it refuses. Tests: parser, plugins, `leave` with the experiment off.
+- [x] 8. Add `/worktree`, `/worktree leave` and `/worktree remove`, following the MCP commands: `crates/forge_main/src/{model,ui,cli}.rs`, `forge_api`, `:worktree` in the shell plugins, which call `wissetty conversation worktree <id>`. They also work for an active worktree when the experiment is off. `remove` lists the losses, asks, and asks again when they changed meanwhile; without a terminal it refuses. Tests: parser, plugins, `leave` with the experiment off.
 - [ ] 9. Add E2E tests in `crates/forge_main/tests/agent_worktree.rs` with the real binary, the scripted provider and real repositories, for the scenarios below.
 - [ ] 10. Write `docs/experimental/agent-worktree.md` as the manual with a trial by hand, the other pages that `AGENTS.md` requires, and a record in `docs/decisions/`.
 
