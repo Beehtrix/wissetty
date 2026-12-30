@@ -511,3 +511,64 @@ fn test_no_input_opens_without_the_setting() {
 
     fixture.check_the_end();
 }
+
+fn check_switch(mode: Mode) {
+    let Some(fixture) = Terminal::new(mode, false).unwrap() else {
+        return;
+    };
+
+    for is_on in [true, false] {
+        let command = if mode == Mode::Interactive {
+            "/experiments"
+        } else {
+            ":experiments"
+        };
+        fixture.line(command);
+        fixture.wait_for_text("Messages while the agent works");
+        fixture.write("Messages while");
+        std::thread::sleep(Duration::from_millis(500));
+        fixture.key("Enter");
+        let config = fixture.dir.path().join(".wissetty.toml");
+        fixture.wait_until("the saved setting", || {
+            std::fs::read_to_string(&config)
+                .unwrap()
+                .contains(&format!("message_while_working = {is_on}"))
+        });
+        std::thread::sleep(Duration::from_millis(500));
+        fixture.key("Escape");
+        std::thread::sleep(Duration::from_millis(700));
+
+        let mut script = fixture.provider.script.lock().unwrap();
+        fixture.prompt(&format!("start {is_on}"));
+        fixture.wait_for_request();
+        std::thread::sleep(Duration::from_millis(700));
+        let actual = fixture.screen().contains("to write a message");
+        assert_eq!(actual, is_on, "{mode:?}: {}", fixture.screen());
+        let answer = if is_on {
+            "First answer"
+        } else {
+            "Second answer"
+        };
+        script.push(Reply::Text(answer));
+        drop(script);
+        fixture.wait_for_text(answer);
+        std::thread::sleep(Duration::from_millis(700));
+    }
+
+    fixture.check_the_end();
+}
+
+#[test]
+fn test_switch_applies_to_the_next_prompt_in_bash() {
+    check_switch(Mode::Bash);
+}
+
+#[test]
+fn test_switch_applies_to_the_next_prompt_in_zsh() {
+    check_switch(Mode::Zsh);
+}
+
+#[test]
+fn test_switch_applies_to_the_next_prompt_in_the_interactive_mode() {
+    check_switch(Mode::Interactive);
+}
