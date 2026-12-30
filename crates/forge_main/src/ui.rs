@@ -913,7 +913,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                     self.writeln_title(TitleFormat::info("MCP reloaded"))?;
                 }
                 McpCommand::Login(args) => {
-                    self.handle_mcp_login(&args.name).await?;
+                    self.handle_mcp_login(&args.name, args.ssh).await?;
                 }
                 McpCommand::Logout(args) => {
                     self.handle_mcp_logout(&args.name).await?;
@@ -1251,7 +1251,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
     /// Triggers the OAuth authentication flow for the specified MCP server.
     /// Uses the API layer which delegates to rmcp's OAuth state machine
     /// for metadata discovery, dynamic registration, PKCE, and token exchange.
-    async fn handle_mcp_login(&mut self, name: &str) -> anyhow::Result<()> {
+    async fn handle_mcp_login(&mut self, name: &str, ssh: bool) -> anyhow::Result<()> {
         let config = self.api.read_mcp_config(None).await?;
         let server = config.find_server(name);
 
@@ -1272,7 +1272,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                 let _ = self.api.mcp_logout(Some(&http.url)).await;
 
                 // Run the OAuth flow (opens browser, waits for callback)
-                match self.api.mcp_auth(http).await {
+                match self.api.mcp_auth(http, ssh).await {
                     Ok(()) => {
                         self.writeln_title(TitleFormat::info(format!(
                             "Successfully authenticated with MCP server '{}'",
@@ -1286,7 +1286,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                             }
                             Err(e) => {
                                 self.writeln_title(TitleFormat::error(format!(
-                                    "MCP reload failed: {}",
+                                    "MCP reload failed: {:#}",
                                     e
                                 )))?;
                             }
@@ -1294,7 +1294,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                     }
                     Err(e) => {
                         self.writeln_title(TitleFormat::error(format!(
-                            "Authentication with MCP server '{}' failed: {}",
+                            "Authentication with MCP server '{}' failed: {:#}",
                             name, e
                         )))?;
                     }

@@ -325,3 +325,33 @@ fn test_notice_about_migrated_keys_is_not_part_of_stdout() {
     let expected = (String::new(), true, true);
     assert_eq!(actual, expected);
 }
+
+#[test]
+fn test_failed_mcp_login_names_the_cause() {
+    let fixture = tempfile::tempdir().unwrap();
+    fixture_config(fixture.path()).unwrap();
+    // Nothing listens at the port of a closed listener
+    let address = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    std::fs::write(
+        fixture.path().join(".mcp.json"),
+        format!(r#"{{"mcpServers":{{"internal":{{"url":"http://{address}/mcp"}}}}}}"#),
+    )
+    .unwrap();
+    let proxy = RecordingProxy::start().unwrap();
+
+    let output = command(&["mcp", "login", "internal"], fixture.path(), &proxy)
+        .env("NO_PROXY", "127.0.0.1")
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+
+    let actual = format!(
+        "{}{}",
+        String::from_utf8(output.stdout).unwrap(),
+        String::from_utf8(output.stderr).unwrap()
+    );
+    assert!(actual.contains("Connection refused"), "{actual}");
+}

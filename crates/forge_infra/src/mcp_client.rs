@@ -4,6 +4,7 @@ use std::future::Future;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, OnceLock, RwLock};
 
+use anyhow::Context as _;
 use backon::{ExponentialBuilder, Retryable};
 use bstr::ByteSlice;
 use forge_app::McpClientInfra;
@@ -19,7 +20,7 @@ use rmcp::model::{
 };
 use rmcp::service::{ClientInitializeError, ClientLifecycleMode, ClientServiceExt, RunningService};
 use rmcp::transport::auth::{
-    AuthorizationManager, AuthorizationMetadata, AuthorizationSession, CredentialStore,
+    AuthError, AuthorizationManager, AuthorizationMetadata, AuthorizationSession, CredentialStore,
     OAuthClientConfig, StoredCredentials,
 };
 use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
@@ -258,8 +259,9 @@ impl ForgeMcpClient {
     /// the access token when it has expired.
     ///
     /// # Errors
-    /// Returns an error that asks for `mcp login` if there is no usable token,
-    /// or the connection error itself.
+    /// Returns an error that asks for `mcp login` if there is no token or the
+    /// server no longer accepts it, the reason if the token could not be read
+    /// or refreshed, or the connection error itself.
     async fn create_oauth_connection(
         &self,
         http: &McpHttpServer,
@@ -271,8 +273,20 @@ impl ForgeMcpClient {
                 return self.connect_with_token(http, &token).await;
             }
             Ok(None) => tracing::info!("No stored credentials for: {}", http.url),
+            Err(e)
+                if matches!(
+                    e.downcast_ref::<AuthError>(),
+                    Some(AuthError::AuthorizationRequired)
+                ) =>
+            {
+                tracing::warn!("Stored credentials unusable for {}: {:#}", http.url, e)
+            }
             Err(e) => {
-                tracing::warn!("Stored credentials unusable for {}: {}", http.url, e)
+                return Err(e.context(format!(
+                    "Could not use the stored login for MCP server '{}'. \
+                     If this continues, run 'mcp login <name>' again.",
+                    http.url
+                )));
             }
         }
 
@@ -547,7 +561,8 @@ impl OAuthCallback {
 }
 
 /// Creates an authorization manager that uses the configured endpoints instead
-/// of the discovered ones.
+/// of the discovered ones. The servers may have private addresses, as those of
+/// a company network do.
 ///
 /// # Errors
 /// Returns an error if the server URL is invalid, or if the server metadata is
@@ -556,18 +571,23 @@ async fn authorization_manager(
     server_url: &str,
     oauth: &McpOAuthConfig,
 ) -> anyhow::Result<AuthorizationManager> {
-    let mut manager = AuthorizationManager::new(server_url)
+    let mut manager = AuthorizationManager::new_allowing_private_addresses(server_url)
         .await
-        .map_err(|e| anyhow::anyhow!("Failed to create OAuth manager: {}", e))?;
+        .context("Failed to create OAuth manager")?;
 
     let mut metadata = match manager.resolve_metadata().await {
         Ok(resolution) => resolution.metadata,
         // With both endpoints configured, discovery only adds details
         Err(e) if oauth.auth_url.is_some() && oauth.token_url.is_some() => {
-            tracing::warn!("OAuth metadata discovery failed for {}: {}", server_url, e);
+            let e = anyhow::Error::new(e);
+            tracing::warn!(
+                "OAuth metadata discovery failed for {}: {:#}",
+                server_url,
+                e
+            );
             AuthorizationMetadata::default()
         }
-        Err(e) => return Err(anyhow::anyhow!("OAuth metadata discovery failed: {}", e)),
+        Err(e) => return Err(anyhow::Error::new(e).context("OAuth metadata discovery failed")),
     };
     if let Some(auth_url) = &oauth.auth_url {
         metadata.authorization_endpoint = auth_url.clone();
@@ -657,6 +677,7 @@ fn callback_addr(redirect_uri: &str) -> anyhow::Result<SocketAddr> {
 /// * `http` - The MCP server to authenticate with, including its OAuth settings
 /// * `env_vars` - Variables available to templates in the server configuration
 /// * `env` - The environment for file system paths
+/// * `ssh` - Whether to show how to forward the callback port over SSH
 ///
 /// # Errors
 /// Returns an error if the OAuth settings are unusable, or if any step of the
@@ -665,22 +686,46 @@ pub async fn mcp_auth(
     http: &McpHttpServer,
     env_vars: &BTreeMap<String, String>,
     env: &Environment,
+    ssh: bool,
 ) -> anyhow::Result<()> {
     let http = resolve_http_templates(http.clone(), env_vars)?;
     let oauth = http.oauth_config().cloned().unwrap_or_default();
 
+    let callback = callback_addr(
+        oauth
+            .redirect_uri
+            .as_deref()
+            .unwrap_or(DEFAULT_REDIRECT_URI),
+    )?;
+
     authorize(&http.url, &oauth, env, |auth_url| {
+        eprintln!("{}", login_instructions(auth_url, ssh.then_some(callback)));
         if let Err(e) = open::that(auth_url) {
             tracing::warn!("Failed to open browser: {}", e);
-            eprintln!(
-                "\nPlease open this URL in your browser to authenticate:\n{}\n",
-                auth_url
-            );
-        } else {
-            eprintln!("\nOpening browser for OAuth authentication...\n");
         }
     })
     .await
+}
+
+/// Returns the text shown while the login waits for the browser. It always has
+/// the link, because over SSH a browser may open on the wrong computer without
+/// an error.
+///
+/// # Arguments
+/// * `tunnel` - The callback address to forward over SSH, if the user asked for
+///   the command
+fn login_instructions(auth_url: &str, tunnel: Option<SocketAddr>) -> String {
+    let link = format!(
+        "\nOpen this link in your browser to sign in, if it does not open by itself:\n{auth_url}\n"
+    );
+    match tunnel {
+        Some(callback) => format!(
+            "{link}\nBefore you open it, run this on the computer with the browser:\n\
+             ssh -N -L {}:{callback} <user>@<host>\n",
+            callback.port()
+        ),
+        None => link,
+    }
 }
 
 /// Runs the OAuth flow and stores the resulting credentials.
@@ -730,7 +775,7 @@ async fn authorize(
     let manager = authorization_manager(server_url, oauth).await?;
     let session = AuthorizationSession::new(manager, request)
         .await
-        .map_err(|(_, e)| anyhow::anyhow!("OAuth authorization flow failed: {}", e))?;
+        .map_err(|(_, e)| anyhow::Error::new(e).context("OAuth authorization flow failed"))?;
 
     open_browser(session.get_authorization_url());
 
@@ -760,20 +805,20 @@ async fn authorize(
     session
         .handle_callback_with_issuer(&callback.code, &callback.state, callback.issuer.as_deref())
         .await
-        .map_err(|e| anyhow::anyhow!("Failed to exchange authorization code: {}", e))?;
+        .context("Failed to exchange authorization code")?;
 
     // Save credentials
     let credentials = session
         .get_credentials()
         .await
-        .map_err(|e| anyhow::anyhow!("Failed to get credentials: {}", e))?;
+        .context("Failed to get credentials")?;
 
     let save_store = McpTokenStorage::new(server_url.to_string(), env.clone());
     let stored = StoredCredentials::new(credentials.0, credentials.1, vec![], None);
     save_store
         .save(stored)
         .await
-        .map_err(|e| anyhow::anyhow!("Failed to save credentials: {}", e))?;
+        .context("Failed to save credentials")?;
 
     Ok(())
 }
@@ -977,6 +1022,25 @@ mod tests {
             None,
             None,
         ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_login_instructions_have_the_tunnel_only_on_request() {
+        let fixture = callback_addr("http://localhost:9000/cb").unwrap();
+
+        let actual = [None, Some(fixture)]
+            .map(|tunnel| login_instructions("https://auth.example.com/authorize?a=1", tunnel));
+
+        let expected = [
+            "\nOpen this link in your browser to sign in, if it does not open by itself:\n\
+             https://auth.example.com/authorize?a=1\n",
+            "\nOpen this link in your browser to sign in, if it does not open by itself:\n\
+             https://auth.example.com/authorize?a=1\n\n\
+             Before you open it, run this on the computer with the browser:\n\
+             ssh -N -L 9000:127.0.0.1:9000 <user>@<host>\n",
+        ]
+        .map(String::from);
         assert_eq!(actual, expected);
     }
 
@@ -1270,6 +1334,134 @@ mod tests {
             Some("new-access".to_string()),
             vec![("/token".to_string(), Some(BASIC_CREDENTIALS.to_string()))],
         );
+        assert_eq!(actual, expected);
+    }
+
+    /// Set in the copy of the test program that uses the proxy
+    const BEHIND_PROXY: &str = "WISSETTY_TEST_BEHIND_PROXY";
+
+    /// Answers like the proxy of a company network with an MCP server that
+    /// needs the token `new-access` and an authorization server that has a
+    /// private address.
+    fn private_network_answer(_: &str, request: &str) -> HttpAnswer {
+        let target = request.split_whitespace().nth(1).unwrap_or("");
+        if let Some(path) = target.strip_prefix("http://10.0.0.9") {
+            return oauth_answer("http://10.0.0.9", &format!("GET {path} HTTP/1.1"));
+        }
+        match target {
+            "http://mcp.corp.test/" if request.contains("Bearer new-access") => {
+                mcp_answer(request, mcp_reply)
+            }
+            "http://mcp.corp.test/" => (
+                "401 Unauthorized\r\nWWW-Authenticate: Bearer".to_string(),
+                String::new(),
+            ),
+            "http://mcp.corp.test/.well-known/oauth-protected-resource" => json_answer(
+                "200 OK",
+                serde_json::json!({
+                    "resource": "http://mcp.corp.test/",
+                    "authorization_servers": ["http://10.0.0.9"],
+                }),
+            ),
+            _ => json_answer("404 Not Found", serde_json::json!({})),
+        }
+    }
+
+    /// The proxy makes the test independent of the network. Its address is a
+    /// variable of the whole process, so the test runs itself again with it.
+    #[tokio::test]
+    async fn test_login_and_refresh_with_a_private_address() {
+        if std::env::var_os(BEHIND_PROXY).is_none() {
+            let (proxy, _) = http_server_fixture(private_network_answer).await.unwrap();
+            let mut command = Command::new(std::env::current_exe().unwrap());
+            for name in ["all_proxy", "https_proxy"] {
+                command.env_remove(name).env_remove(name.to_uppercase());
+            }
+            let output = command
+                .args([
+                    "--exact",
+                    "mcp_client::tests::test_login_and_refresh_with_a_private_address",
+                ])
+                .env(BEHIND_PROXY, "1")
+                .env("http_proxy", &proxy)
+                .env("HTTP_PROXY", &proxy)
+                .env("no_proxy", "127.0.0.1")
+                .env("NO_PROXY", "127.0.0.1")
+                .output()
+                .await
+                .unwrap();
+
+            let actual = output.stdout.to_str_lossy();
+            assert!(
+                output.status.success() && actual.contains("1 passed"),
+                "{actual}"
+            );
+            return;
+        }
+
+        let dir = TempDir::new().unwrap();
+        let env = env_fixture(&dir);
+        let url = "http://mcp.corp.test/";
+        let fixture = McpOAuthConfig::default().redirect_uri(redirect_uri_fixture().await);
+
+        login(url, &fixture, &env).await.unwrap();
+        let after_login = use_server(http_config(url, None), &env).await.unwrap();
+        save_token_fixture(url, Some(1), &env).await.unwrap();
+        let after_refresh = use_server(http_config(url, None), &env).await.unwrap();
+
+        let actual = (after_login, after_refresh);
+        let expected = (greeting(), greeting());
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_failed_login_names_the_cause() {
+        let dir = TempDir::new().unwrap();
+        // Nothing listens at a free port
+        let url = redirect_uri_fixture().await;
+        let fixture = McpOAuthConfig::default().redirect_uri(redirect_uri_fixture().await);
+
+        let error = login(&url, &fixture, &env_fixture(&dir)).await.unwrap_err();
+
+        let actual = error
+            .chain()
+            .filter_map(|cause| cause.downcast_ref::<std::io::Error>())
+            .any(|cause| cause.kind() == std::io::ErrorKind::ConnectionRefused);
+        assert!(actual, "{error:#}");
+    }
+
+    #[tokio::test]
+    async fn test_failed_refresh_asks_for_a_login_only_when_it_is_needed() {
+        let fixture = [
+            ("503 Service Unavailable", "temporarily_unavailable"),
+            ("400 Bad Request", "invalid_grant"),
+        ];
+
+        let mut actual = Vec::new();
+        for (status, code) in fixture {
+            let dir = TempDir::new().unwrap();
+            let env = env_fixture(&dir);
+            let (url, _) = http_server_fixture(move |url, request| {
+                if request.starts_with("POST /token ") {
+                    json_answer(status, serde_json::json!({"error": code}))
+                } else {
+                    protected_mcp_answer(url, &request.replace("old-access", ""))
+                }
+            })
+            .await
+            .unwrap();
+            save_token_fixture(&url, Some(1), &env).await.unwrap();
+
+            let result = use_server(http_config(&url, None), &env).await;
+
+            let error = format!("{:#}", result.unwrap_err());
+            actual.push((
+                error.contains("requires authentication"),
+                error.contains("OAuth token refresh failed"),
+            ));
+        }
+
+        let expected = vec![(false, true), (true, false)];
         assert_eq!(actual, expected);
     }
 

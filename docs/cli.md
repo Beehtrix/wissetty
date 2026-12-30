@@ -90,7 +90,7 @@ Names in parentheses are aliases. `<…>` is required and `[…]` is optional.
 | `mcp import <json> [--scope local\|user]` | Add servers |
 | `mcp remove <name> [--scope local\|user]` | Remove a server |
 | `mcp reload` | Read the servers and tools again |
-| `mcp login <name>`, `mcp logout <name\|all>` | Sign in to a server with OAuth, or sign out |
+| `mcp login <name> [--ssh]`, `mcp logout <name\|all>` | Sign in to a server with OAuth, or sign out. `--ssh` shows the command for a [login over SSH](mcp.md#authenticate-with-oauth) |
 
 ### Lists and information
 

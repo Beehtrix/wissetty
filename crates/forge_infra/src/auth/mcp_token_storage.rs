@@ -92,7 +92,7 @@ impl CredentialStore for McpTokenStorage {
         let store = self
             .get_store()
             .await
-            .map_err(|e| rmcp::transport::auth::AuthError::InternalError(e.to_string()))?;
+            .map_err(|e| rmcp::transport::auth::AuthError::InternalError(format!("{e:#}")))?;
 
         if let Some(entry) = store.get(&self.server_url) {
             use oauth2::basic::BasicTokenType;
@@ -213,14 +213,14 @@ impl CredentialStore for McpTokenStorage {
             store.set(entry);
         })
         .await
-        .map_err(|e| rmcp::transport::auth::AuthError::InternalError(e.to_string()))
+        .map_err(|e| rmcp::transport::auth::AuthError::InternalError(format!("{e:#}")))
     }
 
     /// Clear credentials from storage
     async fn clear(&self) -> Result<(), rmcp::transport::auth::AuthError> {
         self.remove_credentials()
             .await
-            .map_err(|e| rmcp::transport::auth::AuthError::InternalError(e.to_string()))
+            .map_err(|e| rmcp::transport::auth::AuthError::InternalError(format!("{e:#}")))
     }
 }
 
