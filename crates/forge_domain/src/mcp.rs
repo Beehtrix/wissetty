@@ -6,6 +6,7 @@ use std::hash::{Hash, Hasher};
 use std::ops::Deref;
 use std::time::Duration;
 
+use caseless::default_caseless_match_str;
 use derive_more::{Deref, Display, From};
 use derive_setters::Setters;
 use merge::Merge;
@@ -488,6 +489,30 @@ impl McpConfig {
         let mut hasher = fnv::FnvHasher::default();
         Hash::hash(self, &mut hasher);
         hasher.finish()
+    }
+
+    /// Finds a server by name: the exact name, or the unique name that
+    /// differs only in case under Unicode case folding. Returns `None`
+    /// when no name matches or when several names differ only in case.
+    pub fn find_server(&self, name: &str) -> Option<(ServerName, &McpServerConfig)> {
+        if let Some(config) = self.mcp_servers.get(&ServerName::from(name.to_string())) {
+            return Some((ServerName::from(name.to_string()), config));
+        }
+        let matches: Vec<(&ServerName, &McpServerConfig)> = self
+            .mcp_servers
+            .iter()
+            .filter(|(key, _)| default_caseless_match_str(key.as_str(), name))
+            .collect();
+        match matches.as_slice() {
+            [(key, config)] => Some((ServerName::from(key.to_string()), config)),
+            // Absent or ambiguous: the caller lists the configured names
+            _ => None,
+        }
+    }
+
+    /// Returns every server name as it is written in the configuration.
+    pub fn server_names(&self) -> Vec<String> {
+        self.mcp_servers.keys().map(|key| key.to_string()).collect()
     }
 }
 
@@ -1069,6 +1094,97 @@ mod tests {
             }
             _ => panic!("Expected Stdio variant"),
         }
+    }
+
+    /// A configuration with one HTTP server per name.
+    fn names_fixture(names: &[&str]) -> McpConfig {
+        McpConfig {
+            mcp_servers: names
+                .iter()
+                .map(|name| {
+                    (
+                        ServerName::from(name.to_string()),
+                        McpServerConfig::new_http(format!("https://{name}.example.com")),
+                    )
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn test_find_server_matches_a_name_ignoring_case() {
+        use pretty_assertions::assert_eq;
+
+        // Pairs where the case change is not one letter: É/é, ß/ẞ, sigma
+        let fixture = names_fixture(&["café", "Straße", "ΟΣ", "Straße-ΟΣ"]);
+
+        let actual = ["CAFÉ", "STRAẞE", "οσ", "STRAẞE-οσ"]
+            .map(|name| {
+                fixture
+                    .find_server(name)
+                    .map(|(name, server)| (name.to_string(), server.server_type().to_string()))
+            })
+            .to_vec();
+
+        let expected = vec![
+            Some(("café".to_string(), "HTTP".to_string())),
+            Some(("Straße".to_string(), "HTTP".to_string())),
+            Some(("ΟΣ".to_string(), "HTTP".to_string())),
+            Some(("Straße-ΟΣ".to_string(), "HTTP".to_string())),
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_find_server_exact_name_wins() {
+        use pretty_assertions::assert_eq;
+
+        let fixture = names_fixture(&["eu", "EU"]);
+
+        let actual = fixture.find_server("EU").map(|(name, _)| name.to_string());
+
+        let expected = Some("EU".to_string());
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_find_server_ambiguous_name_is_none() {
+        let fixture = names_fixture(&["eu", "EU"]);
+
+        let actual = fixture.find_server("eU");
+
+        assert!(actual.is_none());
+    }
+
+    #[test]
+    fn test_find_server_ambiguous_greek_theta_is_none() {
+        // Both thetas share one case fold, so the name matches both
+        let fixture = names_fixture(&["ϑ", "Θ"]);
+
+        let actual = fixture.find_server("ϴ");
+
+        assert!(actual.is_none());
+    }
+
+    #[test]
+    fn test_find_server_unknown_name_is_none() {
+        let fixture = names_fixture(&["eurocash"]);
+
+        let actual = fixture.find_server("nope");
+
+        assert!(actual.is_none());
+    }
+
+    #[test]
+    fn test_server_names_lists_configured_names() {
+        use pretty_assertions::assert_eq;
+
+        let fixture = names_fixture(&["eurocash", "memory"]);
+
+        let actual = fixture.server_names();
+
+        let expected = vec!["eurocash".to_string(), "memory".to_string()];
+        assert_eq!(actual, expected);
     }
 
     #[test]
