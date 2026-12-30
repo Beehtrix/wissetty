@@ -20,7 +20,7 @@ wissetty list tool sage      # tools of one agent
 
 In the interactive mode use `/agent`, `/sage` or `/muse`; in ZSH, Bash or PowerShell use `:agent`, `:sage` or `:muse`.
 
-The `wissetty` agent can hand parts of a task to other agents. Set `subagents = false` in the [configuration](configuration.md#agent-behaviour) to prevent this. These agents know only the text of their task, unless you turn on the experimental [forks](experimental.md#forks).
+The `wissetty` agent can hand parts of a task to other agents. Set `subagents = false` in the [configuration](configuration.md#agent-behaviour) to prevent this. These agents know only the text of their task, unless you turn on the experimental [forks](experimental/forks.md).
 
 ## Write `AGENTS.md` instructions
 
