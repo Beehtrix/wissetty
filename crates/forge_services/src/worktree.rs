@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -131,7 +132,28 @@ impl<F: GitInfra> ForgeWorktree<F> {
                 compute_hash(fs::read(&target).await?),
             ));
         }
+
+        // The rules of the new branch can differ, and then the agent would
+        // commit a copied secret
+        let ignored = self.ignored(worktree, "--exclude-standard").await?;
+        if let Some(copy) = copied.iter().find(|copy| !ignored.contains(&copy.path)) {
+            bail!(
+                "{} is listed in {INCLUDE_FILE}, but git does not ignore it in the new worktree. Commit the rule in .gitignore first, or start from a commit that has it.",
+                copy.path.display()
+            );
+        }
         Ok(copied)
+    }
+
+    /// Returns the submodules of a checkout, also those without files.
+    async fn submodules(&self, dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
+        let files = self.git(dir, &["ls-files", "-z", "--stage"]).await?;
+        Ok(files
+            .split('\0')
+            .filter(|entry| entry.starts_with("160000 "))
+            .filter_map(|entry| entry.split_once('\t'))
+            .map(|(_, path)| PathBuf::from(path))
+            .collect())
     }
 
     /// Checks the branch out into the empty directory and copies files.
@@ -149,9 +171,21 @@ impl<F: GitInfra> ForgeWorktree<F> {
     }
 
     /// Returns why the worktree should not be removed without asking.
-    async fn losses(&self, worktree: &ActiveWorktree) -> anyhow::Result<WorktreeLosses> {
+    async fn losses(
+        &self,
+        worktree: &ActiveWorktree,
+        submodules: &[PathBuf],
+    ) -> anyhow::Result<WorktreeLosses> {
         let path = &worktree.path;
-        let mut losses = WorktreeLosses::default().uncommitted(self.uncommitted(path).await?);
+        let mut losses = WorktreeLosses::default()
+            .uncommitted(self.uncommitted(path).await?)
+            .submodules(
+                submodules
+                    .iter()
+                    .filter(|submodule| path.join(submodule).join(".git").exists())
+                    .cloned()
+                    .collect::<Vec<_>>(),
+            );
 
         for copy in &worktree.copied {
             let file = path.join(&copy.path);
@@ -246,7 +280,11 @@ impl<F: GitInfra> WorktreeService for ForgeWorktree<F> {
 
     async fn discard_worktree(&self, worktree: &ActiveWorktree) -> anyhow::Result<()> {
         let main_dir = &worktree.main_dir;
-        fs::remove_dir_all(&worktree.path).await?;
+        match fs::remove_dir_all(&worktree.path).await {
+            // Git deletes the directory itself when the checkout fails
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            result => result?,
+        }
         // Git may not know the worktree if its creation failed
         let forget = [
             "worktree",
@@ -276,12 +314,14 @@ impl<F: GitInfra> WorktreeService for ForgeWorktree<F> {
             worktree.path.display()
         );
 
-        let losses = self.losses(worktree).await?;
+        let submodules = self.submodules(&worktree.path).await?;
+        let losses = self.losses(worktree, &submodules).await?;
         if !losses.is_empty() && losses != *confirmed {
             return Ok(WorktreeRemoval::Refused(losses));
         }
         let mut args = vec!["worktree", "remove"];
-        if !losses.is_empty() {
+        // Git refuses every worktree with submodules, also without any loss
+        if !losses.is_empty() || !submodules.is_empty() {
             args.push("--force");
         }
         args.push(argument(&worktree.path)?);
@@ -575,6 +615,83 @@ mod tests {
             1,
         );
         assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_copy_that_the_worktree_does_not_ignore_undoes_the_creation() {
+        let fixture = Repository::new();
+        fixture.write("app/.worktreeinclude", "token\n");
+        fixture.commit("app", "include");
+        fixture.write("app/.gitignore", "token\n");
+        fixture.write("app/token", "KEY=1");
+
+        let actual = fixture
+            .create(NewWorktree::new("feat/x"))
+            .await
+            .unwrap_err()
+            .to_string();
+
+        let expected = "token is listed in .worktreeinclude, but git does not ignore it in the new worktree. Commit the rule in .gitignore first, or start from a commit that has it.";
+        assert_eq!(actual, expected);
+        let actual = (fixture.branches(), fixture.directories());
+        let expected = ("main".to_string(), vec!["app".to_string()]);
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_failed_checkout_undoes_the_creation() {
+        let fixture = Repository::new();
+        fixture.write("app/.gitattributes", "*.bin filter=broken\n");
+        fixture.write("app/a.bin", "data");
+        fixture.commit("app", "filter");
+        fixture.git("app", &["config", "filter.broken.smudge", "false"]);
+        fixture.git("app", &["config", "filter.broken.required", "true"]);
+
+        let actual = fixture.create(NewWorktree::new("feat/x")).await.is_err();
+
+        assert!(actual);
+        let actual = (fixture.branches(), fixture.directories());
+        let expected = ("main".to_string(), vec!["app".to_string()]);
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_remove_asks_only_for_a_submodule_with_a_repository() {
+        let fixture = Repository::new();
+        fixture.write("lib/b.txt", "b\n");
+        fixture.git("lib", &["init", "-q", "-b", "main"]);
+        fixture.git("lib", &["config", "user.name", "Test"]);
+        fixture.git("lib", &["config", "user.email", "test@example.com"]);
+        fixture.git("lib", &["config", "commit.gpgsign", "false"]);
+        fixture.commit("lib", "lib");
+        let allow = ["-c", "protocol.file.allow=always", "submodule"];
+        fixture.git(
+            "app",
+            &[&allow[..], &["add", "-q", "../lib", "lib"]].concat(),
+        );
+        fixture.commit("app", "submodule");
+
+        let worktree = fixture.worktree().await;
+        let without_files = fixture.remove(&worktree).await;
+        let created = fixture.create(NewWorktree::new("feat/y")).await.unwrap();
+        fixture.git(
+            "app-feat-y",
+            &[&allow[..], &["update", "-q", "--init"]].concat(),
+        );
+        let actual = (without_files, fixture.remove(&created.worktree).await);
+
+        let losses = WorktreeLosses::default().submodules(vec![PathBuf::from("lib")]);
+        let expected = (
+            WorktreeRemoval::Removed,
+            WorktreeRemoval::Refused(losses.clone()),
+        );
+        assert_eq!(actual, expected);
+        let actual = fixture
+            .service
+            .remove_worktree(&created.worktree, &losses)
+            .await
+            .unwrap();
+        assert_eq!(actual, WorktreeRemoval::Removed);
     }
 
     #[tokio::test]

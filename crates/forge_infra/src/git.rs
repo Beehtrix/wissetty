@@ -2,6 +2,7 @@ use std::path::Path;
 use std::process::Stdio;
 
 use anyhow::Context;
+use bstr::ByteSlice;
 use forge_domain::CommandOutput;
 use tokio::process::Command;
 
@@ -35,8 +36,8 @@ pub async fn run_git(args: &[&str], dir: &Path) -> anyhow::Result<CommandOutput>
     let output = command.output().await.context("Failed to run git")?;
     Ok(CommandOutput {
         command: format!("git {}", args.join(" ")),
-        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
-        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        stdout: output.stdout.to_str_lossy().into_owned(),
+        stderr: output.stderr.to_str_lossy().into_owned(),
         exit_code: output.status.code(),
     })
 }

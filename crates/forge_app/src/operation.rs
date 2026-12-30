@@ -524,7 +524,7 @@ impl ToolOperation {
                     output.after_undo.as_deref().unwrap_or(""),
                     output.before_undo.as_deref().unwrap_or(""),
                 );
-                let content_hash = output.after_undo.as_ref().map(|s| compute_hash(s));
+                let content_hash = output.after_undo.as_ref().map(compute_hash);
 
                 *metrics = metrics.clone().insert(
                     input.path.clone(),

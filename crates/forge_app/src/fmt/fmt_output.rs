@@ -64,8 +64,12 @@ impl FormatContent for ToolOperation {
                     .sub_title(single_line(&worktree.main_dir.display().to_string()))
                     .into(),
             ),
-            ToolOperation::Worktree { output: WorktreeOutput::Kept(..) }
-            | ToolOperation::AskUser { output: UserAnswer::Cancelled | UserAnswer::Unavailable }
+            ToolOperation::Worktree { output: WorktreeOutput::Kept(worktree, _) } => Some(
+                TitleFormat::warning("Worktree kept, removing it would lose changes")
+                    .sub_title(single_line(&worktree.path.display().to_string()))
+                    .into(),
+            ),
+            ToolOperation::AskUser { output: UserAnswer::Cancelled | UserAnswer::Unavailable }
             | ToolOperation::FsRead { input: _, output: _ }
             | ToolOperation::FsRemove { input: _, output: _ }
             | ToolOperation::FsSearch { input: _, output: _ }

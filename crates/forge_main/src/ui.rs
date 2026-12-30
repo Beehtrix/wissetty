@@ -291,7 +291,8 @@ fn mcp_server_rows(config: &forge_domain::McpConfig, remote: bool) -> Vec<Select
 fn losses_on_screen(title: &str, lines: &[String], height: usize) -> String {
     // The title, the count of the others, an empty line and the question
     let visible = height.saturating_sub(6).max(1).min(lines.len());
-    let mut text = [&[title.to_string()], &lines[..visible]].concat();
+    let mut text = vec![title.to_string()];
+    text.extend(lines.iter().take(visible).cloned());
     if visible < lines.len() {
         text.push(format!(
             "  … and {} more, answer no to see the full list",
@@ -301,8 +302,8 @@ fn losses_on_screen(title: &str, lines: &[String], height: usize) -> String {
     text.join("\n")
 }
 
-/// Describes the active worktree of a conversation and the other worktrees of
-/// the repository.
+/// Describes the active worktree of a conversation and all worktrees of the
+/// repository.
 ///
 /// # Arguments
 /// * `active` - The worktree in which the agent works
@@ -323,13 +324,15 @@ fn worktree_info(active: Option<&ActiveWorktree>, listed: &[ListedWorktree]) -> 
         None => info.add_value("None, the agent works in the current directory"),
     };
 
-    info = info.add_title("OTHER WORKTREES");
-    let others = listed
-        .iter()
-        .filter(|other| active.is_none_or(|active| active.path != other.path));
-    for other in others {
-        let branch = other.branch.as_deref().unwrap_or("no branch");
-        info = info.add_value(format!("{} ({branch})", other.path.display()));
+    info = info.add_title("ALL WORKTREES OF THE REPOSITORY");
+    for worktree in listed {
+        let branch = worktree.branch.as_deref().unwrap_or("no branch");
+        let missing = if worktree.path.is_dir() {
+            ""
+        } else {
+            ", directory is missing"
+        };
+        info = info.add_value(format!("{} ({branch}{missing})", worktree.path.display()));
     }
     info
 }
@@ -5965,12 +5968,12 @@ mod tests {
     }
 
     #[test]
-    fn test_worktree_info_separates_the_active_worktree() {
+    fn test_worktree_info_lists_all_and_marks_missing_directories() {
         let fixture = ActiveWorktree::new("/no/app-feat", "feat", "/no/app");
         let listed = [
             ListedWorktree::new("/no/app").branch("main"),
             ListedWorktree::new("/no/app-feat").branch("feat"),
-            ListedWorktree::new("/no/app-old"),
+            ListedWorktree::new("/"),
         ];
 
         let actual = worktree_info(Some(&fixture), &listed).to_string();
@@ -5978,9 +5981,9 @@ mod tests {
 
         let expected = [
             ("/no/app-feat (does not exist any more", 1),
-            ("/no/app (main)", 1),
-            ("/no/app-feat (feat)", 0),
-            ("/no/app-old (no branch)", 1),
+            ("/no/app (main, directory is missing)", 1),
+            ("/no/app-feat (feat, directory is missing)", 1),
+            ("/ (no branch)", 1),
         ];
         let actual = expected.map(|(text, _)| (text, actual.matches(text).count()));
         assert_eq!(actual, expected);

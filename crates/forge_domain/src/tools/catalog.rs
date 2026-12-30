@@ -941,8 +941,9 @@ impl ToolCatalog {
             && result.output.is_interrupted()
     }
 
-    /// Returns whether a call creates or removes a worktree. Such a call must be
-    /// the only one of its message, because it changes where the others work.
+    /// Returns whether a call creates or removes a worktree. Such a call must
+    /// be the only one of its message, because it changes where the others
+    /// work.
     ///
     /// # Arguments
     /// * `tool_name` - The name of the tool as the model wrote it

@@ -24,7 +24,7 @@ use crate::error::Error;
 use crate::fmt::content::FormatContent;
 use crate::mcp_executor::McpExecutor;
 use crate::tool_executor::ToolExecutor;
-use crate::utils::format_display_path;
+use crate::utils::{format_display_path, single_line};
 use crate::{
     AgentRegistry, EnvironmentInfra, McpConfigManager, McpService, McpWait, PolicyService,
     ProviderService, Services, ToolResolver,
@@ -281,7 +281,12 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
             let tool_input = changed.unwrap_or(tool_input);
             // Before the permission check, so that the user is not asked about
             // a call that is refused anyway
-            self.tool_executor.check_worktree(&tool_input, context)?;
+            if let Err(error) = self.tool_executor.check_worktree(&tool_input, context) {
+                context
+                    .send(TitleFormat::error("Refused").sub_title(single_line(&error.to_string())))
+                    .await?;
+                return Err(error);
+            }
 
             if let Some(content) = tool_input.to_content(&env) {
                 context.send(content).await?;

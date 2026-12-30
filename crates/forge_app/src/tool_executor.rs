@@ -135,8 +135,8 @@ impl<
         context.with_metrics(|metrics| metrics.worktree = Some(worktree.clone()))
     }
 
-    /// Refuses a call that would change the main directory while the agent works
-    /// in a worktree, and any change while that worktree is missing.
+    /// Refuses a call that would change the main directory while the agent
+    /// works in a worktree, and any change while that worktree is missing.
     ///
     /// # Arguments
     /// * `tool_input` - The call, with absolute paths

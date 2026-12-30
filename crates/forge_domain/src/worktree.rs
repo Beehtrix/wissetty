@@ -119,6 +119,9 @@ pub struct WorktreeLosses {
     pub commit: Option<String>,
     /// Branch of the worktree if it is not the one it was created with
     pub other_branch: Option<String>,
+    /// Submodules with a repository of their own in the worktree, which is
+    /// deleted with all its commits
+    pub submodules: Vec<PathBuf>,
 }
 
 impl WorktreeLosses {
@@ -127,7 +130,8 @@ impl WorktreeLosses {
         *self == Self::default()
     }
 
-    /// Returns one line for each thing that is lost.
+    /// Returns one line for each thing that is lost. Changed files come last,
+    /// because there can be many and a caller may shorten the list.
     pub fn lines(&self) -> Vec<String> {
         let copies = self
             .changed_copies
@@ -141,12 +145,17 @@ impl WorktreeLosses {
             .other_branch
             .iter()
             .map(|branch| format!("the worktree is now on another branch: {branch}"));
-        self.uncommitted
-            .iter()
-            .cloned()
-            .chain(copies)
+        let submodules = self.submodules.iter().map(|path| {
+            format!(
+                "submodule with the commits that were not pushed: {}",
+                path.display()
+            )
+        });
+        submodules
             .chain(commit)
             .chain(other_branch)
+            .chain(copies)
+            .chain(self.uncommitted.iter().cloned())
             .collect()
     }
 }
@@ -192,17 +201,19 @@ mod tests {
             .uncommitted(vec!["?? new.txt".to_string()])
             .changed_copies(vec![PathBuf::from(".env")])
             .commit("abc123")
-            .other_branch("fix/b");
+            .other_branch("fix/b")
+            .submodules(vec![PathBuf::from("lib")]);
 
         let actual = (fixture.is_empty(), fixture.lines());
 
         let expected = (
             false,
             vec![
-                "?? new.txt".to_string(),
-                "changed copy: .env".to_string(),
+                "submodule with the commits that were not pushed: lib".to_string(),
                 "commit without a branch: abc123".to_string(),
                 "the worktree is now on another branch: fix/b".to_string(),
+                "changed copy: .env".to_string(),
+                "?? new.txt".to_string(),
             ],
         );
         assert_eq!(actual, expected);

@@ -394,7 +394,7 @@ fn hook_hash(hook: &CommandHook) -> String {
         hook.timeout().as_secs(),
         hook.on_failure().to_string(),
     ]);
-    compute_hash(&content.to_string())
+    compute_hash(content.to_string())
 }
 
 /// Returns the number of hooks and their events, for the trust question.

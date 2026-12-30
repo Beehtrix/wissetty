@@ -675,6 +675,24 @@ fn test_agent_removes_only_a_worktree_without_losses() {
 }
 
 #[test]
+fn test_user_sees_what_was_refused() {
+    let fixture = Session::new().unwrap();
+    fixture.prompt(vec![create(), write("new.txt")]);
+    *fixture.provider.script.lock().unwrap() = vec![
+        Reply::Calls(vec![write(fixture.main().join("absolute.txt"))]),
+        Reply::Calls(vec![remove_worktree()]),
+        Reply::Text("Done"),
+    ];
+
+    let actual = fixture
+        .run(&["--conversation-id", &fixture.id, "-p", "Go on"])
+        .unwrap();
+
+    assert!(actual.contains("Refused"), "{actual}");
+    assert!(actual.contains("Worktree kept"), "{actual}");
+}
+
+#[test]
 fn test_leave_works_after_the_experiment_is_turned_off() {
     let fixture = Session::new().unwrap();
     fixture.create();
