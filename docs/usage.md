@@ -175,9 +175,27 @@ Review @[app/[locale]/page.tsx]
 - `.png`, `.jpg`, `.jpeg` and `.webp` files are sent as images. The model must support images.
 - Other binary files, such as PDF and Word documents, cannot be attached.
 - If a path does not exist, the prompt is not sent and the error names every missing path. Correct the paths and send it again.
-- If you paste or drop the absolute path of an existing file into a prompt, Wissetty adds the `@[…]` for you, except in PowerShell. A pasted text of several lines or more than 512 bytes, such as a log, stays as it is, so its paths are not attached.
+- If you paste or drop the absolute path of an existing file into a prompt, Wissetty adds the `@[…]` for you, except in PowerShell. A pasted text of several lines or more than 512 bytes, such as a log, stays as it is, so its paths are not attached. In the interactive mode, a [longer text](#paste-long-texts) appears as a placeholder.
 
 You do not have to attach everything. The agent can search and read files on its own.
+
+## Paste long texts
+
+In the interactive mode, a pasted text of more than 10 lines or more than 1000 characters appears as a placeholder, such as `[Pasted text #1, 120 lines]`. Spaces and empty lines at its start and end do not count. The agent gets the complete text at its place. Shorter texts stay visible. The shell plugins, Windows consoles and the input for messages while the agent works show every text as it is.
+
+- Several pastes in one prompt get different numbers. You can write text before, between and after them.
+- To leave a pasted text out, delete its placeholder. If you change only a part of it, the agent gets the changed placeholder and no pasted text. A placeholder that you type yourself stays normal text.
+- A prompt that starts with a placeholder is always a message, also if the pasted text starts with `!`, `/` or `:`.
+- `/edit` with a placeholder opens the editor with the complete text, without the spaces and empty lines at its start and end.
+- The history contains the complete text, so a recalled prompt shows it instead of the placeholder.
+
+Known limits:
+
+- **A recalled text can run as a command.** After a restart, or if you change it, a text from the history or from `/edit` is like typed text. If it starts with `!`, Wissetty runs it as a shell command, and `/` or `:` can start a Wissetty command. Write a word before such a text. Spaces and empty lines at its start and end are removed, and paths of existing files in it can be attached, which stops the prompt if a file cannot be attached, such as a PDF.
+- If you recall a `/edit` line with a long text, the editor opens it without its line breaks. If the text starts with `-`, the line can be sent as a message instead.
+- `@[path]` in a pasted text attaches the file.
+- Escape sequences in a pasted text, such as colors, are removed, but parts of them can stay. After an escape character, digits can be lost too. Some other control characters are changed or act as keys, such as Ctrl+C.
+- A copy of a visible placeholder that you paste into the same prompt stands for the pasted text too.
 
 ## Undo file changes
 
