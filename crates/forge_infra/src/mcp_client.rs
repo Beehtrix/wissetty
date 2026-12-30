@@ -790,24 +790,38 @@ async fn authorize(
     let mut buf = vec![0u8; 4096];
     let n = stream.read(&mut buf).await?;
     let request = buf.get(..n).unwrap_or(&[]).to_str_lossy();
-    let callback = OAuthCallback::from_request(&request)?;
 
-    // Send styled response
-    let body = r#"<!doctype html><html><head><title>Wissetty - Authorization Successful</title></head><body style="font-family:-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#111827;color:#f9fafb;"><div style="text-align:center;"><h1>Authorization Successful</h1><p style="color:#d1d5db;">You can close this window and return to Wissetty.</p></div><script>setTimeout(()=>window.close(),2000)</script></body></html>"#;
-    let resp = format!(
-        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-        body.len(),
-        body
-    );
-    let _ = stream.write_all(resp.as_bytes()).await;
+    let result = finish_login(&session, &request, server_url, env).await;
 
-    // Exchange code for tokens
+    // Answer only now, so that the browser shows how the login ended
+    let _ = stream
+        .write_all(callback_response(result.is_ok()).as_bytes())
+        .await;
+
+    result
+}
+
+/// Exchanges the code of the callback for tokens and saves them.
+///
+/// # Arguments
+/// * `request` - The raw HTTP request of the browser
+///
+/// # Errors
+/// Returns an error if the callback reports one or is incomplete, if the
+/// server refuses the code, or if the credentials cannot be saved.
+async fn finish_login(
+    session: &AuthorizationSession,
+    request: &str,
+    server_url: &str,
+    env: &Environment,
+) -> anyhow::Result<()> {
+    let callback = OAuthCallback::from_request(request)?;
+
     session
         .handle_callback_with_issuer(&callback.code, &callback.state, callback.issuer.as_deref())
         .await
         .context("Failed to exchange authorization code")?;
 
-    // Save credentials
     let credentials = session
         .get_credentials()
         .await
@@ -818,9 +832,35 @@ async fn authorize(
     save_store
         .save(stored)
         .await
-        .context("Failed to save credentials")?;
+        .context("Failed to save credentials")
+}
 
-    Ok(())
+/// Returns the HTTP response that tells the browser how the login ended. The
+/// page has no details of an error, because they can contain text from the
+/// server.
+fn callback_response(success: bool) -> String {
+    let (status, title, text, script) = if success {
+        (
+            "200 OK",
+            "Authorization Successful",
+            "You can close this window and return to Wissetty.",
+            "<script>setTimeout(()=>window.close(),2000)</script>",
+        )
+    } else {
+        (
+            "400 Bad Request",
+            "Authorization Failed",
+            "Return to Wissetty to see the reason.",
+            "",
+        )
+    };
+    let body = format!(
+        r#"<!doctype html><html><head><title>Wissetty - {title}</title></head><body style="font-family:-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#111827;color:#f9fafb;"><div style="text-align:center;"><h1>{title}</h1><p style="color:#d1d5db;">{text}</p></div>{script}</body></html>"#
+    );
+    format!(
+        "HTTP/1.1 {status}\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
 }
 
 /// Remove stored OAuth credentials for a specific MCP server.
@@ -1411,6 +1451,81 @@ mod tests {
 
         let actual = (after_login, after_refresh);
         let expected = (greeting(), greeting());
+        assert_eq!(actual, expected);
+    }
+
+    /// Runs a login in which the browser returns with `query`. Returns whether
+    /// the login worked, and the status and heading of the page in the browser.
+    async fn login_page_fixture(
+        query: &str,
+        token_answer: HttpAnswer,
+        env: &Environment,
+    ) -> anyhow::Result<(bool, u16, String)> {
+        let (url, _) = http_server_fixture(move |url, request| {
+            if request.starts_with("POST /token") {
+                token_answer.clone()
+            } else {
+                oauth_answer(url, request)
+            }
+        })
+        .await?;
+        let oauth = McpOAuthConfig::default().redirect_uri(redirect_uri_fixture().await);
+
+        let mut browser = None;
+        let result = authorize(&url, &oauth, env, |auth_url| {
+            let auth_url: url::Url = auth_url.parse().unwrap();
+            let params: BTreeMap<String, String> = auth_url.query_pairs().into_owned().collect();
+            let mut callback: url::Url = params.get("redirect_uri").unwrap().parse().unwrap();
+            callback.set_query(Some(query));
+            callback
+                .query_pairs_mut()
+                .append_pair("state", params.get("state").unwrap());
+            browser = Some(tokio::spawn(reqwest::get(callback)));
+        })
+        .await;
+
+        let response = browser.context("The browser was not opened")?.await??;
+        let status = response.status().as_u16();
+        let page = response.text().await?;
+        let heading = page
+            .split_once("<h1>")
+            .and_then(|(_, rest)| rest.split_once("</h1>"))
+            .map(|(heading, _)| heading.to_string())
+            .context("The page has no heading")?;
+        Ok((result.is_ok(), status, heading))
+    }
+
+    #[tokio::test]
+    async fn test_browser_shows_how_the_login_ended() {
+        let dir = TempDir::new().unwrap();
+        let env = env_fixture(&dir);
+        // A directory in place of the file makes saving fail
+        let broken = TempDir::new().unwrap();
+        std::fs::create_dir(broken.path().join(".mcp-credentials.json")).unwrap();
+        let token = || oauth_answer("", "POST /token HTTP/1.1");
+        let refused = json_answer(
+            "400 Bad Request",
+            serde_json::json!({"error": "invalid_grant"}),
+        );
+
+        let actual = [
+            login_page_fixture("code=x", token(), &env).await.unwrap(),
+            login_page_fixture("code=x", refused, &env).await.unwrap(),
+            login_page_fixture("error=access_denied", token(), &env)
+                .await
+                .unwrap(),
+            login_page_fixture("code=x", token(), &env_fixture(&broken))
+                .await
+                .unwrap(),
+        ];
+
+        let failed = (false, 400, "Authorization Failed".to_string());
+        let expected = [
+            (true, 200, "Authorization Successful".to_string()),
+            failed.clone(),
+            failed.clone(),
+            failed,
+        ];
         assert_eq!(actual, expected);
     }
 
