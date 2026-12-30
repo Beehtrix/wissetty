@@ -33,6 +33,7 @@ Decisions that explain why the project is the way it is, in the order in which t
 | 0027 | 2026-12-30 | [Experiments are switched in a list and end without their setting](0027-2026-12-30-end-of-an-experiment.md) | in force | [#355](https://github.com/aigentist/wissetty/issues/355) |
 | 0028 | 2026-12-30 | [Messages while the agent works open an input on a key](0028-2026-12-30-messages-while-working.md) | in force | [#299](https://github.com/aigentist/wissetty/issues/299) |
 | 0029 | 2026-12-30 | [The MCP login allows private addresses](0029-2026-12-30-mcp-login-private-addresses.md) | in force | [#368](https://github.com/aigentist/wissetty/issues/368) |
+| 0030 | 2026-12-30 | [The MCP commands pick a server without a trust question](0030-2026-12-30-mcp-commands.md) | in force | [#363](https://github.com/aigentist/wissetty/issues/363) |
 
 ## Add a record
 
