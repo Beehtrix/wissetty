@@ -98,7 +98,7 @@ wissetty mcp logout all
 
 The command also prints the login link, in case the browser does not open.
 
-After you sign in, the browser returns to port 8765 on its own computer, but Wissetty waits on the computer where it runs. If you work over SSH, forward the port before you open the link. `wissetty mcp login tracker --ssh` shows the command with the right port. Run it in a second terminal on the computer with the browser:
+After you sign in, the browser returns to port 8765, or the port of your `redirectUri`, on its own computer, but Wissetty waits on the computer where it runs. If you work over SSH, forward the port before you open the link. `wissetty mcp login tracker --ssh` shows the command with the right port. Run it in a second terminal on the computer with the browser. For the default port it is:
 
 ```bash
 ssh -N -L 8765:127.0.0.1:8765 user@host
