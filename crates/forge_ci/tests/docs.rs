@@ -316,3 +316,64 @@ fn test_provider_tables_match_the_built_in_providers() {
     expected.sort();
     assert_eq!(actual, expected);
 }
+
+/// Returns the points of release notes that link to no pull request or commit.
+/// Sections that do not describe changes are left out, so a new section is
+/// checked until it is added here.
+fn points_without_link(notes: &str) -> Vec<&str> {
+    let other = [
+        "Install",
+        "Install or update",
+        "Supported systems",
+        "What it does",
+        "Coming from ForgeCode",
+        "Known limits",
+        "Thank you",
+    ];
+    let source = "](https://github.com/aigentist/wissetty/";
+    let mut section = "";
+    prose(notes)
+        .into_iter()
+        .filter(|line| {
+            section = line.strip_prefix("## ").unwrap_or(section);
+            line.trim_start().starts_with("- ")
+                && !other.contains(&section.trim())
+                && !line.contains(&format!("{source}pull/"))
+                && !line.contains(&format!("{source}commit/"))
+        })
+        .collect()
+}
+
+#[test]
+fn test_points_without_link_are_found() {
+    let fixture = "## What is new\n\n\
+        - One ([#1](https://github.com/aigentist/wissetty/pull/1)).\n\
+        - Two ([abc](https://github.com/aigentist/wissetty/commit/abc)).\n\
+        - Three.\n\n\
+        ## Known limits\n\n- Four.\n\n## A new section\n\n- Five (#5).\n";
+
+    let actual = points_without_link(fixture);
+
+    let expected = vec!["- Three.", "- Five (#5)."];
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_release_notes_link_to_pull_requests() {
+    let fixture = fs::read_dir(root().join("docs/releases")).unwrap();
+
+    let actual: Vec<String> = fixture
+        .flat_map(|entry| {
+            let path = entry.unwrap().path();
+            let notes = fs::read_to_string(&path).unwrap();
+            let name = path.file_name().unwrap().display().to_string();
+            points_without_link(&notes)
+                .into_iter()
+                .map(|point| format!("{name}: {point}"))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+
+    let expected: Vec<String> = vec![];
+    assert_eq!(actual, expected);
+}
