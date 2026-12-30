@@ -13,8 +13,9 @@ In the interactive input, a long paste appears as `[Pasted text #1, 120 lines]`.
 ## Status
 
 - Done: analysis and a throwaway experiment with `rustyline` 19.0.0
-- Next: review of the plan, then task 1
-- Open questions: none
+- Stopped: 13 review rounds without a GO, no code
+- Next: the user decides on the open questions, then task 1
+- Open questions: may `/edit` drop blank ends of a paste, and may pastes that differ only there count as equal?
 
 ## Implementation Plan
 
@@ -61,9 +62,7 @@ In a terminal with real bracketed pastes and a local provider that records reque
 
 ## Potential Risks and Mitigations
 
-1. **A lost end marker keeps the paste open**
-   Mitigation: Ctrl+C is a signal and ends the prompt, as today; each prompt starts without an open paste
-2. **Known limits**
+1. **Known limits**
    - A copy of a placeholder from the screen, pasted into the same prompt, can become its text too.
    - The control characters of Ctrl+C, Ctrl+Z and Ctrl+\ in a paste act as signals, as today.
    - `@[path]` inside a paste is still attached, as today.
