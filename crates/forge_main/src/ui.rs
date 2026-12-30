@@ -879,7 +879,28 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                     // server the typed name points to in another scope
                     let name = forge_api::ServerName::from(rm.name);
                     if scope_config.mcp_servers.remove(&name).is_none() {
-                        anyhow::bail!(mcp_not_found(name.as_str(), &scope_config));
+                        use forge_domain::Scope::{Local, User};
+                        let (current, other, other_scope) = match scope {
+                            Local => ("local", "user", User),
+                            User => ("user", "local", Local),
+                        };
+                        // If the other file cannot be read, only the hint is
+                        // missing
+                        let hint = match self.api.read_mcp_config(Some(&other_scope)).await {
+                            Ok(config) if config.mcp_servers.contains_key(&name) => {
+                                format!("It is in the {other} configuration, use --scope {other}.")
+                            }
+                            _ if scope_config.mcp_servers.is_empty() => {
+                                "It contains no servers.".to_string()
+                            }
+                            _ => format!(
+                                "Configured servers: {}.",
+                                scope_config.server_names().join(", ")
+                            ),
+                        };
+                        anyhow::bail!(
+                            "MCP server '{name}' not found in the {current} configuration. {hint}"
+                        );
                     }
 
                     // Write back to the specific scope only
