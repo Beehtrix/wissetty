@@ -6,6 +6,8 @@ The agent works with the rights of your user account. It can read and change eve
 
 The `fetch` tool, which `sage` and `muse` have too, also reaches `localhost`, your local network and the metadata service of a cloud machine (`169.254.169.254`). To rule this out, run Wissetty where these addresses cannot be reached.
 
+An MCP server that you sign in to names the server that handles the login. This can be an address in your local network, and Wissetty then [sends OAuth requests there](mcp.md#authenticate-with-oauth). Sign in only to servers you trust.
+
 Ways to limit the risk:
 
 - Keep your work in Git and review the changes before you commit.

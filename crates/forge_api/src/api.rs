@@ -242,8 +242,9 @@ pub trait API: Sync + Send {
     ) -> Result<BoxStream<'static, Result<serde_json::Value, anyhow::Error>>>;
 
     /// Authenticate with an MCP server via OAuth flow, using the OAuth settings
-    /// of the server if it has any
-    async fn mcp_auth(&self, server: &McpHttpServer) -> Result<()>;
+    /// of the server if it has any. With `ssh`, it also shows how to forward
+    /// the callback port over SSH.
+    async fn mcp_auth(&self, server: &McpHttpServer, ssh: bool) -> Result<()>;
 
     /// Remove stored OAuth credentials for an MCP server (or all servers)
     async fn mcp_logout(&self, server_url: Option<&str>) -> Result<()>;

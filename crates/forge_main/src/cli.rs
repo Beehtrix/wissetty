@@ -580,6 +580,10 @@ pub struct McpShowArgs {
 pub struct McpAuthArgs {
     /// Name of the MCP server to authenticate with.
     pub name: String,
+
+    /// Show the command that forwards the callback port, for a login over SSH.
+    #[arg(long)]
+    pub ssh: bool,
 }
 
 #[derive(Parser, Debug, Clone)]
@@ -1474,6 +1478,23 @@ mod tests {
             _ => false,
         };
         let expected = true;
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_mcp_login_shows_the_ssh_command_only_on_request() {
+        let fixture = [
+            vec!["wissetty", "mcp", "login", "tracker"],
+            vec!["wissetty", "mcp", "login", "tracker", "--ssh"],
+        ];
+        let actual = fixture.map(|args| match Cli::parse_from(args).subcommands {
+            Some(TopLevelCommand::Mcp(McpCommandGroup {
+                command: McpCommand::Login(args),
+                ..
+            })) => Some(args.ssh),
+            _ => None,
+        });
+        let expected = [Some(false), Some(true)];
         assert_eq!(actual, expected);
     }
 

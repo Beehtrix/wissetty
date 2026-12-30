@@ -96,6 +96,16 @@ wissetty mcp logout tracker
 wissetty mcp logout all
 ```
 
+The command also prints the login link, in case the browser does not open.
+
+After you sign in, the browser returns to port 8765 on its own computer, but Wissetty waits on the computer where it runs. If you work over SSH, forward the port before you open the link. `wissetty mcp login tracker --ssh` shows the command with the right port. Run it in a second terminal on the computer with the browser:
+
+```bash
+ssh -N -L 8765:127.0.0.1:8765 user@host
+```
+
+Without forwarding, the browser shows an error page after the login. Copy its complete address and run `curl '<address>'` on the remote computer while `mcp login` still waits, at most 5 minutes.
+
 Most servers need no settings. For a server that requires a registered client, use an `oauth` object:
 
 ```json
@@ -118,9 +128,11 @@ Most servers need no settings. For a server that requires a registered client, u
 | `clientId`, `clientSecret` | Registered client. A secret needs an ID. |
 | `scopes` | Permissions to request |
 | `authUrl`, `tokenUrl` | Addresses, if the server does not announce them |
-| `redirectUri` | Local callback address, default `http://127.0.0.1:8765/callback`. It must start with `http://` and name `localhost` or a loopback IP address. |
+| `redirectUri` | Local callback address, default `http://127.0.0.1:8765/callback`. It must start with `http://` and name `localhost` or a loopback IP address. For a registered client, use the address exactly as it is registered: a provider can treat `localhost` and `127.0.0.1` as different, as Microsoft Entra ID does. |
 
 The `headers` of the server are sent with OAuth too, except `Authorization`, because the token of the login takes its place.
+
+The server and its authorization server may have private addresses, as in a company network. On a direct connection, Wissetty sends no OAuth requests to addresses of your own machine or to link-local addresses such as `169.254.169.254`, unless the URL of the server itself names such an address. A proxy decides for itself which addresses it reaches.
 
 Set `"oauth": false` to turn OAuth off for a server. `"oauth": true` is the same as leaving the field out: Wissetty detects whether the server needs a login. Tokens are saved in `.mcp-credentials.json` in the data directory.
 
