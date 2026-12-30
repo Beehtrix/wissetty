@@ -183,7 +183,7 @@
   {
     "name": "type: experimental",
     "color": "FA1DD4",
-    "description": "Experimental feature that is off by default, see docs/experimental.md."
+    "description": "Experimental feature that is off by default, see docs/experimental."
   },
   {
     "name": "type: performance",

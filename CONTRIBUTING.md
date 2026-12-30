@@ -44,7 +44,7 @@ Review snapshot changes with `cargo insta review` before you commit them.
   Do not add a scope such as `fix(zsh)`. Name the affected part in the description. Only Dependabot uses a scope, `chore(deps)`.
 - Fill in the sections of the template in the description and keep their headings and order. Remove the optional ones that you do not need. Coding agents use the skill `create-pull-request`.
 - Three labels change the draft: `type: security` moves a pull request to the Security section, `type: experimental` moves a `feat` to the Experimental section, and `release: skip changelog` leaves a pull request out.
-- A feature that is not finished can be merged as an experiment: off by default, with its own setting and a section in [Experimental features](docs/experimental.md). Give its issue and its pull request the label `type: experimental`.
+- A feature that is not finished can be merged as an experiment: off by default, with its own setting and a page in [Experimental features](docs/experimental/README.md). Give its issue and its pull request the label `type: experimental`.
 - Keep one topic per pull request and add tests for behaviour changes.
 - The Title check fails when the title does not have the form `type: description` or a section of the description is missing, empty or unknown. The pull request cannot be merged then. Edit it, and the check runs again.
 - Update the matching page in `docs/` in the same pull request when users can see the change. `AGENTS.md` lists which page covers what.

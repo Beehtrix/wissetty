@@ -137,16 +137,16 @@ A change that users can see must update the matching page in `docs/` in the same
 | Agents, skills and custom commands | `docs/customization.md` |
 | MCP | `docs/mcp.md` |
 | Permissions, stored data and data sent out | `docs/security-and-privacy.md` |
-| Experimental features | `docs/experimental.md` |
+| Experimental features | a page for each in `docs/experimental/` |
 | A new, renamed or removed page | `docs/README.md` |
 
 - Update other pages when the change makes them wrong, for example `docs/usage.md` or `docs/troubleshooting.md`.
 - Change `README.md` only when installation, the quickstart or the main features change. Keep it short and link to `docs/`.
 - Write in English and check every statement against the code.
 - Describe each topic on one page and link to it from the others.
-- An experimental feature is off by default and has its own setting. Describe it only in `docs/experimental.md`, with a row in the table there, and give its issue and pull request the label `type: experimental`. When it is no longer an experiment, move its section to the matching page.
+- An experimental feature is off by default and has its own setting. Describe it completely on its own page in `docs/experimental/`: what it does, how to turn it on, examples and limits. Add a row to the table in `docs/experimental/README.md`, and give its issue and pull request the label `type: experimental`. When it is no longer an experiment, move the content to the matching page in `docs/` and remove its page and row.
 - Start each page with one `# ` title and use relative links between pages.
-- Add changes that users notice to the notes of the next release in `docs/releases/`, if that file exists. The draft release on GitHub shows this file after the merge. Put experimental features there under their own heading `**Experimental (off by default)**` with a link to `docs/experimental.md`.
+- Add changes that users notice to the notes of the next release in `docs/releases/`, if that file exists. The draft release on GitHub shows this file after the merge. Put experimental features there under their own heading `**Experimental (off by default)**` with a link to the page of each.
 
 ## Plans
 

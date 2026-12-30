@@ -145,7 +145,7 @@ Hands work to another agent, which runs in its own context and returns its resul
 
 Which agents an agent can call is decided by its `tools` field: the [ID of another agent](customization.md#define-an-agent) listed there becomes a tool. The built-in `wissetty` agent receives `task` when [`subagents = true`](configuration.md#agent-behaviour) in the configuration.
 
-With the experimental [forks](experimental.md#forks), `task` can also start agents that know the conversation so far.
+With the experimental [forks](experimental/forks.md), `task` can also start agents that know the conversation so far.
 
 ### Tools of MCP servers
 

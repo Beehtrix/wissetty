@@ -60,7 +60,7 @@ Never invent what the user experienced, tried or needs, even when a template ask
 ## 5. Write the draft
 
 - Follow the template. In a YAML form, every field with a `label` becomes a heading `### <label>` in the same order, and for a `dropdown` use one of its `options`. Leave out optional fields that have nothing to say. Tick a checkbox only when it is true; ask the user before you promise something in their name.
-- Use the title prefix and the labels of the template. For a bug, propose a `severity:` label when the impact is clear, and tell the user the reason. Add `type: experimental` when the issue is about a feature in `docs/experimental.md`.
+- Use the title prefix and the labels of the template. For a bug, propose a `severity:` label when the impact is clear, and tell the user the reason. Add `type: experimental` when the issue is about a feature in `docs/experimental/`.
 - Put acceptance criteria and what is out of scope of a feature under `Proposed Solution (User Experience)`.
 - The title names the visible problem or result, not the suspected cause.
 - Separate what you observed from what you concluded. If something was only read in the code or not tested, say so under `Not verified`.
