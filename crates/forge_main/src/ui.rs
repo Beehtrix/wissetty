@@ -342,6 +342,23 @@ fn mcp_not_found(name: &str, config: &forge_domain::McpConfig) -> String {
     }
 }
 
+/// Explains why a server is not among the trusted ones.
+///
+/// # Arguments
+///
+/// * `name` - Name as the user typed it
+/// * `all` - All servers, including those of a project file that is not
+///   accepted
+fn mcp_not_usable(name: &str, all: &forge_domain::McpConfig) -> String {
+    match all.find_server(name) {
+        Some((name, _)) => format!(
+            "MCP server '{name}' is defined in the .mcp.json of this project, \
+             which is not accepted, so it is not used."
+        ),
+        None => mcp_not_found(name, all),
+    }
+}
+
 pub struct UI<A: ConsoleWriter, F: Fn(ForgeConfig) -> Result<A>> {
     markdown: MarkdownFormat,
     state: UIState,
@@ -1365,7 +1382,9 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
     /// Uses the API layer which delegates to rmcp's OAuth state machine
     /// for metadata discovery, dynamic registration, PKCE, and token exchange.
     async fn handle_mcp_login(&mut self, name: &str, ssh: bool) -> anyhow::Result<()> {
-        let config = self.api.read_mcp_config(None).await?;
+        // The definition decides where the login and its secrets go, so a
+        // project file counts only after the user accepted it
+        let config = self.api.read_trusted_mcp_config().await?;
         let server = config.find_server(name);
 
         match server {
@@ -1410,7 +1429,10 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
             Some(_) => anyhow::bail!(
                 "MCP server '{name}' is not an HTTP server (OAuth only applies to HTTP servers)"
             ),
-            None => anyhow::bail!(mcp_not_found(name, &config)),
+            None => {
+                let all = self.api.read_mcp_config(None).await?;
+                anyhow::bail!(mcp_not_usable(name, &all))
+            }
         }
         Ok(())
     }
@@ -1421,10 +1443,13 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
     /// or all servers if "all" is specified.
     /// Automatically reloads MCPs after logout to reflect auth state change.
     async fn handle_mcp_logout(&mut self, name: &str) -> anyhow::Result<()> {
-        let config = self.api.read_mcp_config(None).await?;
+        // As for the login, otherwise a project file could keep the user signed
+        // in to the user's server of the same name
+        let config = self.api.read_trusted_mcp_config().await?;
 
         // A server named "all" or a case variant of it wins over the bulk
-        // logout
+        // logout, but not one of a project file that is not accepted: such a
+        // file must not stop the user from signing out everywhere
         let is_all = name == "all"
             && !config
                 .mcp_servers
@@ -1453,7 +1478,8 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                     return Ok(());
                 }
                 None => {
-                    self.writeln_title(TitleFormat::error(mcp_not_found(name, &config)))?;
+                    let all = self.api.read_mcp_config(None).await?;
+                    self.writeln_title(TitleFormat::error(mcp_not_usable(name, &all)))?;
                     return Ok(());
                 }
             }
@@ -5585,6 +5611,26 @@ mod tests {
         let actual = filter_skills(fixture.clone(), false);
 
         assert_eq!(actual, fixture);
+    }
+
+    #[test]
+    fn test_mcp_not_usable_tells_a_project_server_from_an_unknown_one() {
+        let fixture = forge_domain::McpConfig {
+            mcp_servers: std::collections::BTreeMap::from([(
+                "Tracker".to_string().into(),
+                forge_domain::McpServerConfig::new_http("https://example.com/mcp"),
+            )]),
+        };
+
+        let actual = ["tracker", "nope"].map(|name| mcp_not_usable(name, &fixture));
+
+        let expected = [
+            "MCP server 'Tracker' is defined in the .mcp.json of this project, \
+             which is not accepted, so it is not used."
+                .to_string(),
+            mcp_not_found("nope", &fixture),
+        ];
+        assert_eq!(actual, expected);
     }
 
     #[test]
