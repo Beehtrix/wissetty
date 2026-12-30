@@ -472,7 +472,7 @@ fn test_notice_about_migrated_keys_is_not_part_of_stdout() {
 }
 
 #[test]
-fn test_failed_mcp_login_names_the_cause() {
+fn test_failed_mcp_login_names_the_cause_and_fails() {
     let fixture = tempfile::tempdir().unwrap();
     fixture_config(fixture.path()).unwrap();
     // Nothing listens at the port of a closed listener
@@ -480,23 +480,36 @@ fn test_failed_mcp_login_names_the_cause() {
         .unwrap()
         .local_addr()
         .unwrap();
+    // Tests run at the same time, so the default callback port may be in use
+    let port = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
     std::fs::write(
         fixture.path().join(".mcp.json"),
-        format!(r#"{{"mcpServers":{{"internal":{{"url":"http://{address}/mcp"}}}}}}"#),
+        format!(
+            r#"{{"mcpServers":{{"internal":{{"url":"http://{address}/mcp","oauth":{{"redirectUri":"http://127.0.0.1:{port}/callback"}}}},"local":{{"command":"true"}}}}}}"#
+        ),
     )
     .unwrap();
     let proxy = RecordingProxy::start().unwrap();
 
-    let output = command(&["mcp", "login", "internal"], fixture.path(), &proxy)
-        .env("NO_PROXY", "127.0.0.1")
-        .stdin(Stdio::null())
-        .output()
-        .unwrap();
+    let actual = [
+        ("internal", "Connection refused"),
+        ("local", "is not an HTTP server"),
+        ("missing", "not found"),
+    ]
+    .map(|(name, cause)| {
+        let output = command(&["mcp", "login", name], fixture.path(), &proxy)
+            .env("NO_PROXY", "127.0.0.1")
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        (name, output.status.code(), stderr.contains(cause))
+    });
 
-    let actual = format!(
-        "{}{}",
-        String::from_utf8(output.stdout).unwrap(),
-        String::from_utf8(output.stderr).unwrap()
-    );
-    assert!(actual.contains("Connection refused"), "{actual}");
+    let expected = ["internal", "local", "missing"].map(|name| (name, Some(1), true));
+    assert_eq!(actual, expected);
 }

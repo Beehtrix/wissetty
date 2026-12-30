@@ -1385,43 +1385,32 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                 let _ = self.api.mcp_logout(Some(&http.url)).await;
 
                 // Run the OAuth flow (opens browser, waits for callback)
-                match self.api.mcp_auth(http, ssh).await {
+                self.api
+                    .mcp_auth(http, ssh)
+                    .await
+                    .with_context(|| format!("Authentication with MCP server '{name}' failed"))?;
+                self.writeln_title(TitleFormat::info(format!(
+                    "Successfully authenticated with MCP server '{name}'"
+                )))?;
+
+                // Reload MCP to reconnect with new credentials. The login
+                // itself is complete, so an error here does not fail it.
+                self.spinner.start(Some("Reloading MCPs"))?;
+                match self.api.reload_mcp().await {
                     Ok(()) => {
-                        self.writeln_title(TitleFormat::info(format!(
-                            "Successfully authenticated with MCP server '{}'",
-                            name
-                        )))?;
-                        // Reload MCP to reconnect with new credentials
-                        self.spinner.start(Some("Reloading MCPs"))?;
-                        match self.api.reload_mcp().await {
-                            Ok(()) => {
-                                self.writeln_title(TitleFormat::info("MCP reloaded"))?;
-                            }
-                            Err(e) => {
-                                self.writeln_title(TitleFormat::error(format!(
-                                    "MCP reload failed: {:#}",
-                                    e
-                                )))?;
-                            }
-                        }
+                        self.writeln_title(TitleFormat::info("MCP reloaded"))?;
                     }
                     Err(e) => {
                         self.writeln_title(TitleFormat::error(format!(
-                            "Authentication with MCP server '{}' failed: {:#}",
-                            name, e
+                            "MCP reload failed: {e:#}"
                         )))?;
                     }
                 }
             }
-            Some(_) => {
-                self.writeln_title(TitleFormat::error(format!(
-                    "MCP server '{}' is not an HTTP server (OAuth only applies to HTTP servers)",
-                    name
-                )))?;
-            }
-            None => {
-                self.writeln_title(TitleFormat::error(mcp_not_found(name, &config)))?;
-            }
+            Some(_) => anyhow::bail!(
+                "MCP server '{name}' is not an HTTP server (OAuth only applies to HTTP servers)"
+            ),
+            None => anyhow::bail!(mcp_not_found(name, &config)),
         }
         Ok(())
     }
