@@ -30,16 +30,13 @@ In the interactive input, a long paste appears as `[Pasted text #1, 120 lines]`,
 - [ ] 3. Replace the placeholders when the line is sent (`normalize_result_text`, `editor.rs:191`)
   - Extend `LongPastes::wrap`: long visible texts stay as they are, then placeholders become their text, and only the rest gets `@[...]` around paths. The inserted text is not searched again, so a placeholder inside a paste stays text.
   - The line is trimmed before the replacement, so the pasted text keeps its spaces and line breaks at the ends.
-  - A line that starts with a placeholder is a message, never a command: a log that starts with `/`, `:` or `!` must not run anything.
+  - A line that starts with a placeholder is a message, never a command: a log that starts with `/`, `:` or `!` must not run anything. The same holds when the complete text comes back from the history or from `/edit` in the same session, because the text is still remembered.
   - The history already stores this result, so it holds the complete text.
   - Tests: text around two pastes, a changed and an unknown placeholder, a placeholder inside a paste, paths inside and outside, a paste that starts with `!`.
 - [ ] 4. Keep the line breaks of `/edit <text>` (`crates/forge_main/src/model.rs:451`, `:655`)
   - `parse` splits the text at whitespace and `ui.rs` joins it with spaces, so a paste would lose its lines. Take the text after the command instead, and accept a text that starts with a hyphen, such as a diff.
   - Test: `/edit` with several lines and with a leading hyphen.
-- [ ] 5. Do not show a long history hint (`hint`, `editor.rs:322`)
-  - Without this, the first letter of an earlier prompt shows its complete paste as a grey hint and fills the screen again. Leave out hints above the limit of task 2.
-  - Test: a long entry gives no hint, a short one does.
-- [ ] 6. Describe the placeholder and its limit in `docs/usage.md`, then run all checks and the trial below
+- [ ] 5. Describe the placeholder and its limit in `docs/usage.md`, then run all checks and the trial below
 
 ## Verification Criteria
 
@@ -64,13 +61,15 @@ In a terminal with real bracketed pastes and a local provider that records reque
 2. **Ctrl+C or a lost end marker leaves a paste open**
    Mitigation: each prompt starts without an open paste
 3. **Known limits**
-   - Someone who types a placeholder exactly like one of the same prompt gets its text.
+   - Someone who types a placeholder exactly like one that is pasted in the same prompt gets its text; without such a paste it stays text.
    - `@[path]` inside a paste is still attached, as today.
-   - A recalled prompt that starts with `/`, `:` or `!` is read as a command, as today, and after a restart its paths are attached.
-   - Escape sequences inside a paste are dropped, as today.
+   - After a restart, a recalled prompt is like typed text, as today: `/`, `:` or `!` at its start is a command, and its paths are attached.
+   - Spaces and empty lines at the very start and end of a prompt are lost on recall and in `/edit`, as today.
+   - Escape sequences inside a paste are dropped, as today. Backspace, DEL and the controls U+0080 to U+009F are dropped too, because `rustyline` does not tell them apart as keys. Text rarely has them, and common terminals remove the first two.
 
 ## Alternative Approaches
 
-1. Insert the text and replace it at the next key: the long text would stay on the screen until then
-2. Draw the placeholder with the `Highlighter`: `rustyline` calculates the cursor from the real line, so it would be wrong
-3. Mark placeholders with an invisible character to tell them from typed text: some terminals show such characters, and the case is rare
+1. Change the pasted text between reading and inserting: `rustyline` has no such hook (`read_pasted_text` is called inside `keymap.rs:1095`), so this needs a fork
+2. Insert the text and replace it at the next key: the long text would stay on the screen until then
+3. Draw the placeholder with the `Highlighter`: `rustyline` calculates the cursor from the real line, so it would be wrong
+4. Mark placeholders with an invisible character to tell them from typed text: some terminals show such characters, and the case is rare
