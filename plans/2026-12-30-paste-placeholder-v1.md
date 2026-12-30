@@ -8,13 +8,15 @@ In the interactive input, a long paste appears as `[Pasted text #1, 120 lines]`,
 
 - The shell plugins and pasted images (#386), as in the issue.
 - The input for messages while the agent works: it is another widget (`crates/forge_main/src/live_input.rs`).
-- Windows consoles: `rustyline` gets no bracketed paste there (`src/tty/windows.rs`), so the text stays visible as today.
+- Windows consoles: `rustyline` gets no bracketed paste there (`src/tty/windows.rs`).
 
 ## Status
 
 - Done: analysis and a throwaway experiment with `rustyline` 19.0.0
-- Next: task 1
-- Open questions: none
+- Stopped before task 1: three reviews by Codex ended without GO; the user decides
+- Open questions:
+  - Is it acceptable that `ESC` with a digit or `-` in a paste drops the digits after it (`keymap.rs:481`)? Confirmed in the experiment; colour codes such as `ESC [31m` are not affected. The alternative is a fork of `rustyline`.
+  - Is a recalled or edited paste treated like typed text after a restart, as today, or must the history store that it is a message? The line break of task 3 misses a paste with a tab or space before `!`, and changes Alt+Enter before a command.
 
 ## Implementation Plan
 
@@ -51,7 +53,7 @@ In a terminal with real bracketed pastes and a local provider that records reque
 ## Decisions
 
 - **Collect the keys instead of changing `rustyline`:** its own handling of `BracketedPasteStart` reads and inserts the text in one step without a way to change it. The experiment confirmed the handler for `Event::Any`: 50 lines with tabs, control characters and emoji arrived unchanged, and cursor keys, undo, Ctrl+W, Ctrl+Y and Ctrl+R still worked.
-- **A placeholder is plain text:** undo and moving it with Ctrl+W and Ctrl+Y need no extra code.
+- **A placeholder is plain text:** undo and moving it need no extra code.
 - **Commands are read from what the user sees**, except for a visible paste, which works as today. A `/`, `:` or `!` that the user types before a placeholder makes a command, as it does before a visible paste today.
 
 ## Potential Risks and Mitigations
@@ -65,7 +67,7 @@ In a terminal with real bracketed pastes and a local provider that records reque
    - `@[path]` inside a paste is still attached, as today.
    - After a restart, the paths of a recalled paste are attached, as today.
    - Spaces and empty lines at the very start and end of a prompt are lost on recall and in `/edit`, as today.
-   - Escape sequences inside a paste are dropped, as today. DEL arrives as backspace and the controls U+0080 to U+009F are dropped, because `rustyline` does not tell them apart as keys. Pasted text rarely has them.
+   - Escape sequences inside a paste are dropped, as today. DEL arrives as backspace and the controls U+0080 to U+009F are dropped, because `rustyline` does not tell them apart as keys.
 
 ## Alternative Approaches
 
