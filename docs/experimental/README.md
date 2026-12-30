@@ -13,6 +13,7 @@ Each experiment has its own page with its setting, examples and limits.
 | Experiment | What it does | Setting |
 | --- | --- | --- |
 | [Forks](forks.md) | Subagents that know the conversation so far | `fork_subagent` |
+| [Questions during the work](questions.md) | The agent asks you a question and continues with your answer | `ask_user` |
 
 ## Turn an experiment on or off
 

@@ -82,6 +82,7 @@ max_attempts = 5
 | `subagents` | `true` | Let the agent delegate work to other agents |
 | `research_subagent` | `false` | Suggest `sage` to the model for delegated work |
 | `fork_subagent` | `false` | [Experimental](experimental/README.md): let the agent start [forks](experimental/forks.md), subagents that know the conversation so far |
+| `ask_user` | `false` | [Experimental](experimental/README.md): let the agent [ask you a question](experimental/questions.md) during its work and continue with the answer |
 | `verify_todos` | `true` | Remind the agent of open items on its task list before it finishes |
 | `disable_hooks` | `false` | Do not run any [hooks](customization.md#run-your-own-commands-with-hooks) |
 | `use_forge_committer` | `true` | Set Wissetty as the committer in `wissetty commit` |

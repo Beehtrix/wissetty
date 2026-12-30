@@ -21,6 +21,7 @@ To see which tools an agent has, run `/tools` in the session (see [Usage](usage.
 | `shell` | Runs a shell command | `command` |
 | `fetch` | Reads a web page | `url` |
 | `followup` | Asks you a question with options | — |
+| `ask_user` | [Experimental](experimental/questions.md): asks you a question and continues with the answer | — |
 | `skill` | Loads the instructions of a [skill](customization.md#create-a-skill) | — |
 | `plan` | Writes a plan into `plans/` | — |
 | `todo_write`, `todo_read` | Keeps the task list of the session | — |
@@ -40,7 +41,7 @@ The tools work within limits that you can change in the [configuration](configur
 | Lines of `shell` output, first and last | `max_stdout_prefix_lines`, `max_stdout_suffix_lines` | 100 |
 | Characters per `shell` output line | `max_stdout_line_chars` | 500 |
 | Characters of a page from `fetch` | `max_fetch_chars` | 50000 |
-| Seconds one tool call may take, except `task` | `tool_timeout_secs` | 300 |
+| Seconds one tool call may take, except `task` and `ask_user` | `tool_timeout_secs` | 300 |
 
 ## Files
 
@@ -124,6 +125,10 @@ Before it fetches, the tool reads the `robots.txt` of the site, at most the firs
 ### followup
 
 Pauses the work and asks you a question. Parameters: `question`, up to five options `option1` to `option5`, and `multiple` to allow more than one choice, one by default. The agent uses it when a task is ambiguous and the answer changes what it does.
+
+### ask_user
+
+Asks you a question and continues with the answer in the same turn. This tool is [experimental](experimental/questions.md) and exists only with `ask_user = true`. Parameters: `question`, `options`, a list of `{label, description}`, `first_is_recommended` to mark the first option, and `multiple` to allow more than one choice. You can always type your own answer.
 
 ### skill
 
