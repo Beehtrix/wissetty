@@ -618,6 +618,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
         let api = Arc::new(f(config.clone())?);
         let env = api.environment();
         let command = Arc::new(ForgeCommandManager::default());
+        command.update_experiments(&config);
         let spinner = SharedSpinner::new(SpinnerManager::new(api.clone()));
         Ok(Self {
             state: UIState::new(env.clone()),
@@ -1009,6 +1010,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                     self.on_show_mcp_server(&val.name).await?;
                 }
                 McpCommand::Edit => {
+                    self.ensure_experiment_on(Experiment::McpCommands)?;
                     self.on_mcp_edit().await?;
                 }
                 McpCommand::Reload => {
@@ -1154,6 +1156,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                         }
                     }
                     SelectCommand::Mcp { query, remote } => {
+                        self.ensure_experiment_on(Experiment::McpCommands)?;
                         if let Some(name) = self.select_mcp_server(*remote, query.clone()).await? {
                             self.writeln(name)?;
                         }
@@ -1838,7 +1841,9 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
         let custom_commands = self.api.get_commands().await?;
         let mut info = Info::new();
 
-        for cmd in AppCommand::iter().filter(|c| c.is_shell_command() && !c.is_agent_switch()) {
+        for cmd in AppCommand::iter().filter(|c| {
+            c.is_shell_command() && !c.is_agent_switch() && c.is_available(&self.config)
+        }) {
             let command = cmd.to_command();
             info = info
                 .add_title(&command.name)
@@ -1912,6 +1917,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
             // Non-porcelain: `:help` of the shell plugins, in the same format
             // as /help in the REPL.
             let command_manager = ForgeCommandManager::for_shell();
+            command_manager.update_experiments(&self.config);
             command_manager.register_all(custom_commands);
             let info = Info::commands(&command_manager, ':');
             self.writeln(info)?;
@@ -2042,6 +2048,16 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
         self.on_show_hooks(false).await
     }
 
+    /// Fails with a hint how to turn the experiment on while it is off.
+    fn ensure_experiment_on(&self, experiment: Experiment) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            self.config.is_experiment_on(experiment),
+            "This command belongs to the experiment \"{}\", which is off. Turn it on with 'wissetty experiments'.",
+            experiment.name()
+        );
+        Ok(())
+    }
+
     /// Lists the experiments and switches the selected one until the user
     /// closes the list. Without a terminal it only prints the list.
     async fn on_experiments(&mut self) -> anyhow::Result<()> {
@@ -2049,6 +2065,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
         let mut selected = None;
         loop {
             self.config = ForgeConfig::read()?;
+            self.command.update_experiments(&self.config);
             let rows = experiment_rows(
                 &self.config,
                 ConfigReader::experiment_env_var,

@@ -103,6 +103,7 @@ fn test_mcp_picker_without_servers_leaves_stdout_empty() {
     let fixture = RecordingProxy::start().unwrap();
 
     let output = command(&["select", "mcp", "--remote"], dir.path(), &fixture)
+        .env("WISSETTY_MCP_COMMANDS", "true")
         .stdin(Stdio::null())
         .output()
         .unwrap();
@@ -112,6 +113,25 @@ fn test_mcp_picker_without_servers_leaves_stdout_empty() {
         .contains("No remote MCP servers are configured.");
     let actual = (output.status.code(), output.stdout, message);
     let expected = (Some(0), vec![], true);
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_mcp_edit_is_refused_while_the_experiment_is_off() {
+    let dir = tempfile::tempdir().unwrap();
+    fixture_config(dir.path()).unwrap();
+    let fixture = RecordingProxy::start().unwrap();
+
+    let output = command(&["mcp", "edit"], dir.path(), &fixture)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+
+    let message = String::from_utf8(output.stderr)
+        .unwrap()
+        .contains("belongs to the experiment \"MCP commands\"");
+    let actual = (output.status.code(), message);
+    let expected = (Some(1), true);
     assert_eq!(actual, expected);
 }
 

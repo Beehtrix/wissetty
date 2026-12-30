@@ -87,7 +87,7 @@ Names in parentheses are aliases. `<…>` is required and `[…]` is optional.
 | Command | Meaning |
 | --- | --- |
 | `mcp list`, `mcp show <name>` | Show [MCP servers](mcp.md) |
-| `mcp edit` | Open a file with [MCP servers](mcp.md#user-and-project-configuration) in your editor |
+| `mcp edit` | [Experimental](experimental/mcp-commands.md): open a file with MCP servers in your editor |
 | `mcp import <json> [--scope local\|user]` | Add servers |
 | `mcp remove <name> [--scope local\|user]` | Remove a server |
 | `mcp reload` | Read the servers and tools again |
@@ -126,7 +126,7 @@ Names in parentheses are aliases. `<…>` is required and `[…]` is optional.
 | `select provider [--configured]` | Provider ID |
 | `select agent`, `select command`, `select file`, `select reasoning-effort` | The chosen value |
 | `select conversation [--parent <id>]` | Conversation ID |
-| `select mcp [--remote]` | Name of an MCP server, with `--remote` only of a remote one |
+| `select mcp [--remote]` | [Experimental](experimental/mcp-commands.md): name of an MCP server, with `--remote` only of a remote one |
 
 ## Machine-readable output
 

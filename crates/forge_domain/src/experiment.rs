@@ -14,6 +14,8 @@ pub enum Experiment {
     AskUser,
     /// Messages of the user while the agent works.
     MessageWhileWorking,
+    /// Commands for MCP servers in the shell and the interactive mode.
+    McpCommands,
 }
 
 impl Experiment {
@@ -23,6 +25,7 @@ impl Experiment {
             Experiment::ForkSubagent => "Forks",
             Experiment::AskUser => "Questions during the work",
             Experiment::MessageWhileWorking => "Messages while the agent works",
+            Experiment::McpCommands => "MCP commands",
         }
     }
 
@@ -32,6 +35,7 @@ impl Experiment {
             Experiment::ForkSubagent => "Subagents that know the conversation so far",
             Experiment::AskUser => "The agent asks you a question and continues with your answer",
             Experiment::MessageWhileWorking => "You write to the agent without stopping it",
+            Experiment::McpCommands => "Commands such as mcp and mcp-login for your MCP servers",
         }
     }
 
@@ -41,6 +45,7 @@ impl Experiment {
             Experiment::ForkSubagent => "fork_subagent",
             Experiment::AskUser => "ask_user",
             Experiment::MessageWhileWorking => "message_while_working",
+            Experiment::McpCommands => "mcp_commands",
         }
     }
 }

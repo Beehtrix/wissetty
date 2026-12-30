@@ -124,10 +124,7 @@ Agents, models and settings:
 | `:skill` | List skills |
 | `:hooks` | List [hooks](customization.md#list-hooks) and whether they run |
 | `:hooks-edit` | Open a file with [hooks](customization.md#edit-hooks) in your editor |
-| `:mcp` | List the [MCP servers](mcp.md#commands-in-the-shell-and-the-interactive-mode), their tools and errors |
-| `:mcp-show`, `:mcp-login`, `:mcp-logout` | Show an MCP server, sign in to it or sign out |
-| `:mcp-reload` | Read the MCP servers and tools again |
-| `:mcp-edit` | Open a file with MCP servers in your editor |
+| `:mcp`, `:mcp-show`, `:mcp-login`, `:mcp-logout`, `:mcp-reload`, `:mcp-edit` | [Experimental](experimental/mcp-commands.md): manage your MCP servers |
 | `:model`, `:m` | Choose a model for this session |
 | `:reasoning-effort`, `:re` | Choose the reasoning effort for this session |
 | `:config-reload`, `:cr`, `:model-reset`, `:mr` | Drop the session choices |

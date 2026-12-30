@@ -229,6 +229,11 @@
       "format": "uint",
       "minimum": 0
     },
+    "mcp_commands": {
+      "description": "Experimental: whether there are commands for MCP servers, such as\n`:mcp` in the shell and `/mcp` in the interactive mode. Defaults to\n`false`.",
+      "type": "boolean",
+      "default": false
+    },
     "merge_system_messages": {
       "description": "When `true`, all system messages in the conversation are merged into a\nsingle leading system message before the request is sent. Enable this\nfor providers that reject requests containing system messages after\nuser or assistant turns (e.g. vLLM, NVIDIA NIM).",
       "type": "boolean",

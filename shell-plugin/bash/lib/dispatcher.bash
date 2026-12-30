@@ -101,6 +101,11 @@ _wissetty_dispatch() {
         input_text="${BASH_REMATCH[2]}"
     fi
 
+    if _wissetty_mcp_is_off "$user_action"; then
+        _wissetty_action_default "$user_action" "$input_text"
+        return
+    fi
+
     # Keep this list in step with shell-plugin/zsh/lib/dispatcher.zsh. A test
     # compares the names and actions of both files.
     case "$user_action" in

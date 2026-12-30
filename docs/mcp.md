@@ -11,9 +11,7 @@ The [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) connects th
 
 Both files are combined. If a server has the same name in both, the project's definition is used once you have accepted the file.
 
-To edit a file, use `wissetty mcp edit`, or [`:mcp-edit` or `/mcp-edit`](#commands-in-the-shell-and-the-interactive-mode). It asks whether you want to edit the servers of the project or your own and opens the file in your editor. A missing file is created, an existing one is never overwritten. After you close the editor, the servers are loaded and listed, so Wissetty asks again about a project file that you have changed.
-
-You can also import JSON with a command. The default scope is `local`:
+You can edit the files, or import JSON with a command. The default scope is `local`:
 
 ```bash
 wissetty mcp import '{"mcpServers":{"playwright":{"command":"npx","args":["@playwright/mcp@latest"]}}}'
@@ -90,7 +88,7 @@ Wissetty does not try other versions by itself. An invalid value stops only its 
 
 ## Authenticate with OAuth
 
-If a remote server asks for a login, it is reported as failed until you sign in. Only `mcp login`, `:mcp-login` and `/mcp-login` open your browser:
+If a remote server asks for a login, it is reported as failed until you sign in. Only `mcp login` opens your browser:
 
 ```bash
 wissetty mcp login tracker
@@ -168,22 +166,7 @@ wissetty mcp remove --scope user <name>    # from the user file
 
 `mcp show`, `mcp login` and `mcp logout` match the server name ignoring case, so the name `mcp list` shows also works as its argument. `mcp remove` needs the name exactly as written, because it edits a single file only. When a name matches no server, the error lists the configured names.
 
-### Commands in the shell and the interactive mode
-
-In the interactive mode the commands start with `/`, in [ZSH](zsh.md), [Bash](bash.md) and [PowerShell](powershell.md) with `:`.
-
-| Command | Action |
-| --- | --- |
-| `:mcp` | List the servers, their tools and connection errors |
-| `:mcp-show [name]` | Show the settings, tools and complete error of a server |
-| `:mcp-login [name]` | Sign in to a remote server with [OAuth](#authenticate-with-oauth) |
-| `:mcp-logout [name]` | Sign out of a remote server |
-| `:mcp-reload` | Read the servers and tools again and list them |
-| `:mcp-edit` | Open a [file with servers](#user-and-project-configuration) in your editor |
-
-Without a name, `mcp-show`, `mcp-login` and `mcp-logout` open a list of servers, for login and logout only the remote ones. If you close the list, nothing happens. In the shells the list always opens, and the text after the command is the search term: `:mcp-show track` opens it with the search `track`. In the interactive mode `/mcp-show tracker` acts on the server with this name.
-
-The list also contains the servers of a project file that you have not accepted. The values of environment variables and headers are hidden in the list and in the output of these commands.
+As an [experiment](experimental/mcp-commands.md), you can also manage the servers with commands such as `:mcp` in your shell and `/mcp` in the interactive mode, and edit the files with `wissetty mcp edit`.
 
 The agents `wissetty` and `muse` can use all MCP tools. For your own agent add `mcp_*` to its [`tools`](customization.md#define-an-agent). To give an agent only some of them, see [Limit the MCP tools](customization.md#limit-the-mcp-tools).
 

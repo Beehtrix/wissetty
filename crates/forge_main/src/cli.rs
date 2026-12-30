@@ -297,7 +297,7 @@ pub enum SelectCommand {
         parent: Option<ConversationId>,
     },
 
-    /// Select a configured MCP server interactively.
+    /// Select a configured MCP server interactively (experimental).
     ///
     /// Prints the name of the selected server on stdout. Prints nothing if the
     /// user cancels.
@@ -553,7 +553,8 @@ pub enum McpCommand {
     /// Show server configuration details.
     Show(McpShowArgs),
 
-    /// Open the .mcp.json of the project or the user in an editor.
+    /// Open the .mcp.json of the project or the user in an editor
+    /// (experimental).
     Edit,
 
     /// Reload servers and rebuild caches.
