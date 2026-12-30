@@ -34,9 +34,10 @@ In the interactive input, a long paste appears as `[Pasted text #1, 120 lines]`,
   - A line that starts with a placeholder is a message, never a command: a log that starts with `/`, `:` or `!` must not run anything. A recalled prompt and one from `/edit` start a command as typed text does.
   - The history already stores this result, so it holds the complete text.
   - Tests: text around two pastes, a changed and an unknown placeholder, a placeholder inside a paste, paths inside and outside, a paste that starts with `!`.
-- [ ] 4. Keep the line breaks of `/edit <text>` (`crates/forge_main/src/model.rs:415`, `:655`)
-  - `parse` splits the text at whitespace and `ui.rs:2940` joins it with spaces, so a paste would lose its lines. If the text after `/edit` or `/ed` is long (`is_long_paste`), take it as it is, without Clap. Shorter text, `--help` and `--` work as today.
-  - Test: several lines, a long text that starts with a hyphen, and a short text.
+- [ ] 4. Read `/edit` and `: ` before the replacement (`crates/forge_main/src/input.rs:51`)
+  - `/edit` splits its text at spaces and joins it again (`model.rs:415`, `ui.rs:2940`), and `: ` trims its message, so a paste would lose line breaks or its blank edges. A placeholder has only single spaces and survives both.
+  - If the line has a live placeholder, read these two from the visible line and replace the placeholders in their text afterwards. All other commands get the complete line, as with a visible paste today. Lines without a placeholder work as today.
+  - Test: both with a paste of several lines, with a leading hyphen and with blank edges, and another command.
 - [ ] 5. Describe the placeholder, its limit and the known limits below that a user can notice in `docs/usage.md`, each checked against the code. Then run all checks (`quality_check.py`) and the trial below with `scripts/dev.sh --data` and a temporary directory
 
 ## Verification Criteria
@@ -53,10 +54,9 @@ In a terminal with real bracketed pastes and a local provider that records reque
 
 ## Decisions
 
-- **By the user: `ESC` with a digit or `-` in a paste loses the digits after it** (`keymap.rs:481`). If they end the paste, the cursor stays before the inserted text. No fork of `rustyline`.
+- **By the user: `ESC` with a digit or `-` in a paste loses the digits after it** (`keymap.rs:481`). If they end the paste, the cursor can stay before the inserted text. No fork of `rustyline`.
 - **By the user: after a restart or a change in `/edit`, a paste is like typed text**, also with `!`, `/` or `:` at its start. The history gets no marker, so every recalled paste can start a command. The documentation says that such a log can run as a shell command.
 - **Collect the keys instead of changing `rustyline`:** its own handling of `BracketedPasteStart` reads and inserts the text in one step without a way to change it (`keymap.rs:1095`). The experiment confirmed the handler for `Event::Any`, also with emoji, undo and Ctrl+R.
-- **A placeholder is plain text:** undo and moving it need no extra code.
 - **Commands are read from what the user sees.** A visible paste works as today: with `/review` or `!` at its start it is a command, with a path it is a message (test at `editor.rs:393`). A `/`, `:` or `!` typed before a placeholder works as before a visible paste today.
 
 ## Potential Risks and Mitigations
@@ -66,12 +66,11 @@ In a terminal with real bracketed pastes and a local provider that records reque
 2. **Known limits**
    - Someone who types a placeholder exactly like one that is pasted in the same prompt gets its text; without such a paste it stays text.
    - `@[path]` inside a paste is still attached, as today.
-   - After a restart or a change in `/edit`, the paths of a paste are attached, as today.
-   - Spaces and empty lines at the very start and end of a prompt are lost on recall and in `/edit`, as today, and in a message after `: ` with the experiment for messages while working (`live_input.rs:32`).
+   - After a restart or a change in `/edit`, the paths of a paste can be attached, as today.
+   - Spaces and empty lines at the very start and end are lost when a recalled prompt is sent and in `/edit`, as today.
    - Escape sequences inside a paste are not kept, as today. DEL arrives as backspace and the controls U+0080 to U+009F are dropped, because of the key decoding (`keys.rs:27`).
 
 ## Alternative Approaches
 
 1. Insert the text and replace it at the next key: the long text would stay on the screen until then
 2. Draw the placeholder with the `Highlighter`: the cursor position would be wrong
-3. Mark placeholders with an invisible character to tell them from typed text: some terminals show such characters, and the case is rare
