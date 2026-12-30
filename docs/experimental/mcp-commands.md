@@ -72,7 +72,7 @@ In the interactive mode, show the server `tracker` without a list:
 ## Limits
 
 - In the shells the list always opens, and the text after the command is only the search term. In the interactive mode the text is the name of the server.
-- The list also contains the servers of a project file that you have not accepted.
+- The list also contains the servers of a project file that you have not accepted. If you choose one for a login or logout and do not accept the file, the command continues as if you had typed the name for [`wissetty mcp login` or `wissetty mcp logout`](../mcp.md#authenticate-with-oauth): it looks for the name among your own servers, and a logout with the name `all` can sign out of all servers.
 - The values of environment variables and headers are hidden in the list and in the output of these commands, but not in the question whether you trust a project file.
 - There are no commands to turn servers on or off, to import or to remove them. Use [`wissetty mcp`](../mcp.md#inspect-reload-and-remove-servers) or edit the file.
 
