@@ -14,15 +14,15 @@ A user can ask "implement X in its own worktree". The main agent then creates a 
 
 ## Status
 
-- Done: tasks 1 and 2
-- Next: task 3
+- Done: tasks 1 to 3
+- Next: task 4
 - Open questions: none
 
 ## Implementation Plan
 
 - [x] 1. Add the experiment `agent_worktree`: `Experiment` in `crates/forge_domain/src/experiment.rs`, the config key in `crates/forge_config`, `wissetty.schema.json`. Follow `ask_user`.
 - [x] 2. Add the active worktree (path, working directory inside it, branch, main directory, copied files with their hashes) to `Metrics` in `crates/forge_domain/src/session_metrics.rs` and to `MetricsRecord` in `crates/forge_repo/src/conversation/conversation_record.rs`. In `crates/forge_app/src/orch.rs` copy the metrics of the tools into the conversation before it is saved after the tool calls. Tests: round trip of the record; the conversation saved after a tool call.
-- [ ] 3. Add a worktree service in `crates/forge_services` with an infrastructure trait that runs `git` with an argument list.
+- [x] 3. Add a worktree service in `crates/forge_services` with an infrastructure trait that runs `git` with an argument list.
   - Create: check the branch name, resolve the base commit, create the branch and the empty directory (both steps fail when the target exists), add the worktree, copy the files. On an error remove only what this call created. Return the path, the branch and the uncommitted changes of the main directory.
   - Copies: files that git ignores and that match `.worktreeinclude` in the main directory. Files that exist in the worktree are not overwritten, and a target that a link leads out of the worktree is an error.
   - Losses: uncommitted and untracked files; copied files whose hash is no longer the one of the creation; commits of a detached `HEAD` that no branch contains; another branch than the recorded one, because the path can hold a replacement.
