@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use pretty_assertions::assert_eq;
 
-use crate::terminal::{Session, Terminal, bash, is_supported};
+use crate::terminal::{Session, Terminal, bash, is_supported, long_text, paste, placeholder};
 
 /// Printed once for each prompt, when ble.sh has nothing left to do. Keys that
 /// are sent earlier count as pasted text.
@@ -390,4 +390,24 @@ fn test_layout_off_keeps_the_right_prompt() {
     );
     let expected = (true, "<$(wissetty_prompt_info)>".to_string(), false);
     assert_eq!(actual, expected, "{output:?}");
+}
+
+#[test]
+fn test_long_paste_and_its_history() {
+    let Some(fixture) = session(Order::First, "HISTCONTROL=ignorespace") else {
+        return;
+    };
+    let mut fixture = start(fixture.file(".bash_history", "old\n"));
+    let text = long_text("a ␤ b");
+    fixture.send(&format!(":sage{}", paste(&text)));
+    // ble.sh colours the brackets
+    fixture.wait_for(placeholder(1).trim_matches(['[', ']']));
+    run(&mut fixture, " end");
+    run(&mut fixture, " history -a; exec \"$BASH\" -i");
+    fixture.send("\x1b[A");
+    fixture.wait_for("end");
+    run(&mut fixture, "");
+    let actual = fixture.prompts();
+    let expected = vec![format!("{text} end"); 2];
+    assert_eq!(actual, expected);
 }

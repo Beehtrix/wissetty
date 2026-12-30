@@ -53,6 +53,16 @@ _WISSETTY_PENDING_LINE=""
 _WISSETTY_EDIT_LINE=""
 # Text to place in the next prompt line
 _WISSETTY_PREFILL=""
+# Placeholders of long pastes and their texts. They are kept until the shell
+# ends, because a line can come back after other prompts.
+_WISSETTY_PASTES=()
+_WISSETTY_PASTE_TEXTS=()
+# How a placeholder starts. Its blanks are no-break spaces.
+_WISSETTY_PASTE_START=$'[Pasted\xc2\xa0text\xc2\xa0#'
+# Line break of a prompt in the history. Bash would load an entry of several
+# lines as separate entries in a new shell. The no-break space after the sign
+# tells it from a sign in the text.
+_WISSETTY_LINE_BREAK=$'\xe2\x90\xa4\xc2\xa0'
 # 1 while Readline edits a new command, 0 while a command is being read or run
 _WISSETTY_AT_PROMPT=0
 

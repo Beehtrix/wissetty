@@ -10,7 +10,8 @@ use std::path::Path;
 /// Longest pasted line in bytes whose paths are wrapped.
 const MAX_WRAPPED_PASTE_BYTES: usize = 512;
 
-/// Longest pasted text that the interactive input shows completely.
+/// Longest pasted text that the interactive input and the shells show
+/// completely.
 const MAX_VISIBLE_PASTE_LINES: usize = 10;
 const MAX_VISIBLE_PASTE_CHARS: usize = 1000;
 
@@ -37,7 +38,24 @@ pub fn wrap_pasted_text(pasted: &str) -> String {
     wrap_paths(pasted)
 }
 
-/// Returns whether the interactive input shows a placeholder for pasted text:
+/// Returns what a shell shows for pasted text: a placeholder for a very long
+/// text if the shell asks for one, otherwise the text with its file paths in
+/// `@[...]` syntax.
+///
+/// # Arguments
+/// * `pasted` - The pasted text alone, without the line around it
+/// * `number` - The number for a placeholder, or nothing if the shell cannot
+///   show one
+pub fn format_paste(pasted: &str, number: Option<usize>) -> String {
+    match number {
+        Some(number) if needs_placeholder(pasted) => {
+            placeholder(number, &normalise_line_breaks(pasted))
+        }
+        _ => wrap_pasted_text(pasted),
+    }
+}
+
+/// Returns whether the input shows a placeholder for pasted text:
 /// it has more than 10 lines or more than 1000 characters. Whitespace around
 /// the text does not count.
 ///
@@ -430,6 +448,23 @@ mod tests {
         ];
         let actual = fixture.map(|text| needs_placeholder(&text));
         let expected = [false, true, false, true, false];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_format_paste() {
+        let long = "line\r\n".repeat(11);
+        let fixture = [
+            (long.as_str(), Some(2)),
+            (long.as_str(), None),
+            ("short", Some(2)),
+        ];
+        let actual = fixture.map(|(pasted, number)| format_paste(pasted, number));
+        let expected = [
+            "[Pasted\u{a0}text\u{a0}#2,\u{a0}11\u{a0}lines]".to_string(),
+            wrap_pasted_text(&long),
+            "short".to_string(),
+        ];
         assert_eq!(actual, expected);
     }
 

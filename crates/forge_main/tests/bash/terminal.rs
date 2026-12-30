@@ -19,6 +19,22 @@ use nix::pty::{Winsize, openpty};
 const BINARY: &str = env!("CARGO_BIN_EXE_wissetty");
 const TIME_LIMIT: Duration = Duration::from_secs(20);
 
+/// Returns the placeholder of a paste with 11 lines
+pub fn placeholder(number: usize) -> String {
+    format!("[Pasted\u{a0}text\u{a0}#{number},\u{a0}11\u{a0}lines]")
+}
+
+/// Returns 11 lines, just enough for a placeholder
+pub fn long_text(name: &str) -> String {
+    let lines: Vec<_> = (1..=11).map(|line| format!("{name} {line}")).collect();
+    lines.join("\n")
+}
+
+/// Returns the keys that a terminal sends for a paste
+pub fn paste(text: &str) -> String {
+    format!("\x1b[200~{}\x1b[201~", text.replace('\n', "\r"))
+}
+
 /// Prompt of the test sessions
 pub const PROMPT: &str = "READY> ";
 

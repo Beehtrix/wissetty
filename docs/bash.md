@@ -68,6 +68,7 @@ Type a colon, a space and your question, or a command:
 Bash does not interpret the text, so quotes, `$`, `*` and `|` need no escaping. These topics are the same as in ZSH:
 
 - [Prompts, agents and attached files](zsh.md#prompt-with-)
+- [Placeholders for long pasted texts](zsh.md#paste-long-texts), with a [difference in the history](#differences-from-zsh)
 - [Messages while the agent works](experimental/messages.md), an experiment
 - [All `:` commands](zsh.md#commands-and-keybindings); `:help` lists them with their short aliases
 - [Commands for your MCP servers](experimental/mcp-commands.md), such as `:mcp`, `:mcp-login` and `:mcp-toggle`, an experiment
@@ -99,6 +100,8 @@ Bash does not interpret the text, so quotes, `$`, `*` and `|` need no escaping. 
 - `:` commands and attached files are not coloured while you type.
 - Agent, model and token usage are shown [above the prompt](#layout-of-the-prompt). With [ble.sh](#use-blesh) they are on the right. They need the shell option `promptvars`, which is on by default.
 - `:suggest`, `:edit` and `:commit-preview` (or `:commit preview`) place their result in the next prompt line. If your terminal does not support this, the line stays empty; press Enter once to insert the text.
+- A prompt with several lines is one line in the history, with the sign `␤` and a no-break space for each line break, because Bash would load it as several entries in a new shell. When you send the recalled line or open it in the editor, the line breaks come back. If your own text contains exactly this pair of characters, it becomes a line break too. With ble.sh the line breaks stay visible.
+- Placeholders for long pasted texts need the Readline setting `enable-bracketed-paste`.
 
 ## Terminal context
 

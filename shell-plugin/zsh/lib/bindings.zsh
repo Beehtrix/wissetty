@@ -17,13 +17,14 @@ if (( ${+ZSH_AUTOSUGGEST_CLEAR_WIDGETS} )) &&
     ZSH_AUTOSUGGEST_CLEAR_WIDGETS+=(forge-accept-line)
 fi
 
-# Custom bracketed-paste handler that wraps dropped file paths in @[] syntax
-# and fixes syntax highlighting after paste.
+# Custom bracketed-paste handler that wraps dropped file paths in @[] syntax,
+# shows a placeholder for a long text and fixes syntax highlighting after paste.
 #
-# Path detection and wrapping is delegated to `wissetty zsh format` (Rust) so
-# that all parsing logic lives in one well-tested place.
+# Both are delegated to `wissetty zsh format` (Rust) so that all parsing logic
+# and the limits live in one well-tested place.
 function forge-bracketed-paste() {
-    local left="$LBUFFER" pasted formatted
+    local left="$LBUFFER" pasted formatted number
+    local -a placeholder
 
     # Call the built-in bracketed-paste widget first
     zle .$WIDGET "$@"
@@ -31,12 +32,21 @@ function forge-bracketed-paste() {
     # Only auto-wrap when the line is a wissetty command (starts with ':').
     # This avoids mangling paths pasted into normal shell commands like
     # 'vim /some/path' or 'cat /some/path'.
-    # Only the pasted text is sent, because a long one keeps its paths. A paste
-    # directly after other text, such as "@[", is a part of that word.
-    if [[ "$BUFFER" == :* && "$LBUFFER" == "$left"?* && ( -z "$left" || "$left" == *[[:space:]\]] ) ]]; then
+    # Only the pasted text is sent, because a long one keeps its paths.
+    if [[ "$BUFFER" == :* && "$LBUFFER" == "$left"?* ]]; then
         pasted="${LBUFFER#"$left"}"
-        formatted="$("$_WISSETTY_BIN" zsh format --buffer="$pasted" 2>/dev/null </dev/null)"
-        if [[ -n "$formatted" ]]; then
+        number=$(( ${#_WISSETTY_PASTES} + 1 ))
+        # A placeholder at the start of the line would hide the ":"
+        [[ -z "$left" ]] || placeholder=(--placeholder=$number)
+        formatted="$("$_WISSETTY_BIN" zsh format "${placeholder[@]}" --buffer="$pasted" 2>/dev/null </dev/null)"
+        if [[ -n "$left" && "$formatted" != "$pasted" && "$formatted" == "$_WISSETTY_PASTE_START$number,"* ]]; then
+            _WISSETTY_PASTES+=("$formatted")
+            _WISSETTY_PASTE_TEXTS+=("$pasted")
+            # Without a space, ":" or ":command" would become another word
+            [[ "$left" =~ "^:([a-zA-Z][a-zA-Z0-9_-]*)?$" ]] && left+=" "
+            LBUFFER="$left$formatted"
+        # A paste directly after other text, such as "@[", is a part of that word
+        elif [[ -n "$formatted" && ( -z "$left" || "$left" == *[[:space:]\]] ) ]]; then
             # The substitution drops line breaks at the end
             [[ -z "$RBUFFER" ]] || formatted+="${pasted##*[^$'\n']}"
             LBUFFER="$left$formatted"
@@ -47,6 +57,26 @@ function forge-bracketed-paste() {
     # highlighting. A `zle redisplay` before it would erase the lines above a
     # prompt with several lines.
     zle reset-prompt
+}
+
+# Sets REPLY to the text $1 with the pasted texts instead of their placeholders.
+# Goes from left to right, so a placeholder inside a pasted text stays as it is.
+function _forge_expand_pastes() {
+    local rest="$1" first
+    local -i index found
+    REPLY=""
+    while true; do
+        first="$rest" found=0
+        for (( index = 1; index <= ${#_WISSETTY_PASTES}; index++ )); do
+            [[ "$first" == *"${_WISSETTY_PASTES[index]}"* ]] || continue
+            first="${first%%"${_WISSETTY_PASTES[index]}"*}"
+            found=$index
+        done
+        (( found )) || break
+        REPLY+="$first${_WISSETTY_PASTE_TEXTS[found]}"
+        rest="${rest#"$first${_WISSETTY_PASTES[found]}"}"
+    done
+    REPLY+="$rest"
 }
 
 # Puts ": " before the typed text, so that it is sent as a prompt. A line that
@@ -61,7 +91,7 @@ function forge-colon-prefix() {
 # of the editor and put back afterwards. The line is restored if the editor fails.
 function forge-edit-line() {
     local original_buffer="$BUFFER" original_cursor=$CURSOR
-    local input_text="$BUFFER" prefix=":"
+    local input_text="$BUFFER" prefix=":" REPLY
     local match mbegin mend
 
     if [[ "$BUFFER" =~ "^(:[a-zA-Z][a-zA-Z0-9_-]*)( (.*))?$" ]]; then
@@ -76,7 +106,8 @@ function forge-edit-line() {
     _forge_osc133_emit "B"
     _forge_osc133_emit "C"
     _forge_begin_output
-    _forge_action_editor "$input_text" "$prefix"
+    _forge_expand_pastes "$input_text"
+    _forge_action_editor "$REPLY" "$prefix"
     local action_status=$?
     _forge_osc133_emit "D;$action_status"
     _forge_osc133_emit "A"

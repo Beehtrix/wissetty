@@ -19,6 +19,10 @@ _wissetty_action_editor() {
         initial_text="${line#:}"
         [[ "$line" != :* ]] || initial_text="${initial_text# }"
     fi
+    if [[ -n "$line" ]]; then
+        _wissetty_expand_pastes "$initial_text"
+        initial_text="$_WISSETTY_EXPANDED"
+    fi
     # The line comes back when the editor fails
     _WISSETTY_PREFILL="${line:-${initial_text:+: $initial_text}}"
 

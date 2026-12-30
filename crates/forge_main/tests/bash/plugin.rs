@@ -2,7 +2,10 @@
 
 use pretty_assertions::assert_eq;
 
-use crate::terminal::{PROMPT, STATUS_ANSWER, Session, Terminal, bash, is_supported, split_prompt};
+use crate::terminal::{
+    PROMPT, STATUS_ANSWER, Session, Terminal, bash, is_supported, long_text, paste, placeholder,
+    split_prompt,
+};
 
 const COMMANDS: &str = "COMMAND TYPE DESCRIPTION\nsage AGENT Research\nmuse AGENT Plans\nwissetty AGENT Code\nreview CUSTOM Review\n";
 
@@ -1037,6 +1040,126 @@ fn test_pasted_paths() {
             format!("read @[{path}] @[{path}] now"),
         ],
     );
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_long_pastes() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session().start().unwrap();
+    let (first, second) = (long_text("$HOME !! *"), long_text("two"));
+    // The text ends with a line break, and the other one contains a placeholder
+    let second = format!("{} {second}", placeholder(1));
+    fixture.send(&format!(": see {}", paste(&format!("{first}\n"))));
+    fixture.wait_for(&placeholder(1));
+    fixture.send(&format!(" and {}", paste(&second)));
+    fixture.wait_for(&placeholder(2));
+    fixture.run(" end");
+    // Without a space before the paste
+    fixture.run(&format!(":sage{}", paste(&first)));
+    fixture.run(&format!(":{}", paste(&first)));
+    // Ten lines and other command lines stay as they are
+    let short = "short\n".repeat(9) + "short";
+    fixture.run(&format!(": {}", paste(&short)));
+    let output = fixture.run(&format!("echo '{}'", paste(&second)));
+    let actual = (fixture.prompts(), output.contains("two 11"));
+    let expected = (
+        vec![
+            format!("see {first}\n and {second} end"),
+            first.clone(),
+            first,
+            short,
+        ],
+        true,
+    );
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_changed_placeholders_are_text() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session().start().unwrap();
+    let typed = "[Pasted text #1, 11 lines]";
+    fixture.send(&format!(": a {}", paste(&long_text("one"))));
+    fixture.wait_for(&placeholder(1));
+    fixture.run(&format!("\x7f {typed}"));
+    let actual = fixture.prompts();
+    let expected = vec![format!(
+        "a {} {typed}",
+        placeholder(1).trim_end_matches(']')
+    )];
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_history_has_the_complete_paste_in_a_new_shell() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .before("HISTCONTROL=ignorespace")
+        .file(".bash_history", "old\n")
+        .env(vec![(
+            "WISSETTY_EDITOR",
+            "sh -c 'cp \"$1\" \"$HOME/edited\"; exit 1' editor".to_string(),
+        )])
+        .start()
+        .unwrap();
+    let text = long_text("a ␤ b");
+    fixture.run(&format!(": see {} end", paste(&text)));
+    fixture.run(" history -a; exec \"$BASH\" -i");
+    // The editor fails, so the line comes back
+    fixture.send("\x1b[A\x1be");
+    fixture.wait_for_prompt();
+    fixture.wait_for("end");
+    fixture.run("");
+    let entries = fixture.value("$(history | wc -l)");
+    let prompt = format!("see {text} end");
+    let actual = (
+        fixture.prompts(),
+        std::fs::read_to_string(fixture.home().join("edited")).unwrap(),
+        entries.trim().to_string(),
+    );
+    // The recalled line is stored again
+    let expected = (
+        vec![prompt.clone(), prompt.clone()],
+        format!("{prompt}\n"),
+        "3".to_string(),
+    );
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_editor_opens_the_complete_paste() {
+    if !is_supported() {
+        return;
+    }
+    let mut fixture = session()
+        .env(vec![(
+            "WISSETTY_EDITOR",
+            "sh -c 'cat \"$1\" >>\"$HOME/edited\"; exit 1' editor".to_string(),
+        )])
+        .start()
+        .unwrap();
+    let text = long_text("one");
+    fixture.send(&format!(": see {}", paste(&text)));
+    fixture.wait_for(&placeholder(1));
+    fixture.send("\x1be");
+    fixture.wait_for_prompt();
+    // The line comes back with the placeholder and still works
+    fixture.wait_for(&placeholder(1));
+    fixture.run("");
+    fixture.send(&format!(":edit {}", paste(&text)));
+    fixture.run("");
+    let actual = (
+        std::fs::read_to_string(fixture.home().join("edited")).unwrap(),
+        fixture.prompts(),
+    );
+    let expected = (format!("see {text}\n{text}\n"), vec![format!("see {text}")]);
     assert_eq!(actual, expected);
 }
 

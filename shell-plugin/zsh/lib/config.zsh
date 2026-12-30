@@ -49,3 +49,11 @@ typeset -gha _WISSETTY_TERM_COMMANDS _WISSETTY_TERM_EXIT_CODES _WISSETTY_TERM_TI
 _WISSETTY_TERM_COMMANDS=()
 _WISSETTY_TERM_EXIT_CODES=()
 _WISSETTY_TERM_TIMESTAMPS=()
+
+# Placeholders of long pastes and their texts. They are kept until the shell
+# ends, because a line can come back after other prompts.
+typeset -gha _WISSETTY_PASTES _WISSETTY_PASTE_TEXTS
+_WISSETTY_PASTES=()
+_WISSETTY_PASTE_TEXTS=()
+# How a placeholder starts. Its blanks are no-break spaces.
+typeset -gh _WISSETTY_PASTE_START=$'[Pasted\xc2\xa0text\xc2\xa0#'

@@ -101,6 +101,10 @@ _wissetty_dispatch() {
         input_text="${BASH_REMATCH[2]}"
     fi
 
+    # Not before this line, so that a pasted text never chooses the action
+    _wissetty_expand_pastes "$input_text"
+    input_text="$_WISSETTY_EXPANDED"
+
     if _wissetty_mcp_is_off "$user_action"; then
         _wissetty_action_default "$user_action" "$input_text"
         return
