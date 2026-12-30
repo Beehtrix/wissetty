@@ -604,6 +604,10 @@ mod tests {
 
     #[async_trait::async_trait]
     impl UserInfra for MockInfra {
+        fn can_prompt(&self) -> bool {
+            unimplemented!()
+        }
+
         async fn prompt_question(&self, _question: &str) -> anyhow::Result<Option<String>> {
             unimplemented!()
         }

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use forge_domain::{ChatResponseContent, Environment, TitleFormat, ToolCatalog};
 
 use crate::fmt::content::FormatContent;
-use crate::utils::format_display_path;
+use crate::utils::{format_display_path, single_line};
 
 impl FormatContent for ToolCatalog {
     fn to_content(&self, env: &Environment) -> Option<ChatResponseContent> {
@@ -110,6 +110,11 @@ impl FormatContent for ToolCatalog {
                     .sub_title(&input.question)
                     .into(),
             ),
+            ToolCatalog::AskUser(input) => Some(
+                TitleFormat::debug("Question")
+                    .sub_title(single_line(&input.question))
+                    .into(),
+            ),
             ToolCatalog::Plan(_) => None,
             ToolCatalog::Skill(input) => Some(
                 TitleFormat::debug("Skill")
@@ -126,5 +131,31 @@ impl FormatContent for ToolCatalog {
                 Some(TitleFormat::debug("Task").sub_title(&input.agent_id).into())
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use fake::{Fake, Faker};
+    use forge_domain::AskUser;
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn test_ask_user_prints_the_question_on_one_line_and_escapes_it() {
+        let env: Environment = Faker.fake();
+        let fixture = ToolCatalog::AskUser(AskUser::default().question("Which\none? \u{1b}[2J"));
+
+        let actual = match fixture.to_content(&env) {
+            Some(ChatResponseContent::ToolInput(title)) => (title.title, title.sub_title),
+            other => panic!("Expected a title, got {other:?}"),
+        };
+
+        let expected = (
+            "Question".to_string(),
+            Some("Which one? \\u{1b}[2J".to_string()),
+        );
+        assert_eq!(actual, expected);
     }
 }

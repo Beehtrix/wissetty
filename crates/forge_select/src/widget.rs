@@ -24,6 +24,7 @@ impl ForgeWidget {
             preview: None,
             preview_window: None,
             details: None,
+            preview_if_cut: false,
         }
     }
 
@@ -44,7 +45,7 @@ impl ForgeWidget {
 
     /// Multi-select prompt.
     pub fn multi_select<T>(message: impl Into<String>, options: Vec<T>) -> MultiSelectBuilder<T> {
-        MultiSelectBuilder { message: message.into(), options }
+        MultiSelectBuilder { message: message.into(), options, preview_if_cut: false }
     }
 
     /// Entry point for row-based select operations.

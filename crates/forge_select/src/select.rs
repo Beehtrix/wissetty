@@ -19,6 +19,7 @@ pub struct SelectBuilder<T> {
     pub(crate) preview: Option<PreviewFn>,
     pub(crate) preview_window: Option<String>,
     pub(crate) details: Option<String>,
+    pub(crate) preview_if_cut: bool,
 }
 
 impl<T: 'static> SelectBuilder<T> {
@@ -48,6 +49,13 @@ impl<T: 'static> SelectBuilder<T> {
         self.with_preview(|row| row.fields.last().cloned().unwrap_or_default())
             .with_preview_window("down,60%")
             .with_help_message("Shift+Up/Down or the mouse wheel scrolls the text below")
+    }
+
+    /// Show the whole message and the focused option in a panel next to the
+    /// options, if the terminal is too narrow for one of them.
+    pub fn with_preview_if_cut(mut self) -> Self {
+        self.preview_if_cut = true;
+        self
     }
 
     /// Set default for confirm prompts using bool options.
@@ -143,6 +151,10 @@ impl<T: 'static> SelectBuilder<T> {
         if let Some(help) = self.help_message {
             selector.rows.insert(0, SelectRow::header(help));
             selector.header_lines = selector.header_lines.saturating_add(1);
+        }
+
+        if self.preview_if_cut {
+            selector = selector.preview_if_cut(crossterm::terminal::size()?.0);
         }
 
         let selected = selector.prompt()?;

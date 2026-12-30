@@ -122,7 +122,7 @@ policies:
 The rules do **not** cover:
 
 - [hooks](customization.md#run-your-own-commands-with-hooks): their commands run without a question. A hook can block a tool, but not allow what a rule denies. It can also [change a shell command](#commands-changed-by-a-hook).
-- undoing a change, plans written to `plans/`, skills, the task list, questions to you (`followup`) and starting another agent (`task`). The tools that the other agent uses are checked.
+- undoing a change, plans written to `plans/`, skills, the task list, questions to you (`followup`, `ask_user`) and starting another agent (`task`). The tools that the other agent uses are checked.
 - files you attach with `@[…]` and commands you run yourself with `!`
 
 The rules check the tool, not its effect. An allowed command can read a file that a `read` rule denies, and a search in a directory can show lines from such a file. Treat restricted mode as a safeguard against mistakes, not as a security boundary.

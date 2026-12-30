@@ -2513,6 +2513,7 @@ dependencies = [
  "bytes",
  "chrono",
  "dashmap 7.0.0-rc2",
+ "derive_setters",
  "fake",
  "forge_app",
  "forge_config",

@@ -313,6 +313,11 @@ pub struct ForgeConfig {
     #[serde(default)]
     pub fork_subagent: bool,
 
+    /// Experimental: whether the main agent can ask the user a question during
+    /// its work and continue with the answer. Defaults to `false`.
+    #[serde(default)]
+    pub ask_user: bool,
+
     /// Whether the wissetty agent has the `task` tool to delegate work to
     /// other agents. It never has the `sage` tool, with either value.
     #[serde(default)]

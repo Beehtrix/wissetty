@@ -499,6 +499,28 @@ mod tests {
     }
 
     #[test]
+    fn test_ask_user_is_off_until_the_variable_turns_it_on() {
+        let read = || {
+            ConfigReader::default()
+                .read_defaults()
+                .read_env()
+                .build()
+                .unwrap()
+                .ask_user
+        };
+        let without = {
+            let _guard = EnvGuard::set_and_remove(&[], &["WISSETTY_ASK_USER"]);
+            read()
+        };
+        let _guard = EnvGuard::set(&[("WISSETTY_ASK_USER", "true")]);
+
+        let actual = [without, read()];
+
+        let expected = [false, true];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
     fn test_fork_subagent_is_off_until_the_variable_turns_it_on() {
         let read = || {
             ConfigReader::default()

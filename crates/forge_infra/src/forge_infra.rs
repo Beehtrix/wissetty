@@ -262,6 +262,10 @@ impl CommandInfra for ForgeInfra {
 
 #[async_trait::async_trait]
 impl UserInfra for ForgeInfra {
+    fn can_prompt(&self) -> bool {
+        self.inquire_service.can_prompt()
+    }
+
     async fn prompt_question(&self, question: &str) -> anyhow::Result<Option<String>> {
         self.inquire_service.prompt_question(question).await
     }

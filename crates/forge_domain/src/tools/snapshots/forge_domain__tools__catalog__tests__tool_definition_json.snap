@@ -334,6 +334,49 @@ expression: tools
   ]
 }
 {
+  "description": "Input type for the tool that asks the user and continues with the answer",
+  "type": "object",
+  "properties": {
+    "first_is_recommended": {
+      "description": "If true, the first option is marked as recommended (default: false)",
+      "type": "boolean"
+    },
+    "multiple": {
+      "description": "If true, the user can select several options (default: false)",
+      "type": "boolean"
+    },
+    "options": {
+      "description": "Options to choose from. Leave them out to let the user type the answer.",
+      "type": "array",
+      "items": {
+        "description": "An option of a question to the user.",
+        "type": "object",
+        "properties": {
+          "description": {
+            "description": "What the option means or leads to, in one short sentence",
+            "type": "string",
+            "nullable": true
+          },
+          "label": {
+            "description": "Short name of the option. It is the answer when the user selects it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label"
+        ]
+      }
+    },
+    "question": {
+      "description": "Question to ask the user",
+      "type": "string"
+    }
+  },
+  "required": [
+    "question"
+  ]
+}
+{
   "type": "object",
   "properties": {
     "content": {

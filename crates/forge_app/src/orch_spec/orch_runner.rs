@@ -48,6 +48,9 @@ pub struct Runner {
     test_stop_hooks: Mutex<VecDeque<CommandHookOutcome>>,
     stop_hook_events: Mutex<Vec<CommandHookEvent>>,
 
+    // Whether each tool call was allowed to ask the user
+    allowed_questions: Mutex<Vec<bool>>,
+
     attachments: Vec<Attachment>,
     config: forge_config::ForgeConfig,
     env: Environment,
@@ -77,6 +80,7 @@ impl Runner {
             test_shell_outputs: Mutex::new(VecDeque::from(setup.mock_shell_outputs.clone())),
             test_stop_hooks: Mutex::new(VecDeque::from(setup.mock_stop_hooks.clone())),
             stop_hook_events: Mutex::new(Vec::new()),
+            allowed_questions: Mutex::new(Vec::new()),
         }
     }
 
@@ -174,6 +178,10 @@ impl Runner {
             .output
             .stop_hook_events
             .extend(runner.stop_hook_events.lock().await.clone());
+        setup
+            .output
+            .allowed_questions
+            .extend(runner.allowed_questions.lock().await.clone());
 
         result
     }
@@ -204,9 +212,13 @@ impl AgentService for Runner {
     async fn call(
         &self,
         _: &forge_domain::Agent,
-        _: &forge_domain::ToolCallContext,
+        context: &forge_domain::ToolCallContext,
         test_call: forge_domain::ToolCallFull,
     ) -> forge_domain::ToolResult {
+        self.allowed_questions
+            .lock()
+            .await
+            .push(context.allows_questions());
         let name = test_call.name.clone();
         let mut guard = self.test_tool_calls.lock().await;
         for (id, (call, result)) in guard.iter().enumerate() {

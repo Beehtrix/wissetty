@@ -581,6 +581,67 @@ expression: actual.tools
   },
   {
     "type": "function",
+    "name": "ask_user",
+    "parameters": {
+      "additionalProperties": false,
+      "description": "Input type for the tool that asks the user and continues with the answer",
+      "properties": {
+        "first_is_recommended": {
+          "description": "If true, the first option is marked as recommended (default: false)",
+          "type": "boolean"
+        },
+        "multiple": {
+          "description": "If true, the user can select several options (default: false)",
+          "type": "boolean"
+        },
+        "options": {
+          "description": "Options to choose from. Leave them out to let the user type the answer.",
+          "items": {
+            "additionalProperties": false,
+            "description": "An option of a question to the user.",
+            "properties": {
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "What the option means or leads to, in one short sentence"
+              },
+              "label": {
+                "description": "Short name of the option. It is the answer when the user selects it.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "description",
+              "label"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "question": {
+          "description": "Question to ask the user",
+          "type": "string"
+        }
+      },
+      "required": [
+        "first_is_recommended",
+        "multiple",
+        "options",
+        "question"
+      ],
+      "type": "object"
+    },
+    "strict": true,
+    "description": "Asks the user one question and waits for the answer. You get the answer as the result and continue your work in the same turn.\n\nWhen to use it:\n- The answer changes what you do next, and you cannot find it out yourself from the request, the files or the results of other tools.\n- Several ways are reasonable and the choice belongs to the user, for example between designs with different trade-offs, or before work that is hard to undo.\n\nWhen NOT to use it:\n- You can find out the answer yourself, or there is an obvious default. Take it and mention it in your final answer.\n- To ask whether you should continue or whether your work is fine.\n\nHow to ask:\n- Ask one question per call. Offer 2 to 5 different options where you can. Without options the user types the answer.\n- Keep labels to a few words. Use the description for the consequence of the option, in one short sentence.\n- If you recommend an option, put it first and set `first_is_recommended`. Do not write \"recommended\" yourself.\n- Do not add an option like \"Other\". The user can always type an own answer.\n- Set `multiple` only when several options can apply together.\n- Only the agent of the main conversation can ask. If the result says that nobody can answer, do not ask again."
+  },
+  {
+    "type": "function",
     "name": "plan",
     "parameters": {
       "additionalProperties": false,

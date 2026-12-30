@@ -9,9 +9,17 @@ use crate::preview::{SelectMode, SelectRow, SelectUiOptions};
 pub struct MultiSelectBuilder<T> {
     pub(crate) message: String,
     pub(crate) options: Vec<T>,
+    pub(crate) preview_if_cut: bool,
 }
 
 impl<T> MultiSelectBuilder<T> {
+    /// Show the whole message and the focused option in a panel next to the
+    /// options, if the terminal is too narrow for one of them.
+    pub fn with_preview_if_cut(mut self) -> Self {
+        self.preview_if_cut = true;
+        self
+    }
+
     /// Execute multi-select prompt.
     ///
     /// # Returns
@@ -44,9 +52,12 @@ impl<T> MultiSelectBuilder<T> {
             })
             .collect::<Vec<_>>();
 
-        let selected = SelectUiOptions::new(format!("{} ❯ ", self.message), rows)
-            .mode(SelectMode::Multi)
-            .prompt_multi()?;
+        let mut selector =
+            SelectUiOptions::new(format!("{} ❯ ", self.message), rows).mode(SelectMode::Multi);
+        if self.preview_if_cut {
+            selector = selector.preview_if_cut(crossterm::terminal::size()?.0);
+        }
+        let selected = selector.prompt_multi()?;
 
         Ok(selected.and_then(|rows| {
             let selected_items = rows

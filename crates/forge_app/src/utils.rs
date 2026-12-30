@@ -2,6 +2,25 @@ use std::path::Path;
 
 use crate::{Match, MatchResult};
 
+/// Escapes control characters, so that a text stays on one line of a question.
+pub fn escape_control(text: &str) -> String {
+    let mut line = String::new();
+    for character in text.chars() {
+        if character.is_control() {
+            line.extend(character.escape_default());
+        } else {
+            line.push(character);
+        }
+    }
+    line
+}
+
+/// Puts a text on one line: line breaks and repeated spaces become one space
+/// and other control characters are escaped.
+pub fn single_line(text: &str) -> String {
+    escape_control(&text.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
 /// Formats a path for display, converting absolute paths to relative when
 /// possible
 ///

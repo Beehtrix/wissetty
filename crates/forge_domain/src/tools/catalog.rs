@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 
 use convert_case::{Case, Casing};
 use derive_more::From;
+use derive_setters::Setters;
 use eserde::Deserialize;
 use forge_tool_macros::ToolDescription;
 use schemars::{JsonSchema, Schema};
@@ -14,7 +15,9 @@ use serde_json::Map;
 use strum::IntoEnumIterator;
 use strum_macros::{AsRefStr, Display, EnumDiscriminants, EnumIter};
 
-use crate::{ToolCallArguments, ToolCallFull, ToolDefinition, ToolDescription, ToolName};
+use crate::{
+    ToolCallArguments, ToolCallFull, ToolDefinition, ToolDescription, ToolName, ToolResult,
+};
 
 /// Enum representing all possible tool input types.
 ///
@@ -51,6 +54,7 @@ pub enum ToolCatalog {
     Shell(Shell),
     Fetch(NetFetch),
     Followup(Followup),
+    AskUser(AskUser),
     Plan(PlanCreate),
     Skill(SkillFetch),
     TodoWrite(TodoWrite),
@@ -640,6 +644,56 @@ pub struct Followup {
     pub option5: Option<String>,
 }
 
+/// Input type for the tool that asks the user and continues with the answer
+#[derive(
+    Default, Debug, Clone, Serialize, Deserialize, JsonSchema, ToolDescription, PartialEq, Setters,
+)]
+#[setters(into)]
+#[tool_description_file = "crates/forge_domain/src/tools/descriptions/ask_user.md"]
+pub struct AskUser {
+    /// Question to ask the user
+    pub question: String,
+
+    /// Options to choose from. Leave them out to let the user type the answer.
+    #[serde(default)]
+    #[eserde(compat)]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<AnswerOption>,
+
+    /// If true, the first option is marked as recommended (default: false)
+    #[serde(default)]
+    #[serde(skip_serializing_if = "is_default")]
+    pub first_is_recommended: bool,
+
+    /// If true, the user can select several options (default: false)
+    #[serde(default)]
+    #[serde(skip_serializing_if = "is_default")]
+    pub multiple: bool,
+}
+
+/// An option of a question to the user.
+#[derive(Default, Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Setters)]
+#[setters(strip_option, into)]
+pub struct AnswerOption {
+    /// Short name of the option. It is the answer when the user selects it.
+    pub label: String,
+
+    /// What the option means or leads to, in one short sentence
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+impl AnswerOption {
+    /// Creates an option without a description.
+    ///
+    /// # Arguments
+    /// * `label` - Short name of the option
+    pub fn new(label: impl Into<String>) -> Self {
+        Self { label: label.into(), description: None }
+    }
+}
+
 #[derive(Default, Debug, Clone, Serialize, Deserialize, JsonSchema, ToolDescription, PartialEq)]
 #[tool_description_file = "crates/forge_domain/src/tools/descriptions/plan_create.md"]
 pub struct PlanCreate {
@@ -704,6 +758,7 @@ impl ToolDescription for ToolCatalog {
             ToolCatalog::MultiPatch(v) => v.description(),
             ToolCatalog::Shell(v) => v.description(),
             ToolCatalog::Followup(v) => v.description(),
+            ToolCatalog::AskUser(v) => v.description(),
             ToolCatalog::Fetch(v) => v.description(),
             ToolCatalog::FsSearch(v) => v.description(),
             ToolCatalog::Read(v) => v.description(),
@@ -763,6 +818,7 @@ impl ToolCatalog {
             ToolCatalog::MultiPatch(_) => r#gen.into_root_schema_for::<FSMultiPatch>(),
             ToolCatalog::Shell(_) => r#gen.into_root_schema_for::<Shell>(),
             ToolCatalog::Followup(_) => r#gen.into_root_schema_for::<Followup>(),
+            ToolCatalog::AskUser(_) => r#gen.into_root_schema_for::<AskUser>(),
             ToolCatalog::Fetch(_) => r#gen.into_root_schema_for::<NetFetch>(),
             ToolCatalog::FsSearch(_) => r#gen.into_root_schema_for::<FSSearch>(),
             ToolCatalog::Read(_) => r#gen.into_root_schema_for::<FSRead>(),
@@ -804,9 +860,19 @@ impl ToolCatalog {
     pub fn requires_stdout(tool_name: &ToolName) -> bool {
         // Tools that require direct stdout/stderr access
         let normalized = normalize_tool_name(tool_name);
-        [ToolKind::Shell]
+        [ToolKind::Shell, ToolKind::AskUser]
             .iter()
             .any(|v| v.to_string().to_case(Case::Snake).eq(normalized.as_str()))
+    }
+
+    /// Returns whether a result belongs to an `ask_user` question that the user
+    /// cancelled.
+    ///
+    /// # Arguments
+    /// * `result` - The result of any tool call
+    pub fn is_cancelled_question(result: &ToolResult) -> bool {
+        normalize_tool_name(&result.name) == ToolKind::AskUser.name()
+            && result.output.is_interrupted()
     }
 
     /// Convert a tool input to its corresponding domain operation for policy
@@ -908,6 +974,7 @@ impl ToolCatalog {
             // Operations that don't require permission checks
             ToolCatalog::Undo(_)
             | ToolCatalog::Followup(_)
+            | ToolCatalog::AskUser(_)
             | ToolCatalog::Plan(_)
             | ToolCatalog::Skill(_)
             | ToolCatalog::TodoWrite(_)
@@ -991,6 +1058,11 @@ impl ToolCatalog {
             question: question.to_string(),
             ..Default::default()
         }))
+    }
+
+    /// Creates an AskUser tool call with the specified question
+    pub fn tool_call_ask_user(question: &str) -> ToolCallFull {
+        ToolCallFull::from(ToolCatalog::AskUser(AskUser::default().question(question)))
     }
 
     /// Creates a Plan tool call with the specified plan name, version, and
@@ -1123,7 +1195,7 @@ mod tests {
     use strum::IntoEnumIterator;
 
     use super::{AgentInput, Shell};
-    use crate::{ToolCallArguments, ToolCallFull, ToolCatalog, ToolKind, ToolName};
+    use crate::{ToolCallArguments, ToolCallFull, ToolCatalog, ToolKind, ToolName, ToolResult};
 
     #[test]
     fn test_tool_definition() {
@@ -1136,6 +1208,38 @@ mod tests {
     fn test_requires_stdout_for_shell() {
         let fixture = ToolName::new("shell");
         assert!(ToolCatalog::requires_stdout(&fixture));
+    }
+
+    #[test]
+    fn test_requires_stdout_for_ask_user() {
+        let fixture = ToolName::new("ask_user");
+        assert!(ToolCatalog::requires_stdout(&fixture));
+    }
+
+    #[test]
+    fn test_is_cancelled_question_only_for_ask_user_without_an_answer() {
+        let fixture = [
+            (
+                "ask_user",
+                "<interrupted>No feedback provided</interrupted>",
+            ),
+            (
+                "Ask_User",
+                "<interrupted>No feedback provided</interrupted>",
+            ),
+            ("ask_user", "<feedback><interrupted></feedback>"),
+            (
+                "followup",
+                "<interrupted>No feedback provided</interrupted>",
+            ),
+        ];
+
+        let actual = fixture.map(|(name, output)| {
+            ToolCatalog::is_cancelled_question(&ToolResult::new(name).success(output))
+        });
+
+        let expected = [true, true, false, false];
+        assert_eq!(actual, expected);
     }
 
     #[test]

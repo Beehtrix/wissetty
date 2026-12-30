@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use derive_setters::Setters;
 use forge_domain::{
-    AgentId, AnyProvider, Attachment, AuthContextRequest, AuthContextResponse, AuthMethod,
+    AgentId, AnyProvider, AskUser, Attachment, AuthContextRequest, AuthContextResponse, AuthMethod,
     ChatCompletionMessage, CommandHookFile, CommandHookInput, CommandHookOutcome, CommandOutput,
     Context, Conversation, ConversationId, File, FileInfo, Image, McpConfig, McpServers, Model,
     ModelId, Provider, ProviderId, ResultStream, Scope, ServerName, SyntaxError, Template,
@@ -413,6 +413,28 @@ pub trait FollowUpService: Send + Sync {
         options: Vec<String>,
         multiple: Option<bool>,
     ) -> anyhow::Result<Option<String>>;
+
+    /// Asks the user a question and waits for the answer.
+    ///
+    /// # Arguments
+    ///
+    /// * `input` - The question with its options
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the prompt can't be shown.
+    async fn ask_user(&self, input: AskUser) -> anyhow::Result<UserAnswer>;
+}
+
+/// The outcome of a question to the user.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UserAnswer {
+    /// The selected options or the text the user typed
+    Answered(String),
+    /// The user closed the question without an answer
+    Cancelled,
+    /// Nobody can answer, so the question was not shown
+    Unavailable,
 }
 
 #[async_trait::async_trait]
@@ -890,6 +912,10 @@ impl<I: Services> FollowUpService for I {
         self.follow_up_service()
             .follow_up(question, options, multiple)
             .await
+    }
+
+    async fn ask_user(&self, input: AskUser) -> anyhow::Result<UserAnswer> {
+        self.follow_up_service().ask_user(input).await
     }
 }
 
