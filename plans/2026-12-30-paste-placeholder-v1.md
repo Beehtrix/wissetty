@@ -19,25 +19,25 @@ In the interactive input, a long paste appears as `[Pasted text #1, 120 lines]`.
 ## Implementation Plan
 
 - [ ] 1. Collect a paste before it reaches the line (`crates/forge_main/src/editor.rs:36-95`)
-  - Bind one conditional handler to `Event::Any` instead of the one for `BracketedPasteStart`. From the start to the end of a paste it collects the characters and returns `Cmd::Noop`; at the end it returns one `Cmd::Insert` with the text or its placeholder. Outside of a paste it returns nothing.
+  - Bind one conditional handler to `Event::Any` instead of the one for `BracketedPasteStart`. From the start to the end of a paste it collects the characters and returns `Cmd::Noop`; at the end it returns one `Cmd::Insert` with the text or its placeholder.
   - `rustyline` repeats an insertion after `ESC` with a digit (`keymap.rs:528`). If the repeat count is not 1, return `Cmd::Replace` with `Movement::ViFirstPrint`, which deletes nothing and inserts once.
-  - An exact binding wins over `Event::Any`. Move Ctrl+K and Alt+Enter into the handler, otherwise a paste could run them.
-  - Normalise the line breaks as `rustyline` does. Remember the trimmed text of a visible long paste (`is_long_paste`) for the paths directly, and the exact text of a placeholder. This replaces the comparison of the line before and after in `LongPastes::start` and `finish` and the call in `hint`.
+  - An exact binding wins over `Event::Any`. Move Ctrl+K and Alt+Enter into the handler with their present actions, otherwise a paste could run them.
+  - Normalise the line breaks as `rustyline` does. Remember the trimmed text of a visible long paste (`is_long_paste`) for the paths directly, and the exact text of a placeholder. This replaces `LongPastes::start` and `finish` and the call in `hint`.
   - Test: feed key events to the state and compare the returned commands, for a short paste, a long one, control characters and keys outside of a paste.
 - [ ] 2. Use a placeholder for more than 10 lines or more than 1000 characters (`crates/forge_main/src/shell/paste.rs`, `editor.rs`)
   - The limit is a function next to `is_long_paste`, whose 512 bytes for paths do not change.
+  - Its blanks are no-break spaces (U+00A0). So the same characters typed by hand differ from it, and the splitting of a command at spaces keeps it as one word.
   - The numbers start at 1 for each prompt. The placeholders of the last prompt are forgotten when the next one starts, also after Ctrl+C. Their texts stay known like those of visible pastes, so that the paths of a prompt recalled in the same session are left alone as today.
   - Test: both limits at their border, and the numbers of two pastes.
 - [ ] 3. Replace the placeholders when the line is sent (`normalize_result_text`, `editor.rs:191`)
   - Extend `LongPastes::wrap`: long visible texts stay as they are, then placeholders become their text, and only the rest gets `@[...]` around paths. The inserted text is not searched again, so a placeholder inside a paste stays text.
   - The line is trimmed before the replacement, so the pasted text keeps its spaces and line breaks at the ends.
-  - A line that starts with a placeholder is a message, never a command: a log that starts with `/`, `:` or `!` must not run anything. Remember the complete text of such a line, also of one for `/edit`. A later line that is equal to it, both trimmed, is a message too: recalled or back from `/edit` without a change.
-  - The history already stores this result.
-  - Tests: text around two pastes, a changed and an unknown placeholder, a placeholder inside a paste, paths inside and outside, a paste that starts with `!`, also when it comes back unchanged and changed.
+  - A line that starts with a placeholder is a message, never a command: a log that starts with `/`, `:` or `!` must not run anything. Remember the result of each line with a replaced placeholder, also the text for `/edit`. A later line that is equal to it, both trimmed, gives the same result: recalled or back from `/edit` without a change.
+  - Tests: text around two pastes, a changed, a typed and an unknown placeholder, a placeholder inside a paste, paths inside and outside, a paste that starts with `!`, also when it comes back unchanged and changed.
 - [ ] 4. Read `/edit` and `: ` before the replacement (`crates/forge_main/src/input.rs:51`)
-  - `/edit` splits its text at spaces and joins it again (`model.rs:415`, `ui.rs:2940`), and `: ` trims its message, so a paste would lose line breaks or its blank edges. A placeholder has only single spaces and survives both.
-  - If the line has a live placeholder, parse the visible line for these two (`AppCommand::Edit`, `is_colon_message`), then apply task 3 to their text, with paths around the paste. Only placeholders that are in the visible line count: joining the words must not repair a changed one. All other commands get the complete line, as with a visible paste today. Lines without a placeholder work as today.
-  - Test: both with a paste of several lines, with a leading hyphen and with blank edges, a path before it, a line break inside one of two placeholders, and another command.
+  - `/edit` splits its text at spaces and joins it again (`model.rs:415`, `ui.rs:2940`), and `: ` trims its message, so a paste would lose line breaks or its blank ends. A placeholder survives both.
+  - If the line has a live placeholder, parse the visible line for these two (`AppCommand::Edit`, `is_colon_message`), then apply task 3 to their text, with paths around the paste. All other commands get the complete line, as with a visible paste today. Lines without a placeholder work as today.
+  - Test: both with a paste of several lines, with a leading hyphen and with blank ends, a path before it, a changed placeholder, and another command.
 - [ ] 5. Describe the placeholder, its limit and the known limits below that a user can notice in `docs/usage.md`, each checked against the code. Then run all checks (`quality_check.py`) and the trial below with `scripts/dev.sh --data` and a temporary directory
 
 ## Verification Criteria
@@ -50,7 +50,7 @@ In a terminal with real bracketed pastes and a local provider that records reque
 - A new long paste that starts with `!` and shows as a placeholder runs nothing
 - `/edit` with a placeholder opens the complete text with its line breaks
 - Cursor keys, Tab, Ctrl+K and Alt+Enter work as before
-- A paste of a few lines stays visible, and a dropped file path becomes `@[...]`
+- A paste of a few lines stays visible; a dropped file path becomes `@[...]`
 
 ## Decisions
 
@@ -61,13 +61,14 @@ In a terminal with real bracketed pastes and a local provider that records reque
 
 ## Potential Risks and Mitigations
 
-1. **A lost end marker blocks the keys, also Ctrl+C, as today**
-   Mitigation: the next paste ends it, and each prompt starts without an open paste
+1. **A lost end marker keeps the paste open**
+   Mitigation: Ctrl+C is a signal and ends the prompt, as today; each prompt starts without an open paste
 2. **Known limits**
-   - A typed or recalled copy of a placeholder that is pasted in the same prompt becomes its text; without such a paste it stays text.
+   - A copy of a placeholder from the screen, pasted into the same prompt, can become its text too.
+   - The control characters of Ctrl+C, Ctrl+Z and Ctrl+\ in a paste act as signals, as today.
    - `@[path]` inside a paste is still attached, as today.
    - After a restart or a change in `/edit`, the paths of a paste can be attached, as today.
-   - Spaces and empty lines at the very start and end are lost when a recalled prompt is sent and in `/edit`, as today.
+   - Spaces and empty lines at the very start and end are lost when a prompt is recalled after a restart or changed in `/edit`, as today.
    - Escape sequences inside a paste are not kept, as today. New: DEL is stored as backspace and the controls U+0080 to U+009F are dropped (`keys.rs:27`).
 
 ## Alternative Approaches
