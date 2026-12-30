@@ -4305,6 +4305,12 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
             if listener.is_some() {
                 chat = chat.messages(messages.clone());
                 self.messages = Some(messages);
+                let hint = if self.cli.is_one_shot() {
+                    "\":\" to write a message"
+                } else {
+                    "Type to write a message"
+                };
+                self.spinner.set_hint(Some(hint.to_string()));
             }
         }
         let result = self.stream_chat(chat, listener, &mut status).await;
@@ -4318,6 +4324,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
     /// not get, so that the user can send them again.
     fn show_undelivered(&mut self) -> Result<()> {
         if let Some(messages) = self.messages.take() {
+            self.spinner.set_hint(None);
             messages.close();
             for text in messages.take_all() {
                 self.writeln_title(TitleFormat::warning("Not delivered").sub_title(text))?;
@@ -4340,6 +4347,8 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
         let was_paused = self.spinner.is_paused();
         self.spinner.pause();
 
+        // In a `:` prompt the colon only opens the input
+        let key = (!self.cli.is_one_shot()).then_some(key);
         let mut input = tokio::task::spawn_blocking(move || ask_for_message(key));
         let mut is_ended = false;
         let text = loop {

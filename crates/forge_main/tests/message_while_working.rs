@@ -229,12 +229,11 @@ response_type = "OpenAI"
 
     /// Opens the input with the first key and writes the text without Enter
     fn write_message(&self, text: &str) {
-        let text = if self.mode == Mode::Interactive {
-            text.to_string()
+        let key = if self.mode == Mode::Interactive {
+            &text[..1]
         } else {
-            format!(": {text}")
+            ":"
         };
-        let (key, rest) = text.split_at(1);
         // A key that is typed while a command ends goes to the command
         self.wait_until("the input", || {
             self.write(key);
@@ -243,9 +242,8 @@ response_type = "OpenAI"
         });
         // The key can have been typed more than once before the input opened
         self.key("C-u");
-        self.write(key);
-        self.write(rest);
-        self.wait_for_text(&text);
+        self.write(text);
+        self.wait_for_text(&format!("{INPUT}: {text}"));
     }
 
     fn wait_for_the_end_of_input(&self) {
@@ -312,6 +310,8 @@ fn check_delivery(mode: Mode) {
     // The command gets what is typed, also a colon
     fixture.wait_for_text("asking");
     std::thread::sleep(Duration::from_millis(300));
+    let screen = fixture.screen();
+    assert!(!screen.contains("to write a message"), "{screen}");
     let script = provider.script.lock().unwrap();
     fixture.write(":answer");
     fixture.key("Enter");
@@ -440,6 +440,32 @@ fn test_ctrl_c_in_the_interactive_mode() {
 }
 
 #[test]
+fn test_the_colon_only_opens_the_input() {
+    let Some(fixture) = Terminal::new(Mode::Bash, true).unwrap() else {
+        return;
+    };
+
+    let mut script = fixture.provider.script.lock().unwrap();
+    fixture.prompt("start");
+    fixture.wait_for_request();
+    fixture.wait_for_text("\":\" to write a message · Ctrl+C to interrupt");
+    fixture.write(":");
+    fixture.wait_for_text(INPUT);
+    let actual = fixture.screen();
+    assert!(!actual.contains(&format!("{INPUT}: :")), "{actual}");
+    // With a space from habit, as in the shell
+    fixture.write(" the disk is full");
+    fixture.key("Enter");
+    fixture.wait_for_text("Queued the disk is full");
+    script.push(Reply::Text("Finished the work"));
+    script.push(Reply::Text("Cleaned up"));
+    drop(script);
+    fixture.wait_for_text("Cleaned up");
+
+    fixture.check_the_end();
+}
+
+#[test]
 fn test_a_command_opens_the_input_again() {
     let Some(fixture) = Terminal::new(Mode::Bash, true).unwrap() else {
         return;
@@ -453,7 +479,6 @@ fn test_a_command_opens_the_input_again() {
     fixture.write(":model");
     fixture.key("Enter");
     fixture.wait_for_text("Commands do not run while the agent works");
-    println!("{}", fixture.screen());
     fixture.key("C-c");
     fixture.wait_for_the_end_of_input();
     script.push(Reply::Text("Finished the work"));
@@ -478,6 +503,7 @@ fn test_no_input_opens_without_the_setting() {
     std::thread::sleep(Duration::from_millis(500));
     let actual = fixture.screen();
     assert!(!actual.contains(INPUT), "{actual}");
+    assert!(!actual.contains("to write a message"), "{actual}");
     fixture.key("BSpace");
     script.push(Reply::Text("Finished the work"));
     drop(script);

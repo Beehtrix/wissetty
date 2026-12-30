@@ -27,13 +27,19 @@ message_while_working = true
 | Mode | Open the input while the agent works |
 | --- | --- |
 | Interactive | Start to type |
-| `:` prompt in the shell, `wissetty -p` | Type `:`, as for every prompt |
+| `:` prompt in the shell, `wissetty -p` | Type `:`, then the message |
 
-An input opens with what you typed. It covers the output of the agent, which is back when the input closes:
+The line with the waiting animation shows the key in bold while you can use it:
+
+```text
+⠹ Researching 1:12m · ":" to write a message · Ctrl+C to interrupt
+```
+
+In a `:` prompt the colon only opens the input and is not part of the text, so `:model` becomes the message `model`. The input covers the output of the agent, which is back when the input closes:
 
 ```text
 The agent waits while this input is open. Enter sends the message, Ctrl+C closes the input.
-? Message to the agent: : use tabs, not spaces
+? Message to the agent: use tabs, not spaces
 ```
 
 - **Send:** press `Enter`. `Queued` shows that Wissetty has the message, `Delivered` that it is part of the conversation. The agent gets it with its next request to the model, after the tool calls that already run. You can send several messages.

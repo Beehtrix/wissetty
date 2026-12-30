@@ -33,6 +33,7 @@ As in the issue; no change in `shell-plugin/`.
 
 ## Decisions
 
+- **The colon that opens the input is not shown, and the row with the animation names the key in bold (trial of the user):** the colon in the input was noise, and nothing told that a message is possible. In a `:` prompt `:model` is therefore the message `model`; only a second colon leads to the hint about commands.
 - **A message leaves the queue only after the conversation is saved:** before that, an error shows it again. After that it is part of the conversation, like a prompt whose request failed, and showing it again would invite a duplicate.
 
 ## Potential Risks and Mitigations

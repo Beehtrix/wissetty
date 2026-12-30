@@ -41,13 +41,14 @@ pub fn prefixed_message(text: &str) -> Option<String> {
 ///
 /// # Arguments
 ///
-/// * `key` - The character that opened the input, which is part of the text
+/// * `key` - The character that opened the input and starts the text, or
+///   nothing if a colon only opened it
 ///
 /// # Errors
 ///
 /// Returns an error if the terminal cannot be read
-pub fn ask_for_message(key: char) -> anyhow::Result<Option<String>> {
-    let mut text = key.to_string();
+pub fn ask_for_message(key: Option<char>) -> anyhow::Result<Option<String>> {
+    let mut text = key.map(String::from).unwrap_or_default();
     let mut description = DESCRIPTION.to_string();
     loop {
         let answer = ForgeWidget::input("Message to the agent")

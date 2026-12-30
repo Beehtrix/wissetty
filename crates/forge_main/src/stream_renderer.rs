@@ -67,7 +67,15 @@ impl<P: ConsoleWriter + 'static> SharedSpinner<P> {
             .set_status(parts)
     }
 
-    /// Resets the stopwatch to zero and removes the status row.
+    /// Sets the hint next to the animation; nothing removes it.
+    pub fn set_hint(&self, hint: Option<String>) {
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .set_hint(hint)
+    }
+
+    /// Resets the stopwatch to zero and removes the hint and the status row.
     pub fn reset(&self) {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).reset()
     }
