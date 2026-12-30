@@ -21,7 +21,7 @@ In the interactive input, a long paste appears as `[Pasted text #1, 120 lines]`,
 
 - [ ] 1. Collect a paste before it reaches the line (`crates/forge_main/src/editor.rs:36-95`)
   - Bind one conditional handler to `Event::Any` instead of the one for `BracketedPasteStart`. From the start to the end of a paste it collects the characters and returns `Cmd::Noop`; at the end it returns one `Cmd::Insert` with the text or its placeholder. Outside of a paste it returns nothing, so that all keys work as today.
-  - `rustyline` repeats an insertion after `ESC` with a digit (`keymap.rs:528`). If the repeat count is not 1, return `Cmd::Replace` from the start of the line to the cursor, which inserts the paste once. The experiment confirmed it.
+  - `rustyline` repeats an insertion after `ESC` with a digit (`keymap.rs:528`). If the repeat count is not 1, return `Cmd::Replace` with `Movement::ViFirstPrint`, which deletes nothing and inserts once. The experiment confirmed it, also on a second line and with undo.
   - An exact binding wins over `Event::Any`. Move Ctrl+K and Alt+Enter into the handler, otherwise the same characters in a paste would run them.
   - Normalise the line breaks as `rustyline` does. Remember the text of a long paste (`is_long_paste`) for the paths directly, which replaces the comparison of the line before and after in `LongPastes::start` and `finish` and the call in `hint`.
   - Test: feed key events to the state and compare the returned commands, for a short paste, a long one, control characters and keys outside of a paste.
@@ -33,8 +33,9 @@ In the interactive input, a long paste appears as `[Pasted text #1, 120 lines]`,
   - Extend `LongPastes::wrap`: long visible texts stay as they are, then placeholders become their text, and only the rest gets `@[...]` around paths. The inserted text is not searched again, so a placeholder inside a paste stays text.
   - The line is trimmed before the replacement, so the pasted text keeps its spaces and line breaks at the ends.
   - A line that starts with a placeholder is a message, never a command: a log that starts with `/`, `:` or `!` must not run anything. A recalled prompt and one from `/edit` are read like typed text.
+  - `prefixed_message` (`live_input.rs:32`) trims the text after `: `. Remove only the one space after the colon, because the line is trimmed before.
   - The history already stores this result, so it holds the complete text.
-  - Tests: text around two pastes, a changed and an unknown placeholder, a placeholder inside a paste, paths inside and outside, a paste that starts with `!`.
+  - Tests: text around two pastes, a changed and an unknown placeholder, a placeholder inside a paste, paths inside and outside, a paste that starts with `!`, and one after `: `.
 - [ ] 4. Keep the line breaks of `/edit <text>` (`crates/forge_main/src/model.rs:415`, `:655`)
   - `parse` splits the text at whitespace and `ui.rs:2940` joins it with spaces, so a paste would lose its lines. Take the text after the command instead, and accept a text that starts with a hyphen, such as a diff.
   - Test: `/edit` with several lines and with a leading hyphen.
@@ -47,8 +48,9 @@ In a terminal with real bracketed pastes and a local provider that records reque
 - The recorded prompt contains exactly the pasted text, with one paste, with several and with text around them
 - A deleted placeholder, a changed one and one typed without such a paste send no pasted text
 - A recalled prompt sends the complete text, also after a restart
-- A new paste that starts with `!` runs nothing
+- A new long paste that starts with `!` and shows as a placeholder runs nothing
 - `/edit` with a placeholder opens the complete text with its line breaks
+- Cursor keys, Tab, Ctrl+K and Alt+Enter work as before
 - A paste of a few lines stays visible, and a dropped file path becomes `@[...]`
 
 ## Decisions
@@ -57,20 +59,18 @@ In a terminal with real bracketed pastes and a local provider that records reque
 - **By the user: a recalled paste and one from `/edit` are like typed text**, also with `!`, `/` or `:` at its start. The history gets no marker. The documentation says that such a log can run as a shell command.
 - **Collect the keys instead of changing `rustyline`:** its own handling of `BracketedPasteStart` reads and inserts the text in one step without a way to change it (`keymap.rs:1095`). The experiment confirmed the handler for `Event::Any`, also with emoji, undo and Ctrl+R.
 - **A placeholder is plain text:** undo and moving it need no extra code.
-- **Commands are read from what the user sees.** A visible paste works as today: with `/` or `!` at its start it is a command, which `test_normalize_result_reads_a_long_paste_with_a_path_first_as_message` expects. A `/`, `:` or `!` that the user types before a placeholder makes a command, as it does before a visible paste today.
+- **Commands are read from what the user sees.** A visible paste works as today: with `/review` or `!` at its start it is a command, with a path it is a message (test at `editor.rs:393`). A `/`, `:` or `!` that the user types before a placeholder makes a command, as it does before a visible paste today.
 
 ## Potential Risks and Mitigations
 
-1. **The handler sees every key and could break one**
-   Mitigation: it returns nothing outside of a paste; the trial covers cursor keys, Tab, Ctrl+K and Alt+Enter
-2. **Ctrl+C or a lost end marker leaves a paste open**
+1. **Ctrl+C or a lost end marker leaves a paste open**
    Mitigation: each prompt starts without an open paste
-3. **Known limits**
+2. **Known limits**
    - Someone who types a placeholder exactly like one that is pasted in the same prompt gets its text; without such a paste it stays text.
    - `@[path]` inside a paste is still attached, as today.
-   - The paths of a recalled paste are attached after a restart, and those of a paste changed in `/edit` at once, as today.
+   - The paths of a recalled paste, or one from `/edit`, can be attached.
    - Spaces and empty lines at the very start and end of a prompt are lost on recall and in `/edit`, as today.
-   - Escape sequences inside a paste are dropped, as today. DEL arrives as backspace and the controls U+0080 to U+009F are dropped, because `rustyline` does not tell them apart as keys.
+   - Escape sequences inside a paste are not kept, as today. DEL arrives as backspace and the controls U+0080 to U+009F are dropped, because of the key decoding (`keys.rs:27`).
 
 ## Alternative Approaches
 
