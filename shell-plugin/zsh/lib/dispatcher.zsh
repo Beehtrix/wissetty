@@ -219,6 +219,9 @@ function forge-accept-line() {
         hooks-edit)
             _forge_action_hooks_edit
         ;;
+        experiments)
+            _forge_action_experiments
+        ;;
         edit|ed)
             _forge_action_editor "$input_text"
             local action_status=$?

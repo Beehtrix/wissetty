@@ -203,6 +203,7 @@ impl ForgeCommandManager {
                 | "skill"
                 | "hooks"
                 | "hooks-edit"
+                | "experiments"
                 | "edit"
                 | "ed"
                 | "commit-preview"
@@ -548,6 +549,11 @@ pub enum AppCommand {
     #[command(name = "hooks-edit")]
     HooksEdit,
 
+    /// Show the experimental features and turn them on or off.
+    /// This can be triggered with the '/experiments' command.
+    #[strum(props(usage = "Turn experimental features on or off"))]
+    Experiments,
+
     /// Open an external editor to write a prompt.
     /// This can be triggered with the '/edit' command (alias: ed).
     #[strum(props(usage = "Open external editor to write a prompt"))]
@@ -851,6 +857,7 @@ impl AppCommand {
             AppCommand::Skill => "skill",
             AppCommand::Hooks => "hooks",
             AppCommand::HooksEdit => "hooks-edit",
+            AppCommand::Experiments => "experiments",
             AppCommand::Edit { .. } => "edit",
             AppCommand::CommitPreview => "commit-preview",
             AppCommand::Suggest { .. } => "suggest",
@@ -1912,6 +1919,16 @@ mod tests {
         let actual = ["/hooks", "/hooks-edit"].map(|command| fixture.parse(command).unwrap());
 
         let expected = [AppCommand::Hooks, AppCommand::HooksEdit];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_parse_experiments_command() {
+        let fixture = ForgeCommandManager::default();
+
+        let actual = fixture.parse("/experiments").unwrap();
+
+        let expected = AppCommand::Experiments;
         assert_eq!(actual, expected);
     }
 

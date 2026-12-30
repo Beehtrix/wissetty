@@ -173,6 +173,9 @@ pub enum TopLevelCommand {
     #[command(alias = "hooks")]
     Hook(HookCommandGroup),
 
+    /// Show the experimental features and turn them on or off.
+    Experiments,
+
     /// Suggest shell commands from natural language.
     Suggest {
         /// Natural language description of the desired command.
@@ -1856,6 +1859,13 @@ mod tests {
                 command: HookCommand::Edit
             }))
         );
+        assert!(actual);
+    }
+
+    #[test]
+    fn test_experiments_command() {
+        let fixture = Cli::parse_from(["wissetty", "experiments"]);
+        let actual = matches!(fixture.subcommands, Some(TopLevelCommand::Experiments));
         assert!(actual);
     }
 

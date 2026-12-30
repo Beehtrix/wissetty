@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 
 use config::ConfigBuilder;
 use config::builder::DefaultState;
-use forge_domain::{env_var, prefer_existing};
+use forge_domain::{Experiment, env_var, prefer_existing};
 
 use crate::legacy::LegacyConfig;
 use crate::{ForgeConfig, dotenv};
@@ -158,6 +158,23 @@ impl ConfigReader {
     /// set, because they could run code or weaken the user's own protection.
     pub fn ignored_dotenv_vars() -> &'static [String] {
         &LOAD_DOT_ENV
+    }
+
+    /// Returns the name of the environment variable that sets an experiment, as
+    /// it is written in the environment or in a `.env` file. The value in the
+    /// configuration file has no effect then.
+    ///
+    /// # Arguments
+    /// * `experiment` - The experiment to look up
+    pub fn experiment_env_var(experiment: Experiment) -> Option<String> {
+        LazyLock::force(&LOAD_DOT_ENV);
+        // The order and the comparison are those of `read_env`
+        ["WISSETTY", "FORGE"].iter().find_map(|prefix| {
+            let expected = format!("{prefix}_{}", experiment.setting());
+            std::env::vars_os()
+                .filter_map(|(name, _)| name.into_string().ok())
+                .find(|name| name.eq_ignore_ascii_case(&expected))
+        })
     }
 
     fn deprecated_names(names: BTreeSet<String>) -> Vec<String> {
@@ -517,6 +534,35 @@ mod tests {
         let actual = [without, read()];
 
         let expected = [false, true];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_experiment_env_var_is_the_one_that_takes_effect() {
+        let read = || {
+            let config = ConfigReader::default().read_defaults().read_env().build();
+            (
+                ConfigReader::experiment_env_var(Experiment::AskUser),
+                config.unwrap().ask_user,
+            )
+        };
+        let without = {
+            let _guard = EnvGuard::set_and_remove(&[], &["WISSETTY_ASK_USER", "FORGE_ASK_USER"]);
+            read()
+        };
+        let old_name = {
+            let _guard = EnvGuard::set(&[("FORGE_ASK_USER", "true")]);
+            read()
+        };
+        let _guard = EnvGuard::set(&[("FORGE_ASK_USER", "true"), ("wissetty_ask_user", "false")]);
+
+        let actual = [without, old_name, read()];
+
+        let expected = [
+            (None, false),
+            (Some("FORGE_ASK_USER".to_string()), true),
+            (Some("wissetty_ask_user".to_string()), false),
+        ];
         assert_eq!(actual, expected);
     }
 

@@ -64,6 +64,7 @@ fn apply_config_op(fc: &mut ForgeConfig, op: ConfigOperation) {
                 .get_or_insert_with(forge_config::ReasoningConfig::default);
             reasoning.effort = Some(config_effort);
         }
+        ConfigOperation::SetExperiment(experiment, on) => fc.set_experiment(experiment, on),
     }
 }
 
@@ -102,11 +103,7 @@ impl ForgeEnvironmentInfra {
         if let Some(ref config) = *cache {
             Ok(config.clone())
         } else {
-            let config = ConfigReader::default()
-                .read_defaults()
-                .read_global()
-                .read_env()
-                .build()?;
+            let config = ForgeConfig::read()?;
             *cache = Some(config.clone());
             Ok(config)
         }
@@ -162,6 +159,7 @@ mod tests {
     use std::path::PathBuf;
 
     use forge_config::ForgeConfig;
+    use forge_domain::Experiment;
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -224,6 +222,23 @@ mod tests {
 
         assert_eq!(actual_provider, Some("anthropic"));
         assert_eq!(actual_model, Some("claude-3-5-sonnet"));
+    }
+
+    #[test]
+    fn test_apply_config_op_set_experiment_changes_only_this_experiment() {
+        let mut fixture = ForgeConfig::default().fork_subagent(true);
+
+        apply_config_op(
+            &mut fixture,
+            ConfigOperation::SetExperiment(Experiment::AskUser, true),
+        );
+        apply_config_op(
+            &mut fixture,
+            ConfigOperation::SetExperiment(Experiment::ForkSubagent, false),
+        );
+
+        let expected = ForgeConfig::default().ask_user(true);
+        assert_eq!(fixture, expected);
     }
 
     #[test]

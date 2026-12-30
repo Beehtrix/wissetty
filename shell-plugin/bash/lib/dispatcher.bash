@@ -170,6 +170,9 @@ _wissetty_dispatch() {
         hooks-edit)
             _wissetty_action_hooks_edit
         ;;
+        experiments)
+            _wissetty_action_experiments
+        ;;
         edit|ed)
             _wissetty_action_editor "$input_text"
         ;;

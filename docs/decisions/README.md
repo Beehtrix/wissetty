@@ -30,6 +30,7 @@ Decisions that explain why the project is the way it is, in the order in which t
 | 0024 | 2026-12-29 | [Users place the status with a public function](0024-2026-12-29-status-in-own-prompt.md) | in force | [#313](https://github.com/aigentist/wissetty/issues/313) |
 | 0025 | 2026-12-30 | [Forked subagents are an experiment behind a setting](0025-2026-12-30-forked-subagents.md) | in force | [#293](https://github.com/aigentist/wissetty/issues/293) |
 | 0026 | 2026-12-30 | [Questions during the work are an experiment with their own tool](0026-2026-12-30-questions-during-the-work.md) | in force | [#285](https://github.com/aigentist/wissetty/issues/285) |
+| 0027 | 2026-12-30 | [Experiments are switched in a list and end without their setting](0027-2026-12-30-end-of-an-experiment.md) | in force | [#355](https://github.com/aigentist/wissetty/issues/355) |
 
 ## Add a record
 
