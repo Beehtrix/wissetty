@@ -226,6 +226,10 @@ impl<
             .map_err(|e| anyhow::anyhow!(e))
     }
 
+    async fn read_trusted_mcp_config(&self) -> Result<McpConfig> {
+        self.services.read_trusted_mcp_config().await
+    }
+
     async fn write_mcp_config(&self, scope: &Scope, config: &McpConfig) -> Result<()> {
         self.services
             .write_mcp_config(config, scope)

@@ -133,6 +133,17 @@ pub trait API: Sync + Send {
     /// specific scope.
     async fn read_mcp_config(&self, scope: Option<&Scope>) -> Result<McpConfig>;
 
+    /// Reads the MCP servers that may be used: those of the user and, once the
+    /// user has accepted it, those of the project file. Asks the user if there
+    /// is no saved answer for the project file. Use this instead of
+    /// `read_mcp_config` before a server definition is acted on.
+    ///
+    /// # Errors
+    ///
+    /// Fails when a configuration or the saved answers cannot be read or
+    /// written, or when the question cannot be shown.
+    async fn read_trusted_mcp_config(&self) -> Result<McpConfig>;
+
     /// Writes the provided MCP configuration to disk at the specified scope
     /// The scope determines whether the configuration is written to user-level
     /// or local configuration User-level configuration is stored in the

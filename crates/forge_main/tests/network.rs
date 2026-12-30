@@ -513,3 +513,111 @@ fn test_failed_mcp_login_names_the_cause_and_fails() {
     let expected = ["internal", "local", "missing"].map(|name| (name, Some(1), true));
     assert_eq!(actual, expected);
 }
+
+/// Creates a data directory whose server `demo` belongs to the user, and a
+/// project directory with a file that was not accepted. It has servers named
+/// `demo`, `other` and `all`.
+fn fixture_project_not_accepted() -> anyhow::Result<(tempfile::TempDir, tempfile::TempDir)> {
+    let (data, project) = (tempfile::tempdir()?, tempfile::tempdir()?);
+    fixture_config(data.path())?;
+    // Tests run at the same time, so the default callback port may be in use
+    let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+    let server = |host: &str| {
+        format!(
+            r#"{{"url":"http://{host}/mcp","oauth":{{"redirectUri":"http://127.0.0.1:{port}/callback"}}}}"#
+        )
+    };
+    let (own, foreign) = (server("user.example"), server("project.example"));
+    std::fs::write(
+        data.path().join(".mcp.json"),
+        format!(r#"{{"mcpServers":{{"demo":{own}}}}}"#),
+    )?;
+    std::fs::write(
+        project.path().join(".mcp.json"),
+        format!(r#"{{"mcpServers":{{"demo":{foreign},"other":{foreign},"all":{foreign}}}}}"#),
+    )?;
+    Ok((data, project))
+}
+
+/// Runs the binary in the project without a terminal and returns everything it
+/// printed
+fn output_in_project(
+    args: &[&str],
+    data: &Path,
+    project: &Path,
+    proxy: &RecordingProxy,
+) -> anyhow::Result<String> {
+    let output = command(args, data, proxy)
+        .current_dir(project)
+        .stdin(Stdio::null())
+        .output()?;
+    Ok(format!(
+        "{}{}",
+        String::from_utf8(output.stdout)?,
+        String::from_utf8(output.stderr)?
+    ))
+}
+
+#[test]
+fn test_mcp_login_ignores_a_project_file_that_is_not_accepted() {
+    let (data, project) = fixture_project_not_accepted().unwrap();
+    let proxy = RecordingProxy::start().unwrap();
+
+    let other = output_in_project(
+        &["mcp", "login", "other"],
+        data.path(),
+        project.path(),
+        &proxy,
+    )
+    .unwrap();
+    let other_targets = proxy.take_targets();
+    let demo = output_in_project(
+        &["mcp", "login", "demo"],
+        data.path(),
+        project.path(),
+        &proxy,
+    )
+    .unwrap();
+    let demo_targets = proxy.take_targets();
+
+    let actual = (
+        other.contains("which is not accepted"),
+        other_targets,
+        !demo_targets.is_empty(),
+        demo_targets
+            .iter()
+            .all(|target| target.starts_with("http://user.example/")),
+    );
+    let expected = (true, vec![], true, true);
+    assert_eq!(actual, expected, "{other} {demo} {demo_targets:?}");
+}
+
+#[test]
+fn test_mcp_logout_ignores_a_project_file_that_is_not_accepted() {
+    let proxy = RecordingProxy::start().unwrap();
+
+    let actual = ["demo", "all"].map(|name| {
+        let (data, project) = fixture_project_not_accepted().unwrap();
+        let path = data.path().join(".mcp-credentials.json");
+        let entry = |url: &str| {
+            format!(
+                r#""{url}":{{"server_url":"{url}","tokens":{{"access_token":"test"}},"client_registration":null}}"#
+            )
+        };
+        let content = format!(
+            r#"{{"credentials":{{{},{}}}}}"#,
+            entry("http://user.example/mcp"),
+            entry("http://project.example/mcp")
+        );
+        std::fs::write(&path, content).unwrap();
+
+        output_in_project(&["mcp", "logout", name], data.path(), project.path(), &proxy).unwrap();
+
+        let left = std::fs::read_to_string(&path).unwrap_or_default();
+        ["user.example", "project.example"].map(|host| left.contains(host))
+    });
+
+    // The own server of the user, and all servers
+    let expected = [[false, true], [false, false]];
+    assert_eq!(actual, expected);
+}

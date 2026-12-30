@@ -20,7 +20,7 @@ wissetty mcp import --scope user '{"mcpServers":{"docs":{"url":"https://mcp.exam
 
 ## Trust a project server
 
-A project's `.mcp.json` can start programs on your machine, so Wissetty asks before it uses the file. The question appears when the interactive mode starts, or when Wissetty first needs the servers.
+A project's `.mcp.json` can start programs on your machine, so Wissetty asks before it uses the file. The question appears when the interactive mode starts, or when Wissetty first needs the servers, also for `mcp login` and `mcp logout`.
 
 Below the question you see the settings of every server in the file, such as its command, arguments, environment variables, URL and headers, and whether the file is new or has changed since you accepted it. Scroll a long text with Shift+Up and Shift+Down or the mouse wheel. Control and invisible characters appear as codes such as `\u001b` or `\u{202e}`.
 
@@ -164,7 +164,7 @@ wissetty mcp remove --scope user <name>    # from the user file
 
 `mcp list` needs a default model. Tool lists are stored when all servers are done, including which servers failed. Run `mcp reload` after a server has got new tools or works again.
 
-`mcp show`, `mcp login` and `mcp logout` match the server name ignoring case, so the name `mcp list` shows also works as its argument. `mcp remove` needs the name exactly as written, because it edits a single file only. When a name matches no server, the error lists the configured names.
+`mcp show`, `mcp login` and `mcp logout` match the server name ignoring case, so the name `mcp list` shows also works as its argument. For `mcp login` and `mcp logout`, a server from the project file must be [accepted](#trust-a-project-server) first. `mcp remove` needs the name exactly as written, because it edits a single file only. When a name matches no server, the error lists the configured names.
 
 As an [experiment](experimental/mcp-commands.md), you can also manage the servers with commands such as `:mcp` in your shell and `/mcp` in the interactive mode, and edit the files with `wissetty mcp edit`.
 
