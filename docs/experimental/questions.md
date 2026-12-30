@@ -32,6 +32,7 @@ Which database? ❯
 ```
 
 - **Choose:** move with the arrow keys and press `Enter`. If the agent allows several answers, mark them with `Tab` first.
+- **Read long options:** if the terminal is too narrow for the question or an option, a panel next to the list shows the whole question and the focused option. Scroll it with `Shift+Up` and `Shift+Down` or the mouse wheel.
 - **Answer in your own words:** choose `Type your own answer…`. With several answers, your text is added to the marked options. A question without options opens the text input at once.
 - **Cancel:** press `Esc` or `Ctrl+C` in the list, or `Ctrl+C` in the text input. An empty text cancels too. The agent stops and waits for your next message. It does not run the tools that it had planned after the question.
 
@@ -53,7 +54,6 @@ The agent is told to ask only if the answer changes its work and it cannot find 
 - Only the agent of the main conversation can ask, not the [subagents](../tools.md#task) and [forks](forks.md) that it starts.
 - Without a terminal, for example with redirected input or output, nobody can answer. The agent is told so and continues with an assumption.
 - Subagents that the agent starts together with a question run even if you cancel the question.
-- Long options are cut to the width of the terminal.
 - A question is no permission check. For that, use [restricted mode](../security-and-privacy.md#restricted-mode-and-permission-rules).
 - Questions were tried with scripted answers of a model, not yet with real models. How often a model asks, and how well, is not known.
 

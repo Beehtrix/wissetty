@@ -260,6 +260,32 @@ impl SelectUiOptions {
         }
     }
 
+    /// Shows the whole prompt and the focused row in a pane next to the list,
+    /// if the terminal is too narrow for one of them.
+    ///
+    /// # Arguments
+    ///
+    /// * `width` - Number of columns of the terminal
+    pub fn preview_if_cut(mut self, width: u16) -> Self {
+        const MARKER_WIDTH: usize = 2;
+        let width = width as usize;
+        let prompt = self.prompt.as_deref().unwrap_or_default();
+        let is_cut = measure_text_width(prompt) > width
+            || self
+                .rows
+                .iter()
+                .any(|row| measure_text_width(&row.display) + MARKER_WIDTH > width);
+        if !is_cut {
+            return self;
+        }
+
+        let prompt = prompt.trim_end_matches([' ', '❯']).to_string();
+        for row in &mut self.rows {
+            row.fields.push(format!("{prompt}\n\n{}", row.display));
+        }
+        self.preview(Some(|row| row.fields.last().cloned().unwrap_or_default()))
+    }
+
     /// Runs the selector and returns the selected row.
     ///
     /// # Errors
@@ -1400,6 +1426,39 @@ mod tests {
         let layout = PreviewLayout { placement: PreviewPlacement::Bottom, percent: 60 };
         let actual = wrapped_preview_line_count(&fixture, layout, 44);
         let expected = 4;
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_preview_if_cut_shows_the_whole_text_only_in_a_narrow_terminal() {
+        let fixture = |prompt: &str, width| {
+            let rows = vec![
+                SelectRow::new("0", "SQLite"),
+                SelectRow::new("1", "Postgres"),
+            ];
+            let options = SelectUiOptions::new(format!("{prompt} ❯ "), rows).preview_if_cut(width);
+            options
+                .preview
+                .map(|preview| options.rows.iter().map(preview).collect::<Vec<_>>())
+        };
+
+        let actual = [
+            fixture("Which?", 10),
+            fixture("Which?", 9),
+            fixture("Which database?", 17),
+        ];
+
+        let expected = [
+            None,
+            Some(vec![
+                "Which?\n\nSQLite".to_string(),
+                "Which?\n\nPostgres".to_string(),
+            ]),
+            Some(vec![
+                "Which database?\n\nSQLite".to_string(),
+                "Which database?\n\nPostgres".to_string(),
+            ]),
+        ];
         assert_eq!(actual, expected);
     }
 

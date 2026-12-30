@@ -64,8 +64,12 @@ impl UserInfra for ForgeInquire {
         }
 
         let message = message.to_string();
-        self.prompt(move || ForgeWidget::select(&message, options).prompt())
-            .await
+        self.prompt(move || {
+            ForgeWidget::select(&message, options)
+                .with_preview_if_cut()
+                .prompt()
+        })
+        .await
     }
 
     async fn select_one_with_details<T: Clone + std::fmt::Display + Send + 'static>(
@@ -94,8 +98,12 @@ impl UserInfra for ForgeInquire {
         }
 
         let message = message.to_string();
-        self.prompt(move || ForgeWidget::multi_select(&message, options).prompt())
-            .await
+        self.prompt(move || {
+            ForgeWidget::multi_select(&message, options)
+                .with_preview_if_cut()
+                .prompt()
+        })
+        .await
     }
 }
 
