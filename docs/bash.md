@@ -70,6 +70,7 @@ Bash does not interpret the text, so quotes, `$`, `*` and `|` need no escaping. 
 - [Prompts, agents and attached files](zsh.md#prompt-with-)
 - [Messages while the agent works](experimental/messages.md), an experiment
 - [All `:` commands](zsh.md#commands-and-keybindings); `:help` lists them with their short aliases
+- [Managing MCP servers](mcp.md#commands-in-the-shell-and-the-interactive-mode), such as `:mcp` and `:mcp-login`
 - [Switching conversations](zsh.md#switch-conversations)
 - [Session overrides and saved defaults](zsh.md#session-overrides-and-saved-defaults)
 

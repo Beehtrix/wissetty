@@ -115,6 +115,25 @@ fn test_mcp_picker_without_servers_leaves_stdout_empty() {
     assert_eq!(actual, expected);
 }
 
+#[test]
+fn test_mcp_list_without_servers_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    fixture_config(dir.path()).unwrap();
+    let fixture = RecordingProxy::start().unwrap();
+
+    let output = command(&["mcp", "list"], dir.path(), &fixture)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+
+    let message = String::from_utf8(output.stderr)
+        .unwrap()
+        .contains("No MCP servers are configured.");
+    let actual = (output.status.code(), message);
+    let expected = (Some(0), true);
+    assert_eq!(actual, expected);
+}
+
 /// Runs the binary with a pipe as stdin that stays open and returns its exit
 /// code, or `None` if it had to be stopped after the time limit
 fn run_with_open_stdin(

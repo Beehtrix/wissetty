@@ -2226,16 +2226,21 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
     ) -> anyhow::Result<Option<String>> {
         let rows = mcp_server_rows(&self.api.read_mcp_config(None).await?, remote);
         if rows.is_empty() {
-            let message = if remote {
-                "No remote MCP servers are configured."
-            } else {
-                "No MCP servers are configured."
-            };
-            self.writeln_to_stderr(TitleFormat::info(message).display().to_string())?;
+            self.report_no_mcp_servers(remote)?;
             return Ok(None);
         }
         let row = self.select_raw_row("MCP server", query, rows, 1, None)?;
         Ok(row.map(|row| row.raw))
+    }
+
+    /// Says on stderr that there are no MCP servers, or no remote ones
+    fn report_no_mcp_servers(&mut self, remote: bool) -> anyhow::Result<()> {
+        let message = if remote {
+            "No remote MCP servers are configured."
+        } else {
+            "No MCP servers are configured."
+        };
+        self.writeln_to_stderr(TitleFormat::info(message).display().to_string())
     }
 
     /// Returns the server name that was typed after a command, or lets the user
@@ -2254,8 +2259,16 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
 
     /// Displays all MCP servers with their available tools
     async fn on_show_mcp_servers(&mut self, porcelain: bool) -> anyhow::Result<()> {
-        self.spinner.start(Some("Loading MCP servers"))?;
+        // A running spinner would cover the question about the project file
+        self.spinner.stop(None)?;
+        self.api.init_mcp().await?;
+
         let mcp_servers = self.api.read_mcp_config(None).await?;
+        if !porcelain && mcp_servers.mcp_servers.is_empty() {
+            return self.report_no_mcp_servers(false);
+        }
+
+        self.spinner.start(Some("Loading MCP servers"))?;
         let all_tools = self.api.get_tools().await?;
 
         let mut info = Info::new();

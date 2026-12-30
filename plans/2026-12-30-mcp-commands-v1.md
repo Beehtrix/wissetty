@@ -7,8 +7,8 @@ Issue #363: the six commands `mcp`, `mcp-show`, `mcp-login`, `mcp-logout`, `mcp-
 ## Status
 
 - Done: analysis of the issue and the code; Codex approved the plan in round 3.
-- Tasks 1 to 4 are done; the plugin tests also ran with a real PowerShell.
-- Next: task 5.
+- All tasks are done; the plugin tests also ran with a real PowerShell. A real OAuth login was not tried.
+- Next: the user tries the commands, then a pull request.
 - Open questions: none.
 
 ## Implementation Plan
@@ -17,8 +17,8 @@ Issue #363: the six commands `mcp`, `mcp-show`, `mcp-login`, `mcp-logout`, `mcp-
 - [x] 2. Add `mcp edit` to `McpCommand` (`cli.rs:529`), modelled on `on_hooks_edit` (`ui.rs:1923`). Reuse its choice type under a neutral name. The choices are the project and the user `.mcp.json`, or one if both paths are equal. A missing file is created with an empty `mcpServers` object by a call that fails if the file exists, so nothing is overwritten. After the editor the servers are listed with `on_show_mcp_servers`; this loads the servers, so a changed project file is asked about again. Tests in `ui.rs`: a missing file is created and parses as `McpConfig`; an existing file keeps its content.
 - [x] 3. Add the six commands to `AppCommand` and `name()` in `crates/forge_main/src/model.rs` and to `on_command` in `ui.rs`. Show, login and logout take the rest of the line as an optional name, its words joined with a space as in `ConversationRename`. With a name they act on that server, without one they open the list of task 1, for login and logout with remote servers only, and closing it does nothing. Move the bodies of `McpCommand::Show` and `McpCommand::Reload` (`ui.rs:914`) into functions, so that CLI and interactive mode share them. Show prints the block that `on_show_mcp_servers` prints for a server (type, command or URL, headers with hidden values, status, tools) and then the complete error. `/mcp-reload` lists the servers after the reload, because the reload only clears the stored tools. Tests in `model.rs`: parsing without a name, with one and with a name of two words. Test in `ui.rs`: the block hides the values.
 - [x] 4. Add the actions in a new file `mcp` under `shell-plugin/{zsh,bash,powershell}/lib/actions` and the entries in the three dispatchers. Show, login and logout pick a server with `select mcp` through the existing picker helper (`_forge_select_with_query`, `_wissetty_select_with_query`, `_wissetty_select`), which returns the name, then call `mcp show|login|logout -- <name>`; an empty choice ends the action. Login and logout pass `--remote` to the picker. `:mcp-reload` calls `mcp reload` and then `mcp list`. All calls of `mcp` use the interactive helper in ZSH and Bash (`_forge_exec_interactive`, `_wissetty_exec_interactive`), so that the question about a project file can be answered. PowerShell needs no such helper. The tests in `crates/forge_main/src/shell/mod.rs:87-185` compare the commands of all shells and the help. Accept the two plugin snapshots. Tests in `crates/forge_main/tests/bash/plugin.rs` and `crates/forge_main/tests/powershell/plugin.rs`: a picked name with a space reaches the program as one argument, an empty choice runs nothing.
-- [ ] 5. Update `docs/mcp.md`, `docs/cli.md` (`mcp edit`, `select mcp`), `docs/usage.md`, `docs/zsh.md`, `docs/bash.md` and `docs/powershell.md`. The Bash and PowerShell pages link to the command table of the ZSH page, so they get one line about the MCP commands with a link instead of a second table.
-- [ ] 6. Run all checks, then try the commands by hand with `scripts/dev.sh --data` and a temporary directory in the three shells and the interactive mode, with a local test server. Hand over to the user for a trial before a pull request.
+- [x] 5. Update `docs/mcp.md`, `docs/cli.md` (`mcp edit`, `select mcp`), `docs/usage.md`, `docs/zsh.md`, `docs/bash.md` and `docs/powershell.md`. The Bash and PowerShell pages link to the command table of the ZSH page, so they get one line about the MCP commands with a link instead of a second table.
+- [x] 6. Run all checks, then try the commands by hand with `scripts/dev.sh --data` and a temporary directory in the three shells and the interactive mode, with a local test server. Hand over to the user for a trial before a pull request.
 
 ## Verification Criteria
 
@@ -49,5 +49,6 @@ Issue #363: the six commands `mcp`, `mcp-show`, `mcp-login`, `mcp-logout`, `mcp-
 
 - The list asks nothing about trust and reads the same data as `mcp show`. A question inside the picker would run in a process whose output the shell captures, and would come a second time in the command that follows.
 - The question about a project file keeps showing the full definition, because the user decides about exactly this content. The hidden values concern the output of `:mcp` and `:mcp-show`.
+- The server list asks about the project file before it starts its spinner, which otherwise covers the question. `mcp list` had this problem before. Without servers the list says so on stderr.
 - `/mcp-logout all` means the same as `mcp logout all`.
 - `mcp show`, `login` and `logout` keep their required name on the command line. A list there would change what scripts get today.
