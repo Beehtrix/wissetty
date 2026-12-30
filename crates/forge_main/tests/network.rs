@@ -243,6 +243,88 @@ fn test_failed_commands_exit_with_an_error_code() {
 }
 
 #[test]
+fn test_mcp_remove_changes_only_a_file_that_contains_the_server() {
+    let fixture = tempfile::tempdir().unwrap();
+    fixture_config(fixture.path()).unwrap();
+    let project = fixture.path().join("project");
+    std::fs::create_dir(&project).unwrap();
+    let user_file = fixture.path().join(".mcp.json");
+    let project_file = project.join(".mcp.json");
+    let user_servers = r#"{"mcpServers":{"docs":{"command":"a"},"shared":{"command":"b"}}}"#;
+    let project_servers = r#"{"mcpServers":{"build":{"command":"c"},"shared":{"command":"d"}}}"#;
+    std::fs::write(&user_file, user_servers).unwrap();
+    let proxy = RecordingProxy::start().unwrap();
+    // Returns the exit code, whether stderr contains the message, and both
+    // files afterwards
+    let remove = |args: &[&str], message: &str| {
+        let output = command(&["mcp", "remove"], fixture.path(), &proxy)
+            .args(args)
+            .current_dir(&project)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        (
+            output.status.code(),
+            console::strip_ansi_codes(&stderr).contains(message),
+            std::fs::read_to_string(&project_file).ok(),
+            std::fs::read_to_string(&user_file).ok(),
+        )
+    };
+
+    let in_no_file = remove(
+        &["missing"],
+        "MCP server 'missing' not found in the local configuration. It contains no servers.",
+    );
+    std::fs::write(&project_file, project_servers).unwrap();
+    let in_user_file = remove(
+        &["docs"],
+        "MCP server 'docs' not found in the local configuration. \
+         It is in the user configuration, use --scope user.",
+    );
+    let in_project_file = remove(
+        &["--scope", "user", "build"],
+        "MCP server 'build' not found in the user configuration. \
+         It is in the local configuration, use --scope local.",
+    );
+    let other_case = remove(
+        &["BUILD"],
+        "MCP server 'BUILD' not found in the local configuration. \
+         Configured servers: build, shared.",
+    );
+    let (code, _, project_after, user_after) = remove(&["shared"], "");
+    let project_after: serde_json::Value =
+        serde_json::from_str(&project_after.expect("project file should exist")).unwrap();
+    let actual = (
+        in_no_file,
+        in_user_file,
+        in_project_file,
+        other_case,
+        (code, project_after, user_after),
+    );
+
+    let user = Some(user_servers.to_string());
+    let unchanged = (
+        Some(1),
+        true,
+        Some(project_servers.to_string()),
+        user.clone(),
+    );
+    let expected = (
+        (Some(1), true, None, user.clone()),
+        unchanged.clone(),
+        unchanged.clone(),
+        unchanged,
+        (
+            Some(0),
+            serde_json::json!({"mcpServers": {"build": {"command": "c", "disable": false}}}),
+            user,
+        ),
+    );
+    assert_eq!(actual, expected);
+}
+
+#[test]
 fn test_commands_do_not_wait_for_stdin() {
     let fixture = tempfile::tempdir().unwrap();
     fixture_config(fixture.path()).unwrap();
