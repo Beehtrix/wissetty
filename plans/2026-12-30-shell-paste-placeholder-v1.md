@@ -9,7 +9,8 @@ A long paste on a line that starts with `:` appears in ZSH and Bash as `[Pasted 
 - PowerShell, pasted images and the input while the agent works, as the issue says.
 - Prompts longer than one argument of a process may be (128 KiB on Linux). They cannot be sent today either; such a paste stays visible.
 - A line whose `:` the user removes: the shell gets the placeholder as it is.
-- Plain Bash saves a history entry of several lines as separate entries unless `HISTTIMEFORMAT` is set. This is so for every prompt of several lines today. The documentation gets the setting; the plugin does not change the history settings of the user.
+- Plain Bash loads a history entry of several lines as separate entries in a new shell, as today for every prompt of several lines. Inside the same shell it stays one entry. Tested with Bash 4.4 and 5.2: a set `HISTTIMEFORMAT` keeps it together, but only if the history file already starts with a timestamp, so a default in the plugin would not help existing users. The plugin does not rewrite the history file or change its settings; the documentation describes the setting and this condition.
+- Editing the number of one placeholder into that of another with the same number of lines gives the other text, as in the interactive mode.
 
 ## Status
 
@@ -22,17 +23,18 @@ A long paste on a line that starts with `:` appears in ZSH and Bash as `[Pasted 
 - [ ] 1. Add the optional option `--placeholder <number>` to `format` in `crates/forge_main/src/cli.rs:506` and its handler in `crates/forge_main/src/ui.rs:2521`. With it, a text for which `needs_placeholder` is true prints `placeholder(number, text)`; everything else prints as now. The function goes to `crates/forge_main/src/shell/paste.rs` with a unit test. An open shell with the old plugin still works, because the option is optional.
 - [ ] 2. ZSH, paste: `forge-bracketed-paste` in `shell-plugin/zsh/lib/bindings.zsh:25` passes the next number and, if the answer is a placeholder of that number, stores the placeholder and the complete text in two arrays and shows the placeholder.
   - It also does so directly after a word, where paths stay unwrapped as today.
-  - Directly after the `:` alone it puts a space before the placeholder, because otherwise the line is no prompt.
+  - Directly after `:` or `:command` it puts a space before the placeholder, because otherwise the line is no longer for Wissetty.
+  - Line breaks at the end are part of the stored text and are not added to the line again.
 - [ ] 3. ZSH, use: one function replaces the placeholders of a text from left to right and never looks inside an inserted text. `forge-accept-line` in `shell-plugin/zsh/lib/dispatcher.zsh:86` reads the command from the visible line, then replaces them in the text of the action and in the history entry. `forge-edit-line` replaces them in the text for the editor. The screen keeps the placeholder.
 - [ ] 4. Bash, paste: the same in `_wissetty_format_paste` in `shell-plugin/bash/lib/bindings.bash:154`, which sets a variable instead of printing, because a subshell cannot store the text. Readline and `ble.sh` (`shell-plugin/bash/lib/blesh.bash:212`) both use it.
 - [ ] 5. Bash, use: the same function for `_wissetty_take_line`, `_wissetty_blesh_submit` (history), `_wissetty_dispatch` (text of the action) and `_wissetty_action_editor` (line of an editor key).
-- [ ] 6. Tests in a pseudo-terminal: Bash in `crates/forge_main/tests/bash/plugin.rs` and `blesh.rs`, ZSH in a new `crates/forge_main/tests/zsh_paste.rs`. Accept the changed ZSH snapshot. Run the Bash tests also with Bash 4.4 and with both `ble.sh` versions of the CI (`scripts/bash-test-tools.sh`), and try ZSH with zsh-autosuggestions and zsh-syntax-highlighting by hand.
+- [ ] 6. Tests in a pseudo-terminal: Bash in `crates/forge_main/tests/bash/plugin.rs` and `blesh.rs`, ZSH in a new `crates/forge_main/tests/zsh_paste.rs`. Review the difference of the ZSH snapshot, then accept it. The CI covers Bash 4.4 and `ble.sh`. Try ZSH with zsh-autosuggestions and zsh-syntax-highlighting by hand.
 - [ ] 7. Documentation: a short section in `docs/zsh.md` and `docs/bash.md` with the limits, corrected sentences in `docs/usage.md`, and a new record in `docs/decisions/`. Then remove this plan.
 
 ## Verification Criteria
 
 - 11 pasted lines on a `:` line show a placeholder in both shells; 10 lines, a dropped file and a paste into `echo` look as today.
-- Two pastes with text between them arrive complete and in order, with different numbers.
+- Two pastes with text between them arrive complete and in order, with different numbers, also when a paste ends with a line break or follows `:sage` directly.
 - A changed or deleted placeholder and one typed with normal spaces send no pasted text.
 - A pasted text that contains a copy of a placeholder arrives unchanged.
 - The history has the complete text and no placeholder.
@@ -48,7 +50,7 @@ A long paste on a line that starts with `:` appears in ZSH and Bash as `[Pasted 
 ## Potential Risks and Mitigations
 
 1. **`ble.sh`, old Bash or ZSH plugins handle the no-break spaces of the placeholder differently**
-   Mitigation: task 6 tests each of them.
+   Mitigation: the tests of task 6 run with each of them in the CI, the ZSH plugins are tried by hand.
 2. **Replacing text is slow for long pastes**
    Mitigation: only the short visible line is searched, never the pasted text.
 
