@@ -703,6 +703,35 @@ fn test_mcp_list_marks_servers_of_a_project_file_that_is_not_accepted() {
 }
 
 #[test]
+fn test_mcp_show_marks_servers_of_a_project_file_that_is_not_accepted() {
+    let (data, project) = fixture_project_not_accepted().unwrap();
+    let proxy = RecordingProxy::start().unwrap();
+
+    let actual = ["demo", "other"].map(|name| {
+        let output = command(&["mcp", "show", name], data.path(), &proxy)
+            .current_dir(project.path())
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        let shown = [
+            "http://user.example/mcp",
+            "http://project.example/mcp",
+            "inactive (project file not accepted)",
+        ]
+        .map(|text| stdout.contains(text));
+        (output.status.code(), shown)
+    });
+
+    // The own server of the user, and one that only the project file has
+    let expected = [
+        (Some(0), [true, false, false]),
+        (Some(0), [false, true, true]),
+    ];
+    assert_eq!(actual, expected);
+}
+
+#[test]
 fn test_mcp_login_ignores_a_project_file_that_is_not_accepted() {
     let (data, project) = fixture_project_not_accepted().unwrap();
     let proxy = RecordingProxy::start().unwrap();
