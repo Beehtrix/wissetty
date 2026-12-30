@@ -2169,6 +2169,10 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
 
     /// Displays available tools for the current agent
     async fn on_show_tools(&mut self, agent_id: AgentId, porcelain: bool) -> anyhow::Result<()> {
+        // A running spinner would cover the question about the project file
+        self.spinner.stop(None)?;
+        self.api.init_mcp().await?;
+
         self.spinner.start(Some("Loading"))?;
         let all_tools = self.api.get_tools().await?;
         let agents = self.api.get_agents().await?;
