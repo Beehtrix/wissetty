@@ -324,6 +324,12 @@ pub struct ForgeConfig {
     #[serde(default)]
     pub message_while_working: bool,
 
+    /// Experimental: whether there are commands for MCP servers, such as
+    /// `:mcp` in the shell and `/mcp` in the interactive mode. Defaults to
+    /// `false`.
+    #[serde(default)]
+    pub mcp_commands: bool,
+
     /// Whether the wissetty agent has the `task` tool to delegate work to
     /// other agents. It never has the `sage` tool, with either value.
     #[serde(default)]
@@ -363,6 +369,7 @@ impl ForgeConfig {
             Experiment::ForkSubagent => self.fork_subagent,
             Experiment::AskUser => self.ask_user,
             Experiment::MessageWhileWorking => self.message_while_working,
+            Experiment::McpCommands => self.mcp_commands,
         }
     }
 
@@ -376,6 +383,7 @@ impl ForgeConfig {
             Experiment::ForkSubagent => self.fork_subagent = on,
             Experiment::AskUser => self.ask_user = on,
             Experiment::MessageWhileWorking => self.message_while_working = on,
+            Experiment::McpCommands => self.mcp_commands = on,
         }
     }
 

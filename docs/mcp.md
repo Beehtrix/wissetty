@@ -154,7 +154,7 @@ Prompts without a next message, such as `wissetty -p`, piped input, `cmd execute
 
 ```bash
 wissetty mcp list                          # servers and their tools
-wissetty mcp show <name>                   # configuration of one server
+wissetty mcp show <name>                   # settings, tools and complete error of one server
 wissetty mcp reload                        # read the servers and tools again
 wissetty mcp remove <name>                 # from the project file
 wissetty mcp remove --scope user <name>    # from the user file
@@ -165,6 +165,8 @@ wissetty mcp remove --scope user <name>    # from the user file
 `mcp list` needs a default model. Tool lists are stored when all servers are done, including which servers failed. Run `mcp reload` after a server has got new tools or works again.
 
 `mcp show`, `mcp login` and `mcp logout` match the server name ignoring case, so the name `mcp list` shows also works as its argument. `mcp remove` needs the name exactly as written, because it edits a single file only. When a name matches no server, the error lists the configured names.
+
+As an [experiment](experimental/mcp-commands.md), you can also manage the servers with commands such as `:mcp` in your shell and `/mcp` in the interactive mode, and edit the files with `wissetty mcp edit`.
 
 The agents `wissetty` and `muse` can use all MCP tools. For your own agent add `mcp_*` to its [`tools`](customization.md#define-an-agent). To give an agent only some of them, see [Limit the MCP tools](customization.md#limit-the-mcp-tools).
 

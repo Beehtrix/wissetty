@@ -74,6 +74,7 @@ To write to the agent while it works, turn on the experiment [messages while the
 | `/skill` | List skills |
 | `/hooks` | List [hooks](customization.md#list-hooks) and whether they run |
 | `/hooks-edit` | Open a file with [hooks](customization.md#edit-hooks) in your editor |
+| `/mcp`, `/mcp-show`, `/mcp-login`, `/mcp-logout`, `/mcp-reload`, `/mcp-edit` | [Experimental](experimental/mcp-commands.md): manage your MCP servers |
 | `/commit [max-diff]` | Commit with a generated message |
 | `/commit-preview`, `/commit preview [max-diff]` | Generate the message and put the `git commit` command in the prompt |
 | `/suggest`, `/s` | Turn a description into a shell command |

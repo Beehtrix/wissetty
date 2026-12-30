@@ -101,6 +101,11 @@ _wissetty_dispatch() {
         input_text="${BASH_REMATCH[2]}"
     fi
 
+    if _wissetty_mcp_is_off "$user_action"; then
+        _wissetty_action_default "$user_action" "$input_text"
+        return
+    fi
+
     # Keep this list in step with shell-plugin/zsh/lib/dispatcher.zsh. A test
     # compares the names and actions of both files.
     case "$user_action" in
@@ -169,6 +174,24 @@ _wissetty_dispatch() {
         ;;
         hooks-edit)
             _wissetty_action_hooks_edit
+        ;;
+        mcp)
+            _wissetty_action_mcp
+        ;;
+        mcp-show)
+            _wissetty_action_mcp_show "$input_text"
+        ;;
+        mcp-login)
+            _wissetty_action_mcp_login "$input_text"
+        ;;
+        mcp-logout)
+            _wissetty_action_mcp_logout "$input_text"
+        ;;
+        mcp-reload)
+            _wissetty_action_mcp_reload
+        ;;
+        mcp-edit)
+            _wissetty_action_mcp_edit
         ;;
         experiments)
             _wissetty_action_experiments

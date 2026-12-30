@@ -151,6 +151,16 @@ function forge-accept-line() {
     _forge_begin_output
     
     local typed_buffer="$BUFFER"
+    if _forge_mcp_is_off "$user_action"; then
+        _forge_action_default "$user_action" "$input_text"
+        local action_status=$?
+        _forge_osc133_emit "D;$action_status"
+        _forge_osc133_emit "A"
+        _forge_reset
+        (( ! ${+_WISSETTY_P10K_STATUS} )) || _forge_update_p10k_status
+        return $action_status
+    fi
+
     # Dispatch to appropriate action handler using pattern matching
     case "$user_action" in
         conversation-new|new|n)
@@ -218,6 +228,24 @@ function forge-accept-line() {
         ;;
         hooks-edit)
             _forge_action_hooks_edit
+        ;;
+        mcp)
+            _forge_action_mcp
+        ;;
+        mcp-show)
+            _forge_action_mcp_show "$input_text"
+        ;;
+        mcp-login)
+            _forge_action_mcp_login "$input_text"
+        ;;
+        mcp-logout)
+            _forge_action_mcp_logout "$input_text"
+        ;;
+        mcp-reload)
+            _forge_action_mcp_reload
+        ;;
+        mcp-edit)
+            _forge_action_mcp_edit
         ;;
         experiments)
             _forge_action_experiments

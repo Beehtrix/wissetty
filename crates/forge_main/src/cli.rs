@@ -297,6 +297,20 @@ pub enum SelectCommand {
         parent: Option<ConversationId>,
     },
 
+    /// Select a configured MCP server interactively (experimental).
+    ///
+    /// Prints the name of the selected server on stdout. Prints nothing if the
+    /// user cancels.
+    Mcp {
+        /// Initial query text pre-filled in the search box.
+        #[arg(long, short = 'q')]
+        query: Option<String>,
+
+        /// Only show remote servers, which have a URL.
+        #[arg(long)]
+        remote: bool,
+    },
+
     /// Select a file interactively with a preview pane.
     ///
     /// Walks the workspace and presents a fuzzy picker with syntax-highlighted
@@ -538,6 +552,10 @@ pub enum McpCommand {
 
     /// Show server configuration details.
     Show(McpShowArgs),
+
+    /// Open the .mcp.json of the project or the user in an editor
+    /// (experimental).
+    Edit,
 
     /// Reload servers and rebuild caches.
     Reload,
@@ -1478,6 +1496,22 @@ mod tests {
             _ => false,
         };
         let expected = true;
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_select_mcp_reads_the_query_and_the_kind_of_server() {
+        let fixture = [
+            vec!["wissetty", "select", "mcp"],
+            vec!["wissetty", "select", "mcp", "--remote", "--query", "my db"],
+        ];
+        let actual = fixture.map(|args| match Cli::parse_from(args).subcommands {
+            Some(TopLevelCommand::Select(SelectCommandGroup {
+                command: SelectCommand::Mcp { query, remote },
+            })) => Some((query, remote)),
+            _ => None,
+        });
+        let expected = [Some((None, false)), Some((Some("my db".to_string()), true))];
         assert_eq!(actual, expected);
     }
 

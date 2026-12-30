@@ -87,6 +87,7 @@ Names in parentheses are aliases. `<…>` is required and `[…]` is optional.
 | Command | Meaning |
 | --- | --- |
 | `mcp list`, `mcp show <name>` | Show [MCP servers](mcp.md) |
+| `mcp edit` | [Experimental](experimental/mcp-commands.md): open a file with MCP servers in your editor |
 | `mcp import <json> [--scope local\|user]` | Add servers |
 | `mcp remove <name> [--scope local\|user]` | Remove a server |
 | `mcp reload` | Read the servers and tools again |
@@ -117,7 +118,7 @@ Names in parentheses are aliases. `<…>` is required and `[…]` is optional.
 
 ### Pickers for scripts
 
-`select` opens a list in the terminal and prints your choice, or nothing if you cancel. `select file` says on stderr when there are no files. `--query` fills in the search.
+`select` opens a list in the terminal and prints your choice, or nothing if you cancel. `select file` says on stderr when there are no files, and `select mcp` when there are no matching servers. `--query` fills in the search.
 
 | Command | Prints |
 | --- | --- |
@@ -125,6 +126,7 @@ Names in parentheses are aliases. `<…>` is required and `[…]` is optional.
 | `select provider [--configured]` | Provider ID |
 | `select agent`, `select command`, `select file`, `select reasoning-effort` | The chosen value |
 | `select conversation [--parent <id>]` | Conversation ID |
+| `select mcp [--remote]` | [Experimental](experimental/mcp-commands.md): name of an MCP server, with `--remote` only of a remote one |
 
 ## Machine-readable output
 

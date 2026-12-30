@@ -84,6 +84,7 @@ max_attempts = 5
 | `fork_subagent` | `false` | [Experimental](experimental/README.md): let the agent start [forks](experimental/forks.md), subagents that know the conversation so far |
 | `ask_user` | `false` | [Experimental](experimental/README.md): let the agent [ask you a question](experimental/questions.md) during its work and continue with the answer |
 | `message_while_working` | `false` | [Experimental](experimental/README.md): [write to the agent](experimental/messages.md) while it works |
+| `mcp_commands` | `false` | [Experimental](experimental/README.md): [commands for your MCP servers](experimental/mcp-commands.md) such as `:mcp` and `:mcp-login` |
 | `verify_todos` | `true` | Remind the agent of open items on its task list before it finishes |
 | `disable_hooks` | `false` | Do not run any [hooks](customization.md#run-your-own-commands-with-hooks) |
 | `use_forge_committer` | `true` | Set Wissetty as the committer in `wissetty commit` |
@@ -195,7 +196,7 @@ These settings exist only as variables:
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `WISSETTY_CONFIG` | see above | Data directory |
-| `WISSETTY_EDITOR` | `$EDITOR`, then `nano`, on Windows `notepad.exe` | Editor for prompts, the configuration file and hooks |
+| `WISSETTY_EDITOR` | `$EDITOR`, then `nano`, on Windows `notepad.exe` | Editor for prompts, the configuration file, hooks and, as an [experiment](experimental/mcp-commands.md), MCP servers |
 | `WISSETTY_BANNER` | Wissetty logo | Text shown instead of the logo at the start |
 | `WISSETTY_LOG` | `forge=info` | [Log level](troubleshooting.md#collect-and-redact-logs), for example `forge=debug` |
 | `NERD_FONT`, `USE_NERD_FONT` | on | `1` or `true` shows icons in the shell prompt, any other value such as `0` hides them. An empty value counts as not set. `NERD_FONT` has priority. |

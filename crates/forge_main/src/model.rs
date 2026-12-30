@@ -4,7 +4,8 @@ use clap::error::ErrorKind;
 use clap::{CommandFactory, Parser, Subcommand};
 use derive_setters::Setters;
 use forge_api::{AgentInfo, Model, Template};
-use forge_domain::{AgentId, ConversationId, UserCommand};
+use forge_config::ForgeConfig;
+use forge_domain::{AgentId, ConversationId, Experiment, UserCommand};
 use strum::{EnumProperty, IntoEnumIterator};
 use strum_macros::{EnumIter, EnumProperty};
 
@@ -129,6 +130,42 @@ impl ForgeCommandManager {
     fn from_commands(commands: impl Iterator<Item = AppCommand>) -> Self {
         let commands = commands.map(|command| command.to_command()).collect();
         ForgeCommandManager { commands: Arc::new(Mutex::new(commands)) }
+    }
+
+    /// Lists the commands of the experiments that are on and leaves out those
+    /// of the others.
+    ///
+    /// # Arguments
+    ///
+    /// * `config` - The configuration in effect
+    pub fn update_experiments(&self, config: &ForgeConfig) {
+        let commands: Vec<_> = AppCommand::iter()
+            .filter(|command| command.experiment().is_some())
+            .collect();
+        let mut guard = self.commands.lock().unwrap();
+
+        guard.retain(|listed| {
+            listed.is_custom() || commands.iter().all(|command| command.name() != listed.name)
+        });
+        guard.extend(
+            commands
+                .iter()
+                .filter(|command| command.is_available(config))
+                .map(AppCommand::to_command),
+        );
+        guard.sort_by(|a, b| a.name.cmp(&b.name));
+    }
+
+    /// Tells whether the name belongs to a command of an experiment that is
+    /// off.
+    fn is_switched_off(&self, name: &str) -> bool {
+        AppCommand::iter().any(|command| command.experiment().is_some() && command.name() == name)
+            && !self
+                .commands
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|command| command.name == name && !command.is_custom())
     }
 
     /// Sanitizes agent ID to create a valid command name
@@ -401,7 +438,13 @@ impl ForgeCommandManager {
         let argv: Vec<&str> = std::iter::once(bare).chain(rest.iter().copied()).collect();
         let parameters: Vec<String> = rest.iter().map(|s| s.to_string()).collect();
 
-        match ClapCmd::try_parse_from(&argv) {
+        let parsed = if self.is_switched_off(bare) {
+            Err(clap::Error::new(ErrorKind::InvalidSubcommand))
+        } else {
+            ClapCmd::try_parse_from(&argv)
+        };
+
+        match parsed {
             Ok(mut cmd) => {
                 // Post-process variants that need Vec<String> → concrete type
                 // fixup
@@ -548,6 +591,57 @@ pub enum AppCommand {
     #[strum(props(usage = "Open the hooks file in an editor"))]
     #[command(name = "hooks-edit")]
     HooksEdit,
+
+    /// List the MCP servers with their tools and errors.
+    /// This can be triggered with the '/mcp' command.
+    #[strum(props(usage = "List MCP servers, their tools and errors"))]
+    Mcp,
+
+    /// Show the settings of an MCP server and its complete error.
+    /// This can be triggered with the '/mcp-show' command.
+    #[strum(props(
+        usage = "Show the settings and the error of an MCP server. Format: :mcp-show [name]"
+    ))]
+    #[command(name = "mcp-show")]
+    McpShow {
+        /// Name of the server (optional — opens a list if absent)
+        #[arg(trailing_var_arg = true, num_args = 0..)]
+        name: Vec<String>,
+    },
+
+    /// Sign in to a remote MCP server with OAuth.
+    /// This can be triggered with the '/mcp-login' command.
+    #[strum(props(usage = "Sign in to an MCP server with OAuth. Format: :mcp-login [name]"))]
+    #[command(name = "mcp-login")]
+    McpLogin {
+        /// Name of the server (optional — opens a list if absent)
+        #[arg(trailing_var_arg = true, num_args = 0..)]
+        name: Vec<String>,
+    },
+
+    /// Remove the stored OAuth credentials of a remote MCP server.
+    /// This can be triggered with the '/mcp-logout' command.
+    #[strum(props(
+        usage = "Remove the OAuth credentials of an MCP server. Format: :mcp-logout [name]"
+    ))]
+    #[command(name = "mcp-logout")]
+    McpLogout {
+        /// Name of the server (optional — opens a list if absent)
+        #[arg(trailing_var_arg = true, num_args = 0..)]
+        name: Vec<String>,
+    },
+
+    /// Read the MCP servers and their tools again.
+    /// This can be triggered with the '/mcp-reload' command.
+    #[strum(props(usage = "Read the MCP servers and tools again"))]
+    #[command(name = "mcp-reload")]
+    McpReload,
+
+    /// Open a file with MCP servers in an editor.
+    /// This can be triggered with the '/mcp-edit' command.
+    #[strum(props(usage = "Open the .mcp.json of the project or the user in an editor"))]
+    #[command(name = "mcp-edit")]
+    McpEdit,
 
     /// Show the experimental features and turn them on or off.
     /// This can be triggered with the '/experiments' command.
@@ -857,6 +951,12 @@ impl AppCommand {
             AppCommand::Skill => "skill",
             AppCommand::Hooks => "hooks",
             AppCommand::HooksEdit => "hooks-edit",
+            AppCommand::Mcp => "mcp",
+            AppCommand::McpShow { .. } => "mcp-show",
+            AppCommand::McpLogin { .. } => "mcp-login",
+            AppCommand::McpLogout { .. } => "mcp-logout",
+            AppCommand::McpReload => "mcp-reload",
+            AppCommand::McpEdit => "mcp-edit",
             AppCommand::Experiments => "experiments",
             AppCommand::Edit { .. } => "edit",
             AppCommand::CommitPreview => "commit-preview",
@@ -885,6 +985,30 @@ impl AppCommand {
             description: self.usage().to_string(),
             value: None,
         }
+    }
+
+    /// Returns the experiment that the command belongs to.
+    pub fn experiment(&self) -> Option<Experiment> {
+        match self {
+            AppCommand::Mcp
+            | AppCommand::McpShow { .. }
+            | AppCommand::McpLogin { .. }
+            | AppCommand::McpLogout { .. }
+            | AppCommand::McpReload
+            | AppCommand::McpEdit => Some(Experiment::McpCommands),
+            _ => None,
+        }
+    }
+
+    /// Tells whether the command exists with this configuration. A command of
+    /// an experiment exists only while the experiment is on.
+    ///
+    /// # Arguments
+    ///
+    /// * `config` - The configuration in effect
+    pub fn is_available(&self, config: &ForgeConfig) -> bool {
+        self.experiment()
+            .is_none_or(|experiment| config.is_experiment_on(experiment))
     }
 
     /// Returns true for commands that the dispatchers of the shell plugins
@@ -1919,6 +2043,88 @@ mod tests {
         let actual = ["/hooks", "/hooks-edit"].map(|command| fixture.parse(command).unwrap());
 
         let expected = [AppCommand::Hooks, AppCommand::HooksEdit];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_parse_mcp_commands() {
+        let fixture = ForgeCommandManager::default();
+
+        let actual = [
+            "/mcp",
+            "/mcp-show",
+            "/mcp-show tracker",
+            "/mcp-login my tracker",
+            "/mcp-logout all",
+            "/mcp-reload",
+            "/mcp-edit",
+        ]
+        .map(|command| fixture.parse(command).unwrap());
+
+        let expected = [
+            AppCommand::Mcp,
+            AppCommand::McpShow { name: vec![] },
+            AppCommand::McpShow { name: vec!["tracker".to_string()] },
+            AppCommand::McpLogin { name: vec!["my".to_string(), "tracker".to_string()] },
+            AppCommand::McpLogout { name: vec!["all".to_string()] },
+            AppCommand::McpReload,
+            AppCommand::McpEdit,
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_mcp_commands_exist_only_while_the_experiment_is_on() {
+        let fixture = ForgeCommandManager::default();
+        let listed = || {
+            fixture
+                .list()
+                .into_iter()
+                .map(|command| command.name)
+                .filter(|name| name.starts_with("mcp"))
+                .collect::<Vec<_>>()
+        };
+        let parse = |line| fixture.parse(line).map_err(|error| error.to_string());
+
+        fixture.update_experiments(&ForgeConfig::default());
+        let off = (listed(), parse("/mcp"), parse("/mcp-show tracker"));
+        fixture.update_experiments(&ForgeConfig::default().mcp_commands(true));
+        let on = (listed(), parse("/mcp"));
+        let actual = (off, on);
+
+        let unknown = |name| {
+            Err(format!(
+                "Unknown command '/{name}'. Run '/help' to list available commands."
+            ))
+        };
+        let names = [
+            "mcp",
+            "mcp-edit",
+            "mcp-login",
+            "mcp-logout",
+            "mcp-reload",
+            "mcp-show",
+        ];
+        let expected = (
+            (vec![], unknown("mcp"), unknown("mcp-show")),
+            (names.map(String::from).to_vec(), Ok(AppCommand::Mcp)),
+        );
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_custom_command_keeps_its_name_while_the_experiment_is_off() {
+        let fixture = ForgeCommandManager::default();
+        fixture.update_experiments(&ForgeConfig::default());
+        fixture.register_all(vec![forge_domain::Command {
+            name: "mcp".to_string(),
+            description: "Mine".to_string(),
+            prompt: Some("Do it".to_string()),
+        }]);
+
+        let actual = fixture.parse("/mcp").unwrap();
+
+        let expected = AppCommand::Custom(UserCommand::new("mcp", Template::new("Do it"), vec![]));
         assert_eq!(actual, expected);
     }
 
