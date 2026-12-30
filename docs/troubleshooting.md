@@ -49,6 +49,7 @@ wissetty zsh doctor     # or: wissetty bash doctor, wissetty powershell doctor
 ```
 
 - **`command not found: :` or nothing happens:** the plugin is not loaded. Run `wissetty zsh setup`, then `exec zsh`.
+- **A new `:` command is not found after an update:** a shell loads the plugin only when it starts, so shells that were open during the update keep the old one. Run `exec zsh` or `exec bash` in each of them, or open a new terminal.
 - **A `:` line does nothing in Bash:** `:` is also a command of Bash that ignores its text. The plugin is not loaded, or the shell is a login shell that does not read `.bashrc`. Run `wissetty bash doctor`.
 - **PowerShell reports that `:` is not recognized:** the plugin is not loaded. Run `wissetty powershell doctor`. It also finds an [execution policy](powershell.md#set-up-the-plugin-and-theme) that keeps PowerShell from loading the profile. Windows PowerShell 5.1 and `cmd.exe` do not have the `:` commands; start `pwsh`.
 - **`:` commands start `forge`:** the ForgeCode plugin is still loaded in `.zshrc`. See [Switch the ZSH integration](moving-from-forgecode.md#switch-the-zsh-integration).
