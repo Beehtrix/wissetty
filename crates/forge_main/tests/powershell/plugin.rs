@@ -369,7 +369,7 @@ fn test_copy_over_ssh_sends_the_text_to_the_terminal() {
     let Some(mut fixture) = session().before(settings).start() else {
         return;
     };
-    fixture.run(":new");
+    fixture.run(":new hello");
     let output = fixture.run(":copy");
     let actual = (
         output.contains("Sent to the terminal with OSC 52"),
