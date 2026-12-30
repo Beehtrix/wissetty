@@ -53,6 +53,7 @@ wissetty zsh doctor     # or: wissetty bash doctor, wissetty powershell doctor
 - **A `:` line does nothing in Bash:** `:` is also a command of Bash that ignores its text. The plugin is not loaded, or the shell is a login shell that does not read `.bashrc`. Run `wissetty bash doctor`.
 - **PowerShell reports that `:` is not recognized:** the plugin is not loaded. Run `wissetty powershell doctor`. It also finds an [execution policy](powershell.md#set-up-the-plugin-and-theme) that keeps PowerShell from loading the profile. Windows PowerShell 5.1 and `cmd.exe` do not have the `:` commands; start `pwsh`.
 - **`:` commands start `forge`:** the ForgeCode plugin is still loaded in `.zshrc`. See [Switch the ZSH integration](moving-from-forgecode.md#switch-the-zsh-integration).
+- **`/copy` or `:copy` reports `Sent to the terminal with OSC 52`, but the clipboard has not changed:** the terminal or tmux ignored the text. See [Copy over SSH](zsh.md#copy-over-ssh).
 - **The setup reports incomplete markers:** `.zshrc`, `.bashrc` or the PowerShell profile contains only one of the two marker lines. Restore the other one or delete the rest of the block, then run the setup again.
 
 For MCP:

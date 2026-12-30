@@ -264,6 +264,26 @@ function _forge_action_clone() {
         _forge_clone_and_switch "$conversation_id"
     fi
 }
+function _forge_copy_native() {
+    local -a program
+    if command -v pbcopy &>/dev/null; then
+        program=(pbcopy)
+    elif command -v xclip &>/dev/null; then
+        program=(xclip -selection clipboard)
+    elif command -v xsel &>/dev/null; then
+        program=(xsel --clipboard --input)
+    else
+        return 1
+    fi
+    print -rn -- "$1" | "${program[@]}" &>/dev/null
+}
+function _forge_copy_to_terminal() {
+    [[ -t 1 ]] || return 1
+    local encoded
+    encoded=$(print -rn -- "$1" | base64 | tr -d '\n')
+    [[ -n "$encoded" ]] || return 1
+    printf '\e]52;c;%s\a' "$encoded"
+}
 function _forge_action_copy() {
     echo
     if [[ -z "$_WISSETTY_CONVERSATION_ID" ]]; then
@@ -276,20 +296,20 @@ function _forge_action_copy() {
         _forge_log error "No assistant message found in the current conversation"
         return 0
     fi
-    if command -v pbcopy &>/dev/null; then
-        echo -n "$content" | pbcopy
-    elif command -v xclip &>/dev/null; then
-        echo -n "$content" | xclip -selection clipboard
-    elif command -v xsel &>/dev/null; then
-        echo -n "$content" | xsel --clipboard --input
-    else
-        _forge_log error "No clipboard utility found (pbcopy, xclip, or xsel required)"
+    local copied=false message="Copied to clipboard"
+    _forge_copy_native "$content" && copied=true
+    if [[ "$copied" == false || -n "$SSH_CONNECTION$SSH_TTY" ]] && _forge_copy_to_terminal "$content"; then
+        copied=true
+        message="Sent to the terminal with OSC 52"
+    fi
+    if [[ "$copied" == false ]]; then
+        _forge_log error "Failed to copy: needs pbcopy, xclip or xsel, or a terminal for OSC 52"
         return 0
     fi
     local line_count byte_count
-    line_count=$(echo "$content" | wc -l | tr -d ' ')
-    byte_count=$(echo -n "$content" | wc -c | tr -d ' ')
-    _forge_log success "Copied to clipboard \033[90m[${line_count} lines, ${byte_count} bytes]\033[0m"
+    line_count=$(print -r -- "$content" | wc -l | tr -d ' ')
+    byte_count=$(print -rn -- "$content" | wc -c | tr -d ' ')
+    _forge_log success "${message} \033[90m[${line_count} lines, ${byte_count} bytes]\033[0m"
 }
 function _forge_action_conversation_rename() {
     local new_name=""

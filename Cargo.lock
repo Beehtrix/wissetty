@@ -2351,6 +2351,7 @@ dependencies = [
  "anyhow",
  "arboard",
  "async-recursion",
+ "base64 0.23.1",
  "bstr",
  "chrono",
  "clap",

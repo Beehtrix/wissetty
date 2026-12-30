@@ -64,6 +64,44 @@ function _wissetty_action_clone([string]$Text) {
     }
 }
 
+# Copies a text to the clipboard of this machine and returns whether it worked.
+# On Linux and macOS Set-Clipboard hides a failure of its program and does not
+# call it again after one.
+function _wissetty_copy_native([string]$Text) {
+    try {
+        if ($IsWindows) {
+            Set-Clipboard -Value $Text -ErrorAction Stop
+            return $true
+        }
+        $start = [Diagnostics.ProcessStartInfo]::new($(if ($IsMacOS) { 'pbcopy' } else { 'xclip' }))
+        if (-not $IsMacOS) {
+            foreach ($argument in '-selection', 'clipboard', '-in') { $start.ArgumentList.Add($argument) }
+        }
+        $start.UseShellExecute = $false
+        $start.RedirectStandardInput = $true
+        $start.StandardInputEncoding = [Text.UTF8Encoding]::new($false)
+        # Nobody reads the output: xclip stays in the background and keeps it open
+        $start.RedirectStandardOutput = $true
+        $start.RedirectStandardError = $true
+        $process = [Diagnostics.Process]::Start($start)
+        $process.StandardInput.Write($Text)
+        $process.StandardInput.Close()
+        $process.WaitForExit()
+        return $process.ExitCode -eq 0
+    } catch {
+        return $false
+    }
+}
+
+# Sends a text to the clipboard of the terminal with OSC 52 and returns whether
+# there is a terminal
+function _wissetty_copy_to_terminal([string]$Text) {
+    if ([Console]::IsOutputRedirected) { return $false }
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Text))
+    [Console]::Write("$Escape]52;c;$encoded$([char]7)")
+    $true
+}
+
 function _wissetty_action_copy {
     if (-not $ConversationId) {
         _wissetty_log error 'No active conversation. Start a conversation first or use :conversation to see existing ones'
@@ -74,15 +112,20 @@ function _wissetty_action_copy {
         _wissetty_log error 'No assistant message found in the current conversation'
         return
     }
-    try {
-        Set-Clipboard -Value $content -ErrorAction Stop
-    } catch {
-        _wissetty_log error "Failed to copy to the clipboard: $($_.Exception.Message)"
+    $message = 'Copied to clipboard'
+    $copied = _wissetty_copy_native $content
+    # Over SSH the native clipboard may be the one of the remote machine
+    if ((-not $copied -or $env:SSH_CONNECTION -or $env:SSH_TTY) -and (_wissetty_copy_to_terminal $content)) {
+        $copied = $true
+        $message = 'Sent to the terminal with OSC 52'
+    }
+    if (-not $copied) {
+        _wissetty_log error 'Failed to copy: no clipboard on this machine and no terminal for OSC 52'
         return
     }
     $lines = ($content -split '\n').Count
     $bytes = [Text.Encoding]::UTF8.GetByteCount($content)
-    _wissetty_log success "Copied to clipboard $Gray[$lines lines, $bytes bytes]"
+    _wissetty_log success "$message $Gray[$lines lines, $bytes bytes]"
 }
 
 # Renames the current, a given or a selected conversation

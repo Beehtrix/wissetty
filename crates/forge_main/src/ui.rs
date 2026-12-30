@@ -36,6 +36,7 @@ use crate::cli::{
     Cli, CommitCommandGroup, ConversationCommand, HookCommand, ListCommand, McpCommand,
     SelectCommand, ShellCommandGroup, TopLevelCommand,
 };
+use crate::clipboard::CopyOutcome;
 use crate::conversation_selector::ConversationSelector;
 use crate::display_constants::{CommandType, headers, markers, status};
 use crate::editor::ReadLineError;
@@ -55,7 +56,7 @@ use crate::stream_renderer::{SharedSpinner, StreamingWriter};
 use crate::title_display::TitleDisplayExt;
 use crate::tools_display::format_tools;
 use crate::utils::format_duration;
-use crate::{banner, terminal_output};
+use crate::{banner, clipboard, terminal_output};
 
 // File-specific constants
 const MISSING_AGENT_TITLE: &str = "<missing agent.title>";
@@ -3475,7 +3476,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
     }
 
     /// Copies the last AI response from the active conversation to the
-    /// system clipboard.
+    /// system clipboard, over SSH also to the one of the terminal.
     async fn on_copy(&mut self) -> anyhow::Result<()> {
         let conversation_id = match &self.state.conversation_id {
             Some(cid) => *cid,
@@ -3520,25 +3521,20 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                 ))?;
             }
             Some(content) => {
-                #[cfg(not(target_os = "android"))]
-                let copied = arboard::Clipboard::new()
-                    .and_then(|mut cb| cb.set_text(content.clone()))
-                    .is_ok();
-
-                #[cfg(target_os = "android")]
-                let copied = false;
-
-                if copied {
-                    let line_count = content.lines().count();
-                    let byte_count = content.len();
-                    self.writeln_title(TitleFormat::info(format!(
-                        "Copied to clipboard [{line_count} lines, {byte_count} bytes]"
-                    )))?;
-                } else {
-                    self.writeln_title(TitleFormat::error(
-                        "Failed to copy to clipboard. Ensure xclip/xsel (Linux) or pbcopy (macOS) is available.",
-                    ))?;
-                }
+                let size = format!(
+                    "[{} lines, {} bytes]",
+                    content.lines().count(),
+                    content.len()
+                );
+                self.writeln_title(match clipboard::copy(&content) {
+                    CopyOutcome::Native => TitleFormat::info(format!("Copied to clipboard {size}")),
+                    CopyOutcome::Terminal => {
+                        TitleFormat::info(format!("Sent to the terminal with OSC 52 {size}"))
+                    }
+                    CopyOutcome::Failed => TitleFormat::error(
+                        "Failed to copy: no clipboard on this machine and no terminal for OSC 52",
+                    ),
+                })?;
             }
         }
 

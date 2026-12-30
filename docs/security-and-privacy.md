@@ -160,6 +160,8 @@ Wissetty also connects to:
 - web pages that the agent opens. The request comes from your computer, and `robots.txt` is respected.
 - the MCP servers you configured
 
+Over SSH, `/copy` and `:copy` send the last answer to your terminal. The tmux setting for this also gives other programs access to the clipboard, see [Copy over SSH](zsh.md#copy-over-ssh).
+
 With a [local model server](providers.md#sign-in-and-out) your prompts stay on your machine or network.
 
 ## Credentials, conversations, and logs on disk

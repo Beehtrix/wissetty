@@ -55,7 +55,7 @@ To write to the agent while it works, turn on the experiment [messages while the
 | `/conversation-rename <id> <name>` | Name the given conversation. Without text after the command, choose one and edit its name. |
 | `/conversation-delete [id]`, `/delete` | Delete a conversation after a question. This cannot be undone. |
 | `/conversation-clone [id]`, `/clone` | Copy a conversation and continue in the copy |
-| `/copy` | Copy the last answer to the clipboard |
+| `/copy` | Copy the last answer to the clipboard, [also over SSH](zsh.md#copy-over-ssh) |
 | `/conversation-dump [html]`, `/dump`, `/d` | Save the conversation as JSON or HTML in the current directory |
 | `/edit`, `/ed` | Write the prompt in your editor |
 | `/agent`, `/a` | Choose an agent |
