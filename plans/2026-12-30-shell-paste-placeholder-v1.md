@@ -9,8 +9,8 @@ A long paste on a line that starts with `:` appears in ZSH and Bash as `[Pasted 
 - PowerShell, pasted images and the input while the agent works, as the issue says.
 - Prompts longer than one argument of a process may be (128 KiB on Linux). They cannot be sent today either; such a paste stays visible.
 - A line whose `:` the user removes: the shell gets the placeholder as it is.
-- Plain Bash loads a history entry of several lines as separate entries in a new shell, as today for every prompt of several lines. Inside the same shell it stays one entry. Tested with Bash 4.4 and 5.2: a set `HISTTIMEFORMAT` keeps it together, but only if the history file already starts with a timestamp, so a default in the plugin would not help existing users. The plugin does not rewrite the history file or change its settings; the documentation describes the setting and this condition.
-- Editing the number of one placeholder into that of another with the same number of lines gives the other text, as in the interactive mode.
+- A sign `␤` that is part of a prompt itself becomes a line break when the prompt is sent from plain Bash.
+- Editing the number of one placeholder into that of another with the same number of lines gives the other text, as in the interactive mode. This can also be a text of an earlier prompt in the same shell.
 
 ## Status
 
@@ -28,6 +28,7 @@ A long paste on a line that starts with `:` appears in ZSH and Bash as `[Pasted 
 - [ ] 3. ZSH, use: one function replaces the placeholders of a text from left to right and never looks inside an inserted text. `forge-accept-line` in `shell-plugin/zsh/lib/dispatcher.zsh:86` reads the command from the visible line, then replaces them in the text of the action and in the history entry. `forge-edit-line` replaces them in the text for the editor. The screen keeps the placeholder.
 - [ ] 4. Bash, paste: the same in `_wissetty_format_paste` in `shell-plugin/bash/lib/bindings.bash:154`, which sets a variable instead of printing, because a subshell cannot store the text. Readline and `ble.sh` (`shell-plugin/bash/lib/blesh.bash:212`) both use it.
 - [ ] 5. Bash, use: the same function for `_wissetty_take_line`, `_wissetty_blesh_submit` (history), `_wissetty_dispatch` (text of the action) and `_wissetty_action_editor` (line of an editor key).
+  - Plain Bash loads a history entry of several lines as separate entries in a new shell. `_wissetty_take_line` therefore saves a prompt as one line with `␤` for each line break. It and `_wissetty_on_edit` turn the sign back into line breaks. `ble.sh` and ZSH have their own format for this.
 - [ ] 6. Tests in a pseudo-terminal: Bash in `crates/forge_main/tests/bash/plugin.rs` and `blesh.rs`, ZSH in a new `crates/forge_main/tests/zsh_paste.rs`. Review the difference of the ZSH snapshot, then accept it. The CI covers Bash 4.4 and `ble.sh`. Try ZSH with zsh-autosuggestions and zsh-syntax-highlighting by hand.
 - [ ] 7. Documentation: a short section in `docs/zsh.md` and `docs/bash.md` with the limits, corrected sentences in `docs/usage.md`, and a new record in `docs/decisions/`. Then remove this plan.
 
@@ -35,9 +36,9 @@ A long paste on a line that starts with `:` appears in ZSH and Bash as `[Pasted 
 
 - 11 pasted lines on a `:` line show a placeholder in both shells; 10 lines, a dropped file and a paste into `echo` look as today.
 - Two pastes with text between them arrive complete and in order, with different numbers, also when a paste ends with a line break or follows `:sage` directly.
-- A changed or deleted placeholder and one typed with normal spaces send no pasted text.
+- A placeholder with a changed letter, a deleted one and one typed with normal spaces send no pasted text.
 - A pasted text that contains a copy of a placeholder arrives unchanged.
-- The history has the complete text and no placeholder.
+- The history has the complete text and no placeholder. After a restart of the shell with an existing history file, the prompt is one entry and sends the same text, in ZSH, Bash and `ble.sh`.
 - `:edit` and Alt+E open the complete text; if the editor fails after Alt+E, the line still works.
 - `python3 .wissetty/skills/run-quality-check/scripts/quality_check.py` passes.
 
@@ -45,14 +46,13 @@ A long paste on a line that starts with `:` appears in ZSH and Bash as `[Pasted 
 
 - The numbers count up in the whole shell session and the texts stay in memory until it ends. A line can come back after another prompt (`push-line`, undo, the history of a line that was not sent), and a number that is used again could then stand for another text. No hook at the start of a prompt is needed.
 - The Rust code alone knows the limits and the form of the placeholder, so all inputs stay the same.
+- Rejected for the history of Bash: a default for `HISTTIMEFORMAT`. In tests with Bash 4.4 and 5.2 it helped only if the history file already started with a timestamp.
 - The command is read from the visible line, so a pasted text never chooses the action.
 
 ## Potential Risks and Mitigations
 
 1. **`ble.sh`, old Bash or ZSH plugins handle the no-break spaces of the placeholder differently**
    Mitigation: the tests of task 6 run with each of them in the CI, the ZSH plugins are tried by hand.
-2. **Replacing text is slow for long pastes**
-   Mitigation: only the short visible line is searched, never the pasted text.
 
 ## Alternative Approaches
 
