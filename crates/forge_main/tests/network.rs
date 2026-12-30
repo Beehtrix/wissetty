@@ -5,13 +5,15 @@
 #![cfg(unix)]
 
 use std::collections::BTreeSet;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use bstr::ByteSlice;
+use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 use pretty_assertions::assert_eq;
 
 /// Proxy that answers every request with an error and keeps its target
@@ -152,6 +154,70 @@ fn test_mcp_list_without_servers_says_so() {
     let actual = (output.status.code(), message);
     let expected = (Some(0), true);
     assert_eq!(actual, expected);
+}
+
+/// Runs the binary in a terminal until it prints `text` and one second more,
+/// and returns what it printed
+fn run_in_terminal_until(
+    text: &str,
+    args: &[&str],
+    dir: &Path,
+    proxy: &RecordingProxy,
+) -> anyhow::Result<String> {
+    let mut command = CommandBuilder::new(env!("CARGO_BIN_EXE_wissetty"));
+    command.args(args);
+    command.cwd(dir);
+    command.env_clear();
+    command.env("PATH", "/usr/bin:/bin");
+    command.env("TERM", "xterm-256color");
+    command.env("HOME", dir);
+    command.env("WISSETTY_CONFIG", dir);
+    command.env("HTTPS_PROXY", &proxy.url);
+
+    let size = PtySize { rows: 40, cols: 120, pixel_width: 0, pixel_height: 0 };
+    let pair = native_pty_system().openpty(size)?;
+    let mut child = pair.slave.spawn_command(command)?;
+    let mut reader = pair.master.try_clone_reader()?;
+    let output = Arc::new(Mutex::new(Vec::new()));
+    let received = output.clone();
+    std::thread::spawn(move || {
+        let mut buffer = [0; 4096];
+        while let Ok(count @ 1..) = reader.read(&mut buffer) {
+            received.lock().unwrap().extend(&buffer[..count]);
+        }
+    });
+
+    let printed = || output.lock().unwrap().to_str_lossy().into_owned();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while Instant::now() < deadline && !printed().contains(text) {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    std::thread::sleep(Duration::from_secs(1));
+    let printed = printed();
+    child.kill()?;
+    child.wait()?;
+    Ok(printed)
+}
+
+#[test]
+fn test_question_about_the_project_file_is_not_covered() {
+    let fixture = RecordingProxy::start().unwrap();
+    for args in [&["list", "tools", "wissetty"][..], &["mcp", "list"]] {
+        let dir = tempfile::tempdir().unwrap();
+        fixture_config(dir.path()).unwrap();
+        std::fs::write(
+            dir.path().join(".mcp.json"),
+            r#"{"mcpServers":{"local":{"command":"false"}}}"#,
+        )
+        .unwrap();
+        let question = "Use the MCP servers of this project?";
+
+        let output = run_in_terminal_until(question, args, dir.path(), &fixture).unwrap();
+
+        let actual = (output.contains(question), output.contains("Loading"));
+        let expected = (true, false);
+        assert_eq!(actual, expected, "{args:?}: {output}");
+    }
 }
 
 /// Runs the binary with a pipe as stdin that stays open and returns its exit
