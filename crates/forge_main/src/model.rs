@@ -643,6 +643,12 @@ pub enum AppCommand {
     #[command(name = "mcp-edit")]
     McpEdit,
 
+    /// Turn the MCP servers of the user on or off.
+    /// This can be triggered with the '/mcp-toggle' command.
+    #[strum(props(usage = "Turn your MCP servers on or off"))]
+    #[command(name = "mcp-toggle")]
+    McpToggle,
+
     /// Show the experimental features and turn them on or off.
     /// This can be triggered with the '/experiments' command.
     #[strum(props(usage = "Turn experimental features on or off"))]
@@ -957,6 +963,7 @@ impl AppCommand {
             AppCommand::McpLogout { .. } => "mcp-logout",
             AppCommand::McpReload => "mcp-reload",
             AppCommand::McpEdit => "mcp-edit",
+            AppCommand::McpToggle => "mcp-toggle",
             AppCommand::Experiments => "experiments",
             AppCommand::Edit { .. } => "edit",
             AppCommand::CommitPreview => "commit-preview",
@@ -995,7 +1002,8 @@ impl AppCommand {
             | AppCommand::McpLogin { .. }
             | AppCommand::McpLogout { .. }
             | AppCommand::McpReload
-            | AppCommand::McpEdit => Some(Experiment::McpCommands),
+            | AppCommand::McpEdit
+            | AppCommand::McpToggle => Some(Experiment::McpCommands),
             _ => None,
         }
     }
@@ -2058,6 +2066,7 @@ mod tests {
             "/mcp-logout all",
             "/mcp-reload",
             "/mcp-edit",
+            "/mcp-toggle",
         ]
         .map(|command| fixture.parse(command).unwrap());
 
@@ -2069,6 +2078,7 @@ mod tests {
             AppCommand::McpLogout { name: vec!["all".to_string()] },
             AppCommand::McpReload,
             AppCommand::McpEdit,
+            AppCommand::McpToggle,
         ];
         assert_eq!(actual, expected);
     }
@@ -2104,6 +2114,7 @@ mod tests {
             "mcp-logout",
             "mcp-reload",
             "mcp-show",
+            "mcp-toggle",
         ];
         let expected = (
             (vec![], unknown("mcp"), unknown("mcp-show")),

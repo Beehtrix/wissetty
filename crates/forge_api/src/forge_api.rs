@@ -237,6 +237,13 @@ impl<
             .map_err(|e| anyhow::anyhow!(e))
     }
 
+    async fn set_user_mcp_server_disable(&self, name: &ServerName, disable: bool) -> Result<()> {
+        self.services
+            .set_user_mcp_server_disable(name, disable)
+            .await?;
+        self.reload_mcp().await
+    }
+
     async fn execute_shell_command_raw(
         &self,
         command: &str,

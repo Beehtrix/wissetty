@@ -7,7 +7,7 @@ use crate::terminal::{PROMPT, STATUS_ANSWER, Session, Terminal, bash, is_support
 const COMMANDS: &str = "COMMAND TYPE DESCRIPTION\nsage AGENT Research\nmuse AGENT Plans\nwissetty AGENT Code\nreview CUSTOM Review\n";
 
 /// The list while the experiment with the MCP commands is on
-const MCP_COMMANDS: &str = "COMMAND TYPE DESCRIPTION\nmcp COMMAND a\nmcp-show COMMAND b\nmcp-login COMMAND c\nmcp-logout COMMAND d\nmcp-reload COMMAND e\nmcp-edit COMMAND f\n";
+const MCP_COMMANDS: &str = "COMMAND TYPE DESCRIPTION\nmcp COMMAND a\nmcp-show COMMAND b\nmcp-login COMMAND c\nmcp-logout COMMAND d\nmcp-reload COMMAND e\nmcp-edit COMMAND f\nmcp-toggle COMMAND g\n";
 
 fn session() -> Session {
     Session::default()
@@ -507,6 +507,7 @@ fn test_mcp_commands_use_the_chosen_server() {
         ":mcp-logout",
         ":mcp-reload",
         ":mcp-edit",
+        ":mcp-toggle",
     ] {
         fixture.run(line);
     }
@@ -522,6 +523,7 @@ fn test_mcp_commands_use_the_chosen_server() {
         "mcp|reload",
         "mcp|list",
         "mcp|edit",
+        "mcp|toggle",
     ];
     assert_eq!(actual, expected);
 }

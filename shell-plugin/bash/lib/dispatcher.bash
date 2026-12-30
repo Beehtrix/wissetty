@@ -193,6 +193,9 @@ _wissetty_dispatch() {
         mcp-edit)
             _wissetty_action_mcp_edit
         ;;
+        mcp-toggle)
+            _wissetty_action_mcp_toggle
+        ;;
         experiments)
             _wissetty_action_experiments
         ;;

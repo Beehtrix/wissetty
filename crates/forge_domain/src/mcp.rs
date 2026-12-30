@@ -12,6 +12,7 @@ use derive_setters::Setters;
 use merge::Merge;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use serde_json::value::RawValue;
 use strum::IntoEnumIterator;
 use strum_macros::{Display as StrumDisplay, EnumIter, EnumString};
 
@@ -514,6 +515,56 @@ impl McpConfig {
     pub fn server_names(&self) -> Vec<String> {
         self.mcp_servers.keys().map(|key| key.to_string()).collect()
     }
+}
+
+/// Changes the `disable` setting of one server in the text of a `.mcp.json`.
+/// The rest of the text stays as it is, also settings that are not known.
+/// Returns `None` if the text does not contain the server.
+///
+/// # Arguments
+/// * `text` - Content of the file
+/// * `name` - Exact name of the server
+/// * `disable` - New value of the setting
+///
+/// # Errors
+/// Fails when the text is not a valid configuration.
+pub fn set_mcp_server_disable(
+    text: &str,
+    name: &ServerName,
+    disable: bool,
+) -> serde_json::Result<Option<String>> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Servers<'a> {
+        #[serde(borrow, default)]
+        mcp_servers: BTreeMap<String, &'a RawValue>,
+    }
+
+    let config: Servers = serde_json::from_str(text)?;
+    let Some(server) = config.mcp_servers.get(name.as_str()) else {
+        return Ok(None);
+    };
+    let server = server.get();
+    let settings: BTreeMap<String, &RawValue> = serde_json::from_str(server)?;
+
+    // A borrowed raw value is a part of `text`, so its address gives its place
+    let position = |part: &str| part.as_ptr() as usize - text.as_ptr() as usize;
+    let mut text = text.to_string();
+    if let Some(value) = settings.get("disable") {
+        let start = position(value.get());
+        text.replace_range(start..start + value.get().len(), &disable.to_string());
+    } else {
+        // Goes before the first setting, on a line of its own if that has one
+        let content = server.strip_prefix('{').unwrap_or(server);
+        let settings = content.trim_start();
+        let space = content.strip_suffix(settings).unwrap_or_default();
+        let separator = if space.is_empty() { " " } else { space };
+        text.insert_str(
+            position(settings),
+            &format!("\"disable\": {disable},{separator}"),
+        );
+    }
+    Ok(Some(text))
 }
 
 /// The two choices presented to the user when an untrusted project-local
@@ -1212,5 +1263,57 @@ mod tests {
             }
             _ => panic!("Expected Stdio variant"),
         }
+    }
+
+    const TOGGLE_FIXTURE: &str = r#"{
+  "mcpServers": {
+    "tracker": {
+      "url": "https://example.com/mcp",
+      "note": "disable",
+      "disable" : false
+    },
+    "caf\u00e9": {"command": "npx", "env": {"disable": "no"}},
+    "db": {
+        "command": "db"
+    }
+  }
+}
+"#;
+
+    #[test]
+    fn test_set_mcp_server_disable_changes_only_this_setting() {
+        use pretty_assertions::assert_eq;
+
+        let fixture = ["tracker", "café", "db"].map(|name| ServerName::from(name.to_string()));
+
+        let actual = fixture.map(|name| {
+            set_mcp_server_disable(TOGGLE_FIXTURE, &name, true)
+                .unwrap()
+                .unwrap()
+        });
+
+        let expected = [
+            ("\"disable\" : false", "\"disable\" : true"),
+            (
+                "{\"command\": \"npx\"",
+                "{\"disable\": true, \"command\": \"npx\"",
+            ),
+            (
+                "        \"command\": \"db\"",
+                "        \"disable\": true,\n        \"command\": \"db\"",
+            ),
+        ]
+        .map(|(old, new)| TOGGLE_FIXTURE.replace(old, new));
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_set_mcp_server_disable_without_the_server() {
+        use pretty_assertions::assert_eq;
+
+        let fixture = ServerName::from("DB".to_string());
+        let actual = set_mcp_server_disable(TOGGLE_FIXTURE, &fixture, true).unwrap();
+        let expected = None;
+        assert_eq!(actual, expected);
     }
 }

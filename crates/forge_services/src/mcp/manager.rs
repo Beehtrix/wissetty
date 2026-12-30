@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use anyhow::Context;
 use bytes::Bytes;
-use forge_app::domain::{McpConfig, McpTrustResponse, Scope};
+use forge_app::domain::{McpConfig, McpTrustResponse, Scope, ServerName, set_mcp_server_disable};
 use forge_app::{
     EnvironmentInfra, FileInfoInfra, FileReaderInfra, FileWriterInfra, KVStore, McpConfigManager,
     McpServerInfra, UserInfra, compute_hash,
@@ -183,6 +183,18 @@ where
         Ok(())
     }
 
+    async fn set_user_mcp_server_disable(
+        &self,
+        name: &ServerName,
+        disable: bool,
+    ) -> anyhow::Result<()> {
+        let path = self.config_path(&Scope::User).await?;
+        let text = self.infra.read_utf8(&path).await?;
+        let text = set_mcp_server_disable(&text, name, disable)?
+            .with_context(|| format!("MCP server '{name}' is not in {}", path.display()))?;
+        self.infra.write(&path, Bytes::from(text)).await
+    }
+
     async fn read_trusted_mcp_config(&self) -> anyhow::Result<McpConfig> {
         let env = self.infra.get_environment();
 
@@ -221,8 +233,8 @@ mod tests {
     use fake::{Fake, Faker};
     use forge_app::McpClientInfra;
     use forge_app::domain::{
-        ConfigOperation, Environment, FileInfo, McpServerConfig, ServerName, ToolDefinition,
-        ToolName, ToolOutput,
+        ConfigOperation, Environment, FileInfo, McpServerConfig, ToolDefinition, ToolName,
+        ToolOutput,
     };
     use forge_config::ForgeConfig;
     use pretty_assertions::assert_eq;
@@ -523,6 +535,25 @@ mod tests {
             ("db", "project-db"),
         ]);
         let expected = (merged.clone(), merged, 1);
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_switching_a_server_keeps_the_project_file() {
+        let fixture = infra_fixture(None);
+        let user = fixture.environment.mcp_user_config();
+        let mut expected = fixture.files.lock().unwrap().clone();
+        let name = ServerName::from("github".to_string());
+
+        ForgeMcpManager::new(fixture.clone())
+            .set_user_mcp_server_disable(&name, true)
+            .await
+            .unwrap();
+        let actual = fixture.files.lock().unwrap().clone();
+
+        // `github` comes first in the file
+        let text = expected[&user].replacen("\"disable\":false", "\"disable\":true", 1);
+        expected.insert(user, text);
         assert_eq!(actual, expected);
     }
 

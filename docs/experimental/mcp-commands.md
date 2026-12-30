@@ -42,12 +42,15 @@ In the interactive mode the commands start with `/`, in the shells with `:`.
 | `:mcp-logout [name]` | Sign out of a remote server |
 | `:mcp-reload` | Read the servers and tools again and list them |
 | `:mcp-edit` | Open a [file with servers](../mcp.md#user-and-project-configuration) in your editor |
+| `:mcp-toggle` | Turn the servers in your own file on or off |
 
 Without a name, `mcp-show`, `mcp-login` and `mcp-logout` open a list of servers, for login and logout only the remote ones. If you close the list, nothing happens.
 
 `:mcp-edit` asks whether you want to edit the servers of the project or your own. A missing file is created, an existing one is never overwritten. After you close the editor, the servers are loaded and listed, so Wissetty asks again about a project file that you have changed. `WISSETTY_EDITOR` sets the [editor](../configuration.md).
 
-The experiment also turns on two commands of the program: `wissetty mcp edit` does the same as `:mcp-edit`, and `wissetty select mcp [--remote] [--query <text>]` opens the list of servers and prints the chosen name. With `--remote` it shows only remote servers.
+`:mcp-toggle` lists the servers in your own `.mcp.json`, each with `[on]` or `[off]`. Enter switches the selected server, and the list stays open until you close it with Esc. Your next message uses the new state, `:mcp-reload` is not needed. Only [`disable`](../mcp.md#connect-local-and-remote-servers) of this server changes in the file. If you have no servers of your own, the command says so. Without a terminal it prints the list and changes nothing.
+
+The experiment also turns on three commands of the program: `wissetty mcp edit` does the same as `:mcp-edit`, `wissetty mcp toggle` the same as `:mcp-toggle`, and `wissetty select mcp [--remote] [--query <text>]` opens the list of servers and prints the chosen name. With `--remote` it shows only remote servers.
 
 ## Examples
 
@@ -71,11 +74,13 @@ In the interactive mode, show the server `tracker` without a list:
 
 ## Limits
 
-- In the shells the list always opens, and the text after the command is only the search term. In the interactive mode the text is the name of the server.
-- The list also contains the servers of a project file that you have not accepted. If you choose one for a login or logout and do not accept the file, the command continues as if you had typed the name for [`wissetty mcp login` or `wissetty mcp logout`](../mcp.md#authenticate-with-oauth): it looks for the name among your own servers, and a logout with the name `all` can sign out of all servers.
+- For `mcp-show`, `mcp-login` and `mcp-logout`, the list always opens in the shells, and the text after the command is only the search term. In the interactive mode the text is the name of the server.
+- The list of these three commands also contains the servers of a project file that you have not accepted. If you choose one for a login or logout and do not accept the file, the command continues as if you had typed the name for [`wissetty mcp login` or `wissetty mcp logout`](../mcp.md#authenticate-with-oauth): it looks for the name among your own servers, and a logout with the name `all` can sign out of all servers.
+- `:mcp-toggle` does not show or change the servers of a project file. If a project file that you have accepted has a server with the same name, that one is used, so switching your own has no effect in this project.
+- `:mcp-toggle` takes no name and switches whole servers, not single tools.
 - The values of environment variables and headers are hidden in the list and in the output of these commands, but not in the question whether you trust a project file.
-- There are no commands to turn servers on or off, to import or to remove them. Use [`wissetty mcp`](../mcp.md#inspect-reload-and-remove-servers) or edit the file.
+- There are no commands to import or to remove servers. Use [`wissetty mcp`](../mcp.md#inspect-reload-and-remove-servers) or edit the file.
 
 ## Background
 
-[Issue #363](https://github.com/aigentist/wissetty/issues/363).
+[Issue #363](https://github.com/aigentist/wissetty/issues/363) and [issue #364](https://github.com/aigentist/wissetty/issues/364).

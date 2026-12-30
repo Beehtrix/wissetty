@@ -550,6 +550,10 @@ function _forge_action_mcp_edit() {
     echo
     _forge_exec_interactive mcp edit
 }
+function _forge_action_mcp_toggle() {
+    echo
+    _forge_exec_interactive mcp toggle
+}
 function _forge_action_session_provider() {
     local input_text="$1"
     echo
@@ -928,6 +932,9 @@ function forge-accept-line() {
         ;;
         mcp-edit)
             _forge_action_mcp_edit
+        ;;
+        mcp-toggle)
+            _forge_action_mcp_toggle
         ;;
         experiments)
             _forge_action_experiments

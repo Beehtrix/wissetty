@@ -95,6 +95,7 @@ function _wissetty_dispatch([string]$Line) {
         '^(mcp-logout)$' { _wissetty_action_mcp_logout $text }
         '^(mcp-reload)$' { _wissetty_action_mcp_reload }
         '^(mcp-edit)$' { _wissetty_action_mcp_edit }
+        '^(mcp-toggle)$' { _wissetty_action_mcp_toggle }
         '^(experiments)$' { _wissetty_action_experiments }
         '^(edit|ed)$' { _wissetty_action_editor $text }
         '^(commit)$' { _wissetty_action_commit $text }

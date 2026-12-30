@@ -247,6 +247,9 @@ function forge-accept-line() {
         mcp-edit)
             _forge_action_mcp_edit
         ;;
+        mcp-toggle)
+            _forge_action_mcp_toggle
+        ;;
         experiments)
             _forge_action_experiments
         ;;

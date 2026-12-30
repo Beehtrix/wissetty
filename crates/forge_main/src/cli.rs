@@ -557,6 +557,9 @@ pub enum McpCommand {
     /// (experimental).
     Edit,
 
+    /// Turn the servers in your own .mcp.json on or off (experimental).
+    Toggle,
+
     /// Reload servers and rebuild caches.
     Reload,
 

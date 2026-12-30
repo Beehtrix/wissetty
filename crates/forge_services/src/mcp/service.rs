@@ -541,6 +541,14 @@ mod tests {
             Ok(())
         }
 
+        async fn set_user_mcp_server_disable(
+            &self,
+            _name: &ServerName,
+            _disable: bool,
+        ) -> anyhow::Result<()> {
+            unimplemented!()
+        }
+
         async fn read_trusted_mcp_config(&self) -> anyhow::Result<McpConfig> {
             Ok(self.trusted.clone())
         }

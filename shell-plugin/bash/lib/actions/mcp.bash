@@ -53,3 +53,8 @@ _wissetty_action_mcp_reload() {
 _wissetty_action_mcp_edit() {
     _wissetty_exec_interactive mcp edit
 }
+
+# Action handler: Turn the MCP servers of the user on or off
+_wissetty_action_mcp_toggle() {
+    _wissetty_exec_interactive mcp toggle
+}
