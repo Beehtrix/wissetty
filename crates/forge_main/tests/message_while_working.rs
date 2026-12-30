@@ -440,6 +440,32 @@ fn test_ctrl_c_in_the_interactive_mode() {
 }
 
 #[test]
+fn test_a_command_opens_the_input_again() {
+    let Some(fixture) = Terminal::new(Mode::Bash, true).unwrap() else {
+        return;
+    };
+
+    let mut script = fixture.provider.script.lock().unwrap();
+    fixture.prompt("start");
+    fixture.wait_for_request();
+    fixture.write_message("use tabs");
+    fixture.key("C-u");
+    fixture.write(":model");
+    fixture.key("Enter");
+    fixture.wait_for_text("Commands do not run while the agent works");
+    println!("{}", fixture.screen());
+    fixture.key("C-c");
+    fixture.wait_for_the_end_of_input();
+    script.push(Reply::Text("Finished the work"));
+    drop(script);
+    fixture.wait_for_text("Finished the work");
+
+    fixture.check_the_end();
+    let actual = fixture.provider.take_requests().len();
+    assert_eq!(actual, 0);
+}
+
+#[test]
 fn test_no_input_opens_without_the_setting() {
     let Some(fixture) = Terminal::new(Mode::Bash, false).unwrap() else {
         return;

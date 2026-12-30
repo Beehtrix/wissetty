@@ -14,6 +14,7 @@ Each experiment has its own page with its setting, examples and limits.
 | --- | --- | --- |
 | [Forks](forks.md) | Subagents that know the conversation so far | `fork_subagent` |
 | [Questions during the work](questions.md) | The agent asks you a question and continues with your answer | `ask_user` |
+| [Messages while the agent works](messages.md) | You write to the agent without stopping it | `message_while_working` |
 
 ## Turn an experiment on or off
 

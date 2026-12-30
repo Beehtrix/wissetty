@@ -69,6 +69,8 @@ Put the name of an agent after the colon to switch to it. It stays active for th
 
 To attach a file, type `@` and part of its name and press Tab, or write `@[path]`. You can also drop a file on a line starting with `:`. [Attach files and images](usage.md#attach-files-and-images) describes the syntax and what happens to pasted paths.
 
+To write to the agent while it works, turn on the experiment [messages while the agent works](experimental/messages.md).
+
 ## Commands and keybindings
 
 | Key | Action |

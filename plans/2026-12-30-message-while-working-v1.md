@@ -10,9 +10,8 @@ As in the issue; no change in `shell-plugin/`.
 
 ## Status
 
-- Done: analysis, prototype, tasks 1 to 9. The listener opens `/dev/tty` itself with `O_NONBLOCK`, so a read can never block.
-- Next: task 10.
-- The user tests the feature before a pull request.
+- Done: analysis, prototype, all tasks. The listener opens `/dev/tty` itself with `O_NONBLOCK`, so a read can never block.
+- Next: the user tests the feature. Then the pull request, with a decision record and without this plan.
 
 ## Implementation Plan
 
@@ -25,7 +24,7 @@ As in the issue; no change in `shell-plugin/`.
 - [x] 7. Add the listener to `forge_main`, for Unix only. It is polled next to the stream. While it has the terminal, `ICANON` and `ECHO` are off, `ISIG` stays on, and a read returns at once. It acts only if the three standard streams are terminals and `wissetty` is in the foreground, and sets the mode again after `Ctrl+Z` and `fg`. Other keys and escape sequences are dropped. Dropping it restores the mode. Tests in a pseudo-terminal: the opening keys of both modes, a character of several bytes, dropped arrow keys, the restored mode.
 - [x] 8. Connect it in `stream_chat` (`crates/forge_main/src/ui.rs:4297`). The key opens the existing input (`crates/forge_select/src/input.rs:89`) in `spawn_blocking`, with the typed character as initial text, separate from the default answer, and a line that says that the agent waits, `Enter` sends and `Ctrl+C` closes. Meanwhile the spinner pauses and the UI reads the stream into a buffer, because the channel holds one event. It handles the buffer, also an error or the end of the turn, only after the input is closed, so the shell never gets the rest of a line. `Enter` queues the text and prints `Queued`; the delivery prints `Delivered`. One rule for both modes: empty or only `:` does nothing, a text after a leading `: ` is always a message, as in the plugins, and any other text that starts with `:`, `/` or `!` opens the input again with a hint that commands do not run now. With the setting on and in a terminal (the check of task 7), the normal prompt of the interactive mode also takes `: text` as a message (`crates/forge_main/src/input.rs:39`). The listener is dropped before the question after a limit (line 4564). Texts that were not delivered are printed at the end of the turn and after `Ctrl+C` (`crates/forge_main/src/ui.rs:609`, line 630). Test: the parse rule.
 - [x] 9. Test the debug binary in `crates/forge_main/tests/message_while_working.rs` with tmux and the scripted provider, as in `crates/forge_main/tests/terminal_output.rs`: ZSH, Bash and interactive mode; a message during a command that reads the terminal; a message during the last answer; a line typed at the end of the turn and one during a provider error, which must not run as shell commands; `Ctrl+C` in the input and outside; the setting off. Each checks the terminal mode at the end.
-- [ ] 10. Document it: new page `docs/experimental/messages.md`, a row in `docs/experimental/README.md`, `docs/configuration.md`, `docs/zsh.md`, `docs/bash.md`, `docs/usage.md`.
+- [x] 10. Document it: new page `docs/experimental/messages.md`, a row in `docs/experimental/README.md`, `docs/configuration.md`, `docs/zsh.md`, `docs/bash.md`, `docs/usage.md`.
 
 ## Verification Criteria
 

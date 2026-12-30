@@ -65,8 +65,9 @@ impl<S: AttachmentService + EnvironmentInfra<Config = forge_config::ForgeConfig>
         Ok(conversation)
     }
 
-    /// Adds a message that the user wrote during the turn. The model still knows
-    /// its todos then, and the excerpt of the terminal belongs to the prompt.
+    /// Adds a message that the user wrote during the turn. The model still
+    /// knows its todos then, and the excerpt of the terminal belongs to the
+    /// prompt.
     async fn add_message(&self, conversation: Conversation) -> anyhow::Result<Conversation> {
         let (conversation, content) = self.add_rendered_message(conversation).await?;
         let conversation = self.add_additional_context(conversation).await?;
