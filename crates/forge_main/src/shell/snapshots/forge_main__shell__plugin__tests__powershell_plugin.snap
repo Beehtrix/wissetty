@@ -329,6 +329,7 @@ function _wissetty_action_mcp_show([string]$Text) { _wissetty_mcp_with_server sh
 function _wissetty_action_mcp_login([string]$Text) { _wissetty_mcp_with_server login $Text '--remote' }
 function _wissetty_action_mcp_logout([string]$Text) { _wissetty_mcp_with_server logout $Text '--remote' }
 function _wissetty_action_mcp_edit { _wissetty_exec mcp, edit }
+function _wissetty_action_mcp_toggle { _wissetty_exec mcp, toggle }
 function _wissetty_action_mcp_reload {
     _wissetty_exec mcp, reload
     if ($ExitCode -eq 0) { _wissetty_exec mcp, list }
@@ -644,6 +645,7 @@ function _wissetty_dispatch([string]$Line) {
         '^(mcp-logout)$' { _wissetty_action_mcp_logout $text }
         '^(mcp-reload)$' { _wissetty_action_mcp_reload }
         '^(mcp-edit)$' { _wissetty_action_mcp_edit }
+        '^(mcp-toggle)$' { _wissetty_action_mcp_toggle }
         '^(experiments)$' { _wissetty_action_experiments }
         '^(edit|ed)$' { _wissetty_action_editor $text }
         '^(commit)$' { _wissetty_action_commit $text }

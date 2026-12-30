@@ -59,3 +59,9 @@ function _forge_action_mcp_edit() {
     echo
     _forge_exec_interactive mcp edit
 }
+
+# Action handler: Turn the MCP servers of the user on or off
+function _forge_action_mcp_toggle() {
+    echo
+    _forge_exec_interactive mcp toggle
+}

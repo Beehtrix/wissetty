@@ -168,7 +168,7 @@ wissetty mcp remove --scope user <name>    # from the user file
 
 `mcp show`, `mcp login` and `mcp logout` match the server name ignoring case, so the name `mcp list` shows also works as its argument. For `mcp login` and `mcp logout`, a server from the project file must be [accepted](#trust-a-project-server) first. `mcp remove` needs the name exactly as written, because it edits a single file only. When a name matches no server, the error lists the configured names.
 
-As an [experiment](experimental/mcp-commands.md), you can also manage the servers with commands such as `:mcp` in your shell and `/mcp` in the interactive mode, and edit the files with `wissetty mcp edit`.
+As an [experiment](experimental/mcp-commands.md), you can also manage the servers with commands such as `:mcp` in your shell and `/mcp` in the interactive mode, edit the files with `wissetty mcp edit`, and turn your own servers on or off with `wissetty mcp toggle`.
 
 The agents `wissetty` and `muse` can use all MCP tools. For your own agent add `mcp_*` to its [`tools`](customization.md#define-an-agent). To give an agent only some of them, see [Limit the MCP tools](customization.md#limit-the-mcp-tools).
 

@@ -151,6 +151,16 @@ pub trait API: Sync + Send {
     /// project directory
     async fn write_mcp_config(&self, scope: &Scope, config: &McpConfig) -> Result<()>;
 
+    /// Turns a server in the user's MCP configuration file on or off and drops
+    /// the stored tools, so that the next message uses the new state. Nothing
+    /// else in the file changes.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the file does not contain the server or cannot be read or
+    /// written.
+    async fn set_user_mcp_server_disable(&self, name: &ServerName, disable: bool) -> Result<()>;
+
     /// Retrieves the provider configuration for the specified agent
     async fn get_agent_provider(&self, agent_id: AgentId) -> anyhow::Result<Provider<Url>>;
 

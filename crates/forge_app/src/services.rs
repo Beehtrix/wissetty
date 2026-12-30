@@ -215,6 +215,18 @@ pub trait McpConfigManager: Send + Sync {
     /// Responsible for writing the McpConfig on disk.
     async fn write_mcp_config(&self, config: &McpConfig, scope: &Scope) -> anyhow::Result<()>;
 
+    /// Turns a server in the user's configuration file on or off. Nothing else
+    /// in the file changes.
+    ///
+    /// # Errors
+    /// Fails when the file does not contain the server or cannot be read or
+    /// written.
+    async fn set_user_mcp_server_disable(
+        &self,
+        name: &ServerName,
+        disable: bool,
+    ) -> anyhow::Result<()>;
+
     /// Loads the MCP servers that may be connected to, prompting interactively
     /// for a project-local config file that isn't approved yet. The user's own
     /// servers are always trusted. A rejected project-local file contributes
@@ -750,6 +762,16 @@ impl<I: Services> McpConfigManager for I {
     async fn write_mcp_config(&self, config: &McpConfig, scope: &Scope) -> anyhow::Result<()> {
         self.mcp_config_manager()
             .write_mcp_config(config, scope)
+            .await
+    }
+
+    async fn set_user_mcp_server_disable(
+        &self,
+        name: &ServerName,
+        disable: bool,
+    ) -> anyhow::Result<()> {
+        self.mcp_config_manager()
+            .set_user_mcp_server_disable(name, disable)
             .await
     }
 

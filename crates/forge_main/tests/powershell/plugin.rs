@@ -10,7 +10,7 @@ use crate::terminal::{Session, Terminal, generated, pwsh};
 const COMMANDS: &str = "COMMAND TYPE DESCRIPTION\nsage AGENT Research\nmuse AGENT Plans\nwissetty AGENT Code\nreview CUSTOM Reviews\ntools COMMAND Tools";
 
 /// The list while the experiment with the MCP commands is on
-const MCP_COMMANDS: &str = "COMMAND TYPE DESCRIPTION\nmcp COMMAND a\nmcp-show COMMAND b\nmcp-login COMMAND c\nmcp-logout COMMAND d\nmcp-reload COMMAND e\nmcp-edit COMMAND f\n";
+const MCP_COMMANDS: &str = "COMMAND TYPE DESCRIPTION\nmcp COMMAND a\nmcp-show COMMAND b\nmcp-login COMMAND c\nmcp-logout COMMAND d\nmcp-reload COMMAND e\nmcp-edit COMMAND f\nmcp-toggle COMMAND g\n";
 
 /// Answers to all queries of the plugin.
 fn session() -> Session {
@@ -456,6 +456,7 @@ fn test_mcp_commands_use_the_chosen_server() {
         ":mcp-logout",
         ":mcp-reload",
         ":mcp-edit",
+        ":mcp-toggle",
     ] {
         fixture.run(line);
     }
@@ -476,6 +477,7 @@ fn test_mcp_commands_use_the_chosen_server() {
         "--agent|wissetty|mcp|reload",
         "--agent|wissetty|mcp|list",
         "--agent|wissetty|mcp|edit",
+        "--agent|wissetty|mcp|toggle",
     ];
     assert_eq!(actual, expected);
 }

@@ -279,6 +279,24 @@ fn mcp_server_rows(config: &forge_domain::McpConfig, remote: bool) -> Vec<Select
     rows
 }
 
+/// Creates the rows of the list that turns MCP servers on and off. The value of
+/// a row is the exact name of the server.
+fn mcp_toggle_rows(config: &forge_domain::McpConfig) -> Vec<SelectRow> {
+    config
+        .mcp_servers
+        .iter()
+        .map(|(name, server)| {
+            let state = if server.is_disabled() {
+                "[off]"
+            } else {
+                "[on] "
+            };
+            let display = format!("{state}  {}", escape_control_characters(name.as_str()));
+            SelectRow::new(name.as_str(), display.clone()).search(display)
+        })
+        .collect()
+}
+
 /// Describes the settings of an MCP server and its tools. The values of
 /// environment variables and headers are hidden.
 ///
@@ -1036,6 +1054,10 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                 McpCommand::Edit => {
                     self.ensure_experiment_on(Experiment::McpCommands)?;
                     self.on_mcp_edit().await?;
+                }
+                McpCommand::Toggle => {
+                    self.ensure_experiment_on(Experiment::McpCommands)?;
+                    self.on_mcp_toggle().await?;
                 }
                 McpCommand::Reload => {
                     self.on_mcp_reload().await?;
@@ -2255,6 +2277,45 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
         self.on_show_mcp_servers(false).await
     }
 
+    /// Lists the MCP servers of the user and switches the selected one until
+    /// the user closes the list. Without a terminal it only prints the list.
+    async fn on_mcp_toggle(&mut self) -> anyhow::Result<()> {
+        let is_terminal = std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
+        let mut selected = None;
+        loop {
+            let config = self
+                .api
+                .read_mcp_config(Some(&forge_domain::Scope::User))
+                .await?;
+            let rows = mcp_toggle_rows(&config);
+            if rows.is_empty() {
+                let path = self.api.environment().mcp_user_config();
+                let message = format!("No MCP servers are configured in {}.", path.display());
+                return self.writeln_to_stderr(TitleFormat::info(message).display().to_string());
+            }
+            if !is_terminal {
+                for row in rows {
+                    self.writeln(row.display)?;
+                }
+                return Ok(());
+            }
+
+            let row = ForgeWidget::select_rows("Your MCP servers", rows)
+                .initial_raw(selected)
+                .prompt()?;
+            let Some(row) = row else {
+                return Ok(());
+            };
+            let name = forge_api::ServerName::from(row.raw.clone());
+            if let Some(server) = config.mcp_servers.get(&name) {
+                self.api
+                    .set_user_mcp_server_disable(&name, !server.is_disabled())
+                    .await?;
+            }
+            selected = Some(row.raw);
+        }
+    }
+
     /// Opens the list of MCP servers and returns the name of the chosen one.
     /// Says so on stderr if there is no server to choose, because the shell
     /// plugins read the choice from stdout.
@@ -2937,6 +2998,9 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
             }
             AppCommand::McpEdit => {
                 self.on_mcp_edit().await?;
+            }
+            AppCommand::McpToggle => {
+                self.on_mcp_toggle().await?;
             }
             AppCommand::Experiments => {
                 self.on_experiments().await?;
@@ -5723,6 +5787,18 @@ mod tests {
         let actual = mcp_server_rows(&fixture, true);
 
         let expected = vec![];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_mcp_toggle_rows_show_the_state() {
+        let fixture = fixture_mcp_config().unwrap();
+
+        let actual = mcp_toggle_rows(&fixture);
+
+        let expected = [("my db", "[on]   my db"), ("tracker", "[off]  tracker")]
+            .map(|(name, display)| SelectRow::new(name, display).search(display))
+            .to_vec();
         assert_eq!(actual, expected);
     }
 
