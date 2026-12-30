@@ -390,6 +390,13 @@ impl<P: ConsoleWriter + 'static> SpinnerManager<P> {
         }
     }
 
+    /// Returns whether there is a spinner that is paused.
+    pub fn is_paused(&self) -> bool {
+        self.spinner
+            .as_ref()
+            .is_some_and(|spinner| spinner.paused.load(Ordering::Acquire))
+    }
+
     /// Resumes a previously paused spinner.
     pub fn resume(&mut self) {
         if let Some(spinner) = &self.spinner {

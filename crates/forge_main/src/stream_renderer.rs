@@ -49,6 +49,11 @@ impl<P: ConsoleWriter + 'static> SharedSpinner<P> {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).pause()
     }
 
+    /// Returns whether there is a spinner that is paused.
+    pub fn is_paused(&self) -> bool {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).is_paused()
+    }
+
     /// Resume the active spinner if any.
     pub fn resume(&self) {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).resume()
