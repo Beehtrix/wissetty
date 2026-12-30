@@ -1,3 +1,4 @@
+use std::io::IsTerminal;
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -40,6 +41,13 @@ impl ForgeInquire {
 
 #[async_trait::async_trait]
 impl UserInfra for ForgeInquire {
+    fn can_prompt(&self) -> bool {
+        // The selection draws on stderr, the text input uses stdin and stdout
+        std::io::stdin().is_terminal()
+            && std::io::stdout().is_terminal()
+            && std::io::stderr().is_terminal()
+    }
+
     async fn prompt_question(&self, question: &str) -> Result<Option<String>> {
         let question = question.to_string();
         self.prompt(move || ForgeWidget::input(&question).allow_empty(true).prompt())

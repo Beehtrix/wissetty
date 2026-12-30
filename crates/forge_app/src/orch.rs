@@ -7,7 +7,6 @@ use derive_setters::Setters;
 use forge_domain::{Agent, *};
 use forge_template::Element;
 use futures::future::join_all;
-use tokio::sync::Notify;
 use tracing::warn;
 
 use crate::agent::AgentService;
@@ -107,22 +106,27 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
         // handshake and hooks).
         let mut other_results: Vec<(ToolCallFull, ToolResult)> =
             Vec::with_capacity(other_calls.len());
+        let mut is_cancelled = false;
         for tool_call in &other_calls {
+            // The user ended the turn, but the model needs a result for every
+            // call
+            if is_cancelled {
+                let text = "The user cancelled the question before this call";
+                let output = ToolOutput::text(Element::new("not_run").text(text));
+                let result = ToolResult::from((*tool_call).clone()).output(Ok(output));
+                other_results.push(((*tool_call).clone(), result));
+                continue;
+            }
+
             // Send the start notification for system tools and not agent as a
             // tool
             let is_system_tool = system_tools.contains(&tool_call.name);
             if is_system_tool {
-                let notifier = Arc::new(Notify::new());
-                self.send(ChatResponse::ToolCallStart {
-                    tool_call: (*tool_call).clone(),
-                    notifier: notifier.clone(),
-                })
-                .await?;
                 // Wait for the UI to acknowledge it has rendered the tool
                 // header before we execute the tool. This
                 // prevents tool stdout from appearing before
                 // the tool name is printed.
-                notifier.notified().await;
+                tool_context.announce((*tool_call).clone()).await?;
             }
 
             // Fire the ToolcallStart lifecycle event
@@ -158,6 +162,7 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
                 self.send(ChatResponse::ToolCallEnd(tool_result.clone()))
                     .await?;
             }
+            is_cancelled = ToolCatalog::is_cancelled_question(&tool_result);
             other_results.push(((*tool_call).clone(), tool_result));
         }
 
@@ -299,6 +304,7 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
         let max_requests_per_turn = self.agent.max_requests_per_turn;
         let tool_context = ToolCallContext::new(self.conversation.metrics.clone())
             .sender(self.sender.clone())
+            .can_ask(self.config.ask_user && !self.is_subagent)
             .for_conversation(self.conversation.id);
 
         while !should_yield {
@@ -395,9 +401,14 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
                 .execute_tool_calls(&message.tool_calls, &tool_context)
                 .await?;
 
+            let is_cancelled = tool_call_records
+                .iter()
+                .any(|(_, result)| ToolCatalog::is_cancelled_question(result));
+
             // Should yield if a tool is asking for a follow-up. The user did
             // not see the question if a hook blocked it.
             should_yield = is_complete
+                || is_cancelled
                 || tool_call_records.iter().any(|(call, result)| {
                     ToolCatalog::should_yield(&call.name) && !result.output.is_hook_blocked()
                 });
@@ -493,8 +504,11 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
                     .await?;
                 self.services.update(self.conversation.clone()).await?;
                 // Check if End hook added messages - if so, continue the loop,
-                // unless a limit is reached
-                if interruption.is_none() && self.conversation.len() > end_count_before {
+                // unless a limit is reached or the user ended the turn
+                if interruption.is_none()
+                    && !is_cancelled
+                    && self.conversation.len() > end_count_before
+                {
                     if let Some(limit) = max_requests_per_turn.filter(|max| request_count >= *max) {
                         interruption = Some(InterruptionReason::MaxRequestPerTurnLimitReached {
                             limit: limit as u64,

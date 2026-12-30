@@ -91,7 +91,7 @@ impl<I: FileInfoInfra + EnvironmentInfra<Config = ForgeConfig> + DirectoryReader
 
     async fn init_default(&self) -> anyhow::Result<Vec<AgentDefinition>> {
         let config = self.infra.get_config()?;
-        parse_agent_iter(
+        let mut agents = parse_agent_iter(
             [
                 ("wissetty", include_str!("agents/wissetty.md")),
                 ("muse", include_str!("agents/muse.md")),
@@ -100,7 +100,13 @@ impl<I: FileInfoInfra + EnvironmentInfra<Config = ForgeConfig> + DirectoryReader
             .into_iter()
             .map(|(name, content)| (name.to_string(), content.to_string())),
             &config,
-        )
+        )?;
+        if config.ask_user {
+            for tools in agents.iter_mut().filter_map(|agent| agent.tools.as_mut()) {
+                tools.push(ToolName::new("ask_user"));
+            }
+        }
+        Ok(agents)
     }
 
     /// Load the agents of one directory, together with the files that could not
@@ -484,6 +490,34 @@ Body keeps {{tool_names.read}} untouched.
             .filter_map(|file| file.name().map(str::to_string))
             .collect();
         (agents, invalid)
+    }
+
+    #[tokio::test]
+    async fn test_builtin_agents_can_ask_only_when_it_is_turned_on() {
+        let mut actual = Vec::new();
+        for ask_user in [false, true] {
+            let infra = Arc::new(forge_infra::ForgeInfra::new(
+                std::env::temp_dir(),
+                ForgeConfig { ask_user, ..config() },
+            ));
+            let agents = ForgeAgentRepository::new(infra)
+                .init_default()
+                .await
+                .unwrap();
+            actual.push(
+                agents
+                    .into_iter()
+                    .filter(|agent| {
+                        let tools = agent.tools.iter().flatten();
+                        tools.into_iter().any(|tool| tool.as_str() == "ask_user")
+                    })
+                    .map(|agent| agent.id.to_string())
+                    .collect::<Vec<_>>(),
+            );
+        }
+
+        let expected = vec![vec![], vec!["wissetty", "muse", "sage"]];
+        assert_eq!(actual, expected);
     }
 
     #[tokio::test]

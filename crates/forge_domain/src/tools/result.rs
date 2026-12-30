@@ -7,6 +7,9 @@ use crate::{ConversationId, Image, ToolCallFull, ToolCallId, ToolName};
 /// Element with the reason why a hook blocked a tool call.
 const HOOK_BLOCKED: &str = "hook_blocked";
 
+/// Element of the result when the user cancelled a question.
+const INTERRUPTED: &str = "interrupted";
+
 const REFLECTION_PROMPT: &str =
     include_str!("../../../../templates/wissetty-partial-tool-error-reflection.md");
 
@@ -121,6 +124,17 @@ impl ToolOutput {
     pub fn is_hook_blocked(&self) -> bool {
         self.as_str()
             .is_some_and(|text| text.starts_with(&format!("<{HOOK_BLOCKED}>")))
+    }
+
+    /// Creates the output of a question that the user cancelled.
+    pub fn interrupted() -> Self {
+        Self::text(Element::new(INTERRUPTED).text("No feedback provided"))
+    }
+
+    /// Returns whether the user cancelled the question of the call.
+    pub fn is_interrupted(&self) -> bool {
+        self.as_str()
+            .is_some_and(|text| text.starts_with(&format!("<{INTERRUPTED}>")))
     }
 
     /// Adds a text to the end of the first value that has a text, because some

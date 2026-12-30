@@ -109,6 +109,8 @@ pub struct TestOutput {
     pub chat_responses: Vec<anyhow::Result<ChatResponse>>,
     pub requests: Vec<Context>,
     pub stop_hook_events: Vec<CommandHookEvent>,
+    /// Whether each tool call was allowed to ask the user
+    pub allowed_questions: Vec<bool>,
 }
 
 impl TestOutput {

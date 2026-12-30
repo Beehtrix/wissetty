@@ -1,8 +1,9 @@
 use forge_domain::{
     ChatCompletionMessage, ChatResponse, ChatResponseContent, CommandHookEvent, CommandHookOutcome,
-    Compact, Content, ContextMessage, EventValue, FinishReason, Image, InputModality,
-    InterruptionReason, Model, ModelId, ProviderId, ReasoningConfig, Role, TokenCount,
-    ToolCallArguments, ToolCallFull, ToolCallId, ToolOutput, ToolResult, Usage,
+    Compact, Content, Context, ContextMessage, EventValue, FinishReason, Image, InputModality,
+    InterruptionReason, Metrics, Model, ModelId, ProviderId, ReasoningConfig, Role, Todo,
+    TodoStatus, TokenCount, ToolCallArguments, ToolCallFull, ToolCallId, ToolCatalog, ToolOutput,
+    ToolResult, Usage,
 };
 use pretty_assertions::assert_eq;
 use serde_json::json;
@@ -1067,6 +1068,97 @@ async fn test_blocked_followup_does_not_end_the_turn() {
     let actual = fixture.output.requests.len();
     let expected = 2;
     assert_eq!(actual, expected);
+}
+
+/// Creates a turn in which the model asks a question and also calls `read`.
+/// Only the question has a mock result.
+fn question_fixture(output: ToolOutput) -> TestContext {
+    let question = ToolCatalog::tool_call_ask_user("Which one?").call_id("call_1");
+    let read = ToolCatalog::tool_call_read("/test/path").call_id("call_2");
+    let result = ToolResult::from(question.clone()).output(Ok(output));
+    TestContext::default()
+        .mock_tool_call_responses(vec![(question.clone(), result)])
+        .mock_assistant_responses(vec![
+            ChatCompletionMessage::assistant("Asking")
+                .tool_calls(vec![question.into(), read.into()]),
+        ])
+}
+
+#[tokio::test]
+async fn test_answered_question_continues_the_turn() {
+    let call = ToolCatalog::tool_call_ask_user("Which one?").call_id("call_1");
+    let result = ToolResult::from(call.clone()).success("<feedback>This one</feedback>");
+    let mut fixture = TestContext::default()
+        .mock_tool_call_responses(vec![(call.clone(), result.clone())])
+        .mock_assistant_responses(vec![
+            ChatCompletionMessage::assistant("Asking").tool_calls(vec![call.into()]),
+            ChatCompletionMessage::assistant("Done").finish_reason(FinishReason::Stop),
+        ]);
+
+    fixture.run("Choose").await.unwrap();
+
+    let actual = fixture
+        .output
+        .requests
+        .iter()
+        .map(tool_results)
+        .collect::<Vec<_>>();
+    let expected = vec![vec![], vec![result]];
+    assert_eq!(actual, expected);
+}
+
+#[tokio::test]
+async fn test_cancelled_question_ends_the_turn_and_skips_the_later_calls() {
+    // Open tasks start another request at the end of other turns
+    let todos = vec![Todo::new("Open").status(TodoStatus::Pending)];
+    let mut fixture = question_fixture(ToolOutput::interrupted())
+        .initial_metrics(Metrics::default().todos(todos));
+
+    fixture.run("Choose").await.unwrap();
+
+    let conversation = fixture.output.conversation_history.last().unwrap();
+    let actual = (
+        fixture.output.requests.len(),
+        tool_results(conversation.context.as_ref().unwrap()),
+    );
+    let expected = (
+        1,
+        vec![
+            ToolResult::new("ask_user")
+                .call_id(ToolCallId::new("call_1"))
+                .output(Ok(ToolOutput::interrupted())),
+            ToolResult::new("read")
+                .call_id(ToolCallId::new("call_2"))
+                .success("<not_run>The user cancelled the question before this call</not_run>"),
+        ],
+    );
+    assert_eq!(actual, expected);
+}
+
+#[tokio::test]
+async fn test_only_the_main_agent_can_ask_and_only_when_it_is_turned_on() {
+    let mut actual = Vec::new();
+    for (ask_user, is_subagent) in [(false, false), (true, false), (true, true)] {
+        let mut fixture = question_fixture(ToolOutput::interrupted()).is_subagent(is_subagent);
+        fixture.config.ask_user = ask_user;
+        fixture.run("Choose").await.unwrap();
+        actual.extend(fixture.output.allowed_questions);
+    }
+
+    let expected = vec![false, true, false];
+    assert_eq!(actual, expected);
+}
+
+/// Returns the results of all tool calls in a context.
+fn tool_results(context: &Context) -> Vec<ToolResult> {
+    context
+        .messages
+        .iter()
+        .filter_map(|entry| match &entry.message {
+            ContextMessage::Tool(result) => Some(result.clone()),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Creates a turn with `answers` complete answers in which the first `blocks`

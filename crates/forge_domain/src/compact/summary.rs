@@ -502,6 +502,9 @@ fn extract_tool_info(call: &ToolCallFull, current_todos: &[Todo]) -> Option<Summ
             ToolCatalog::Followup(input) => {
                 Some(SummaryTool::Followup { question: input.question, answer: None })
             }
+            ToolCatalog::AskUser(input) => {
+                Some(SummaryTool::Followup { question: input.question, answer: None })
+            }
             ToolCatalog::Plan(input) => Some(SummaryTool::Plan { plan_name: input.plan_name }),
             ToolCatalog::Skill(input) => Some(SummaryTool::Skill { name: input.name }),
             ToolCatalog::TodoWrite(input) => {
@@ -1467,6 +1470,37 @@ mod tests {
             ],
         )]);
 
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_context_summary_keeps_the_answer_of_ask_user() {
+        let result = ToolResult::new("ask_user")
+            .call_id(ToolCallId::new("call_1"))
+            .success("<feedback>SQLite</feedback>");
+        let fixture = context(vec![
+            assistant_with_tools(
+                "Asking",
+                vec![ToolCatalog::tool_call_ask_user("Which database?").call_id("call_1")],
+            ),
+            ContextMessage::Tool(result),
+        ]);
+
+        let actual = ContextSummary::from(&fixture);
+
+        let expected = ContextSummary::new(vec![SummaryBlock::new(
+            Role::Assistant,
+            vec![
+                Block::content("Asking"),
+                SummaryToolCall::followup("Which database?")
+                    .id("call_1")
+                    .tool(SummaryTool::Followup {
+                        question: "Which database?".to_string(),
+                        answer: Some("SQLite".to_string()),
+                    })
+                    .into(),
+            ],
+        )]);
         assert_eq!(actual, expected);
     }
 

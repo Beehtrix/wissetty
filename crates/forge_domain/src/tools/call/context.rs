@@ -1,9 +1,11 @@
 use std::sync::{Arc, Mutex};
 
 use derive_setters::Setters;
+use tokio::sync::Notify;
 
 use crate::{
     ArcSender, ChatResponse, Context, ConversationId, Metrics, TitleFormat, Todo, TodoItem,
+    ToolCallFull,
 };
 
 /// Provides additional context for tool calls.
@@ -15,6 +17,8 @@ pub struct ToolCallContext {
     conversation_id: ConversationId,
     /// The context of the last request, when the conversation can be forked
     fork_context: Option<Arc<Context>>,
+    /// Whether the agent can ask the user a question with `ask_user`
+    can_ask: bool,
 }
 
 impl ToolCallContext {
@@ -26,6 +30,7 @@ impl ToolCallContext {
             metrics: Arc::new(Mutex::new(metrics)),
             conversation_id: ConversationId::generate(),
             fork_context: None,
+            can_ask: false,
         }
     }
 
@@ -38,6 +43,11 @@ impl ToolCallContext {
     /// when the conversation cannot be forked.
     pub fn get_fork_context(&self) -> Option<Arc<Context>> {
         self.fork_context.clone()
+    }
+
+    /// Returns whether the agent can ask the user a question with `ask_user`.
+    pub fn allows_questions(&self) -> bool {
+        self.can_ask
     }
 
     /// Send a message through the sender if available
@@ -56,6 +66,26 @@ impl ToolCallContext {
             content: crate::ChatResponseContent::ToolInput(title),
         })
         .await
+    }
+
+    /// Announces a tool that is about to use the terminal, and waits until the
+    /// UI has printed everything that was sent before.
+    ///
+    /// # Arguments
+    ///
+    /// * `tool_call` - The call that the UI prepares the terminal for.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the UI no longer receives messages.
+    pub async fn announce(&self, tool_call: ToolCallFull) -> anyhow::Result<()> {
+        if self.sender.is_some() {
+            let notifier = Arc::new(Notify::new());
+            self.send(ChatResponse::ToolCallStart { tool_call, notifier: notifier.clone() })
+                .await?;
+            notifier.notified().await;
+        }
+        Ok(())
     }
 
     /// Execute a closure with access to the metrics
@@ -109,6 +139,8 @@ impl ToolCallContext {
 
 #[cfg(test)]
 mod tests {
+    use pretty_assertions::assert_eq;
+
     use super::*;
 
     #[test]
@@ -123,5 +155,25 @@ mod tests {
         let metrics = Metrics::default();
         let context = ToolCallContext::new(metrics);
         assert!(context.sender.is_none());
+    }
+
+    #[tokio::test]
+    async fn test_announce_waits_for_the_ui() {
+        let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
+        let fixture = ToolCallContext::new(Metrics::default()).sender(Some(sender));
+        let announce =
+            tokio::spawn(async move { fixture.announce(ToolCallFull::new("ask_user")).await });
+
+        let message = receiver.recv().await.unwrap().unwrap();
+        tokio::task::yield_now().await;
+        let before = announce.is_finished();
+        if let ChatResponse::ToolCallStart { notifier, .. } = message {
+            notifier.notify_one();
+        }
+        announce.await.unwrap().unwrap();
+
+        let actual = before;
+        let expected = false;
+        assert_eq!(actual, expected);
     }
 }

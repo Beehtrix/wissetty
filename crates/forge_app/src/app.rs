@@ -134,8 +134,11 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ForgeAp
         // Get system and mcp tool definitions and resolve them for the agent
         let all_tool_definitions = self.tool_registry.list().await?;
         let tool_resolver = ToolResolver::new(all_tool_definitions);
-        let tool_definitions: Vec<ToolDefinition> =
+        let mut tool_definitions: Vec<ToolDefinition> =
             tool_resolver.resolve(&agent).into_iter().cloned().collect();
+        if self.is_subagent {
+            tool_definitions.retain(|tool| tool.name != ToolKind::AskUser.name());
+        }
         let current_time = Local::now();
 
         // Insert system prompt

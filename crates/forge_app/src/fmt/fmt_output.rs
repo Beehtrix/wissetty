@@ -1,10 +1,11 @@
 use forge_display::DiffFormat;
 use forge_domain::{ChatResponseContent, Environment, TitleFormat};
 
+use crate::UserAnswer;
 use crate::fmt::content::FormatContent;
 use crate::fmt::todo_fmt::{format_todos, format_todos_diff};
 use crate::operation::ToolOperation;
-use crate::utils::format_display_path;
+use crate::utils::{format_display_path, single_line};
 
 impl FormatContent for ToolOperation {
     fn to_content(&self, env: &Environment) -> Option<ChatResponseContent> {
@@ -44,7 +45,13 @@ impl FormatContent for ToolOperation {
             ToolOperation::TodoRead { output } => {
                 Some(ChatResponseContent::ToolOutput(format_todos(output)))
             }
-            ToolOperation::FsRead { input: _, output: _ }
+            ToolOperation::AskUser { output: UserAnswer::Answered(answer) } => Some(
+                TitleFormat::debug("Answer")
+                    .sub_title(single_line(answer))
+                    .into(),
+            ),
+            ToolOperation::AskUser { output: UserAnswer::Cancelled | UserAnswer::Unavailable }
+            | ToolOperation::FsRead { input: _, output: _ }
             | ToolOperation::FsRemove { input: _, output: _ }
             | ToolOperation::FsSearch { input: _, output: _ }
             | ToolOperation::FsUndo { input: _, output: _ }
@@ -70,7 +77,7 @@ mod tests {
     use crate::operation::ToolOperation;
     use crate::{
         Content, FsRemoveOutput, FsUndoOutput, FsWriteOutput, HttpResponse, Match, MatchResult,
-        PatchOutput, ReadOutput, ResponseContext, SearchResult, ShellOutput,
+        PatchOutput, ReadOutput, ResponseContext, SearchResult, ShellOutput, UserAnswer,
     };
 
     // ContentFormat methods are now implemented in ChatResponseContent
@@ -486,6 +493,25 @@ mod tests {
         let actual = fixture.to_content(&env);
         let expected = None;
 
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_ask_user_prints_only_an_answer_and_escapes_it() {
+        let env = fixture_environment();
+        let fixture = [
+            UserAnswer::Answered("Use\nboth \u{1b}[2J".to_string()),
+            UserAnswer::Cancelled,
+            UserAnswer::Unavailable,
+        ];
+
+        let actual = fixture.map(|output| ToolOperation::AskUser { output }.to_content(&env));
+
+        let actual = actual.map(|content| match content {
+            Some(ChatResponseContent::ToolInput(title)) => title.sub_title,
+            _ => None,
+        });
+        let expected = [Some("Use both \\u{1b}[2J".to_string()), None, None];
         assert_eq!(actual, expected);
     }
 

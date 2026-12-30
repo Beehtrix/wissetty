@@ -7,6 +7,7 @@ use forge_app::domain::{
     ExecuteRule, Fetch, McpRule, Permission, PermissionOperation, Policy, PolicyConfig,
     PolicyEngine, ReadRule, Rule, WriteRule,
 };
+use forge_app::utils::escape_control;
 use forge_app::{
     DirectoryReaderInfra, EnvironmentInfra, FileInfoInfra, FileReaderInfra, FileWriterInfra,
     PolicyDecision, PolicyService, UserInfra,
@@ -33,19 +34,6 @@ pub enum PolicyPermission {
 /// Longest part of a command shown in a question. The full command is printed
 /// above it.
 const MAX_COMMAND_LENGTH: usize = 60;
-
-/// Escapes control characters, so that a text stays on one line of a question.
-fn escape_control(text: &str) -> String {
-    let mut line = String::new();
-    for character in text.chars() {
-        if character.is_control() {
-            line.extend(character.escape_default());
-        } else {
-            line.push(character);
-        }
-    }
-    line
-}
 
 /// Fits a command into the single line of a question: control characters are
 /// escaped and a long command is cut with an ellipsis.

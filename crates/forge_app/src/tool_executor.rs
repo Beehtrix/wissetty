@@ -12,6 +12,7 @@ use crate::{
     AgentRegistry, ConversationService, EnvironmentInfra, FollowUpService, FsPatchService,
     FsReadService, FsRemoveService, FsSearchService, FsUndoService, FsWriteService,
     ImageReadService, NetFetchService, PlanCreateService, ProviderService, SkillFetchService,
+    UserAnswer,
 };
 
 pub struct ToolExecutor<S> {
@@ -265,6 +266,14 @@ impl<
                     )
                     .await?;
                 output.into()
+            }
+            ToolCatalog::AskUser(input) => {
+                let output = if context.allows_questions() {
+                    self.services.ask_user(input).await?
+                } else {
+                    UserAnswer::Unavailable
+                };
+                ToolOperation::AskUser { output }
             }
             ToolCatalog::Plan(input) => {
                 let output = self

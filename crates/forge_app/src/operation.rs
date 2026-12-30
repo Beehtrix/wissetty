@@ -18,8 +18,13 @@ use crate::truncation::{
 use crate::utils::{compute_hash, format_display_path};
 use crate::{
     FsRemoveOutput, FsUndoOutput, FsWriteOutput, HttpResponse, PatchOutput, PlanCreateOutput,
-    ReadOutput, ResponseContext, SearchResult, ShellOutput,
+    ReadOutput, ResponseContext, SearchResult, ShellOutput, UserAnswer,
 };
+
+/// Tells the model how to go on when a question could not be shown.
+const NOBODY_CAN_ANSWER: &str = "Nobody can answer questions in this session. Continue with a \
+    reasonable assumption and name it in your final answer. Leave out steps that need the \
+    permission of the user.";
 
 #[derive(Debug, Default, Setters)]
 #[setters(into, strip_option)]
@@ -67,6 +72,9 @@ pub enum ToolOperation {
     },
     FollowUp {
         output: Option<String>,
+    },
+    AskUser {
+        output: UserAnswer,
     },
     PlanCreate {
         input: PlanCreate,
@@ -564,14 +572,20 @@ impl ToolOperation {
                 forge_domain::ToolOutput::text(parent_elem)
             }
             ToolOperation::FollowUp { output } => match output {
-                None => {
-                    let elm = Element::new("interrupted").text("No feedback provided");
-                    forge_domain::ToolOutput::text(elm)
-                }
+                None => forge_domain::ToolOutput::interrupted(),
                 Some(content) => {
                     let elm = Element::new("feedback").text(content);
                     forge_domain::ToolOutput::text(elm)
                 }
+            },
+            ToolOperation::AskUser { output } => match output {
+                UserAnswer::Answered(answer) => {
+                    forge_domain::ToolOutput::text(Element::new("feedback").text(answer))
+                }
+                UserAnswer::Cancelled => forge_domain::ToolOutput::interrupted(),
+                UserAnswer::Unavailable => forge_domain::ToolOutput::text(
+                    Element::new("nobody_can_answer").text(NOBODY_CAN_ANSWER),
+                ),
             },
             ToolOperation::PlanCreate { input, output } => {
                 let elm = Element::new("plan_created")
@@ -2344,6 +2358,35 @@ mod tests {
         );
 
         insta::assert_snapshot!(to_value(actual));
+    }
+
+    #[test]
+    fn test_ask_user_results() {
+        let env = fixture_environment();
+        let config = fixture_config();
+        let fixture = [
+            UserAnswer::Answered("SQLite".to_string()),
+            UserAnswer::Cancelled,
+            UserAnswer::Unavailable,
+        ];
+
+        let actual = fixture.map(|output| {
+            ToolOperation::AskUser { output }.into_tool_output(
+                ToolKind::AskUser,
+                TempContentFiles::default(),
+                &env,
+                &config,
+                &mut Metrics::default(),
+            )
+        });
+
+        let expected = [
+            "<feedback>SQLite</feedback>".to_string(),
+            "<interrupted>No feedback provided</interrupted>".to_string(),
+            format!("<nobody_can_answer>{NOBODY_CAN_ANSWER}</nobody_can_answer>"),
+        ]
+        .map(forge_domain::ToolOutput::text);
+        assert_eq!(actual, expected);
     }
 
     #[test]

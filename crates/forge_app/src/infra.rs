@@ -190,6 +190,10 @@ pub trait CommandInfra: Send + Sync {
 
 #[async_trait::async_trait]
 pub trait UserInfra: Send + Sync {
+    /// Returns whether prompts can be shown and answered: the standard input,
+    /// output and error are all terminals.
+    fn can_prompt(&self) -> bool;
+
     /// Prompts the user with question
     /// Returns None if the user interrupts the prompt
     async fn prompt_question(&self, question: &str) -> anyhow::Result<Option<String>>;

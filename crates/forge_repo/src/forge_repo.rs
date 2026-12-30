@@ -420,6 +420,10 @@ impl<F> UserInfra for ForgeRepo<F>
 where
     F: UserInfra + Send + Sync,
 {
+    fn can_prompt(&self) -> bool {
+        self.infra.can_prompt()
+    }
+
     async fn prompt_question(&self, question: &str) -> anyhow::Result<Option<String>> {
         self.infra.prompt_question(question).await
     }

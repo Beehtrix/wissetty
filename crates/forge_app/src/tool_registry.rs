@@ -112,12 +112,26 @@ fn mcp_call_limit(config: &McpConfig, server: &ServerName, default: Duration) ->
     server.and_then(|s| s.call_timeout()).unwrap_or(default)
 }
 
-/// Runs a tool call and stops it when its time limit is over.
+/// Returns the time limit for a call of a built-in tool: `default`, or none
+/// for a question, because the user may need any time to answer.
+fn tool_call_limit(tool: &ToolCatalog, default: Duration) -> Option<Duration> {
+    (!matches!(tool, ToolCatalog::AskUser(_))).then_some(default)
+}
+
+/// Removes the definitions of the experimental tools that are turned off.
+fn retain_enabled_tools(tools: &mut Vec<ToolDefinition>, config: &forge_config::ForgeConfig) {
+    tools.retain(|tool| config.ask_user || tool.name != ToolKind::AskUser.name());
+}
+
+/// Runs a tool call and stops it when its time limit is over, if it has one.
 async fn call_with_timeout(
     tool_name: &ToolName,
-    limit: Duration,
+    limit: Option<Duration>,
     call: impl Future<Output = anyhow::Result<ToolOutput>>,
 ) -> anyhow::Result<ToolOutput> {
+    let Some(limit) = limit else {
+        return call.await;
+    };
     timeout(limit, call)
         .await
         .context(Error::CallTimeout { timeout: limit.as_secs(), tool_name: tool_name.clone() })?
@@ -255,6 +269,13 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
             if let Some(content) = tool_input.to_content(&env) {
                 context.send(content).await?;
             }
+            if matches!(tool_input, ToolCatalog::AskUser(_)) {
+                // The text input opens an alternate screen, where a question
+                // that is printed too late would be lost
+                context
+                    .announce(ToolCallFull::new(tool_name.clone()))
+                    .await?;
+            }
 
             if let Some(output) =
                 denied_output(&*self.services, operation, changed_operation, context).await?
@@ -271,8 +292,9 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
                 Self::validate_tool_modality(&tool_input, model.as_ref())?;
             }
 
+            let limit = tool_call_limit(&tool_input, self.tool_timeout()?);
             let call = self.tool_executor.execute(tool_input, context);
-            let output = call_with_timeout(&tool_name, self.tool_timeout()?, call).await?;
+            let output = call_with_timeout(&tool_name, limit, call).await?;
             Ok(ToolRun::Executed(output))
         } else if self.agent_executor.contains_tool(&input.name).await? {
             // Handle agent delegation tool calls
@@ -315,7 +337,7 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
             let config = self.services.read_trusted_mcp_config().await?;
             let limit = mcp_call_limit(&config, &server, self.tool_timeout()?);
             let call = self.mcp_executor.execute(&server, input);
-            let output = call_with_timeout(&tool_name, limit, call).await?;
+            let output = call_with_timeout(&tool_name, Some(limit), call).await?;
             let text = output
                 .values
                 .iter()
@@ -419,13 +441,12 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
 
         let template_config = build_template_config(&config);
 
+        let mut system_tools =
+            Self::get_system_tools(&environment, model, agents, &template_config);
+        retain_enabled_tools(&mut system_tools, &config);
+
         Ok(ToolsOverview::new()
-            .system(Self::get_system_tools(
-                &environment,
-                model,
-                agents,
-                &template_config,
-            ))
+            .system(system_tools)
             .agents(agent_tools)
             .mcp(mcp_tools))
     }
@@ -584,7 +605,7 @@ mod tests {
     use crate::error::Error;
     use crate::tool_registry::{
         ToolRegistry, call_with_timeout, create_test_agents, denied_output, describe_mcp_call,
-        fork_source, mcp_call_limit, mcp_operation,
+        fork_source, mcp_call_limit, mcp_operation, retain_enabled_tools, tool_call_limit,
     };
     use crate::{EnvironmentInfra, PolicyDecision, PolicyService};
 
@@ -655,10 +676,14 @@ mod tests {
     async fn test_call_with_timeout_names_the_limit() {
         let fixture = std::future::pending();
 
-        let actual = call_with_timeout(&ToolName::new("slow"), Duration::from_secs(5), fixture)
-            .await
-            .unwrap_err()
-            .to_string();
+        let actual = call_with_timeout(
+            &ToolName::new("slow"),
+            Some(Duration::from_secs(5)),
+            fixture,
+        )
+        .await
+        .unwrap_err()
+        .to_string();
 
         let expected = "Tool 'slow' timed out after 5 seconds";
         assert_eq!(actual, expected);
@@ -998,6 +1023,40 @@ mod tests {
             actual_lowercase_read.is_ok(),
             "Lowercase 'read' should still be accepted"
         );
+    }
+
+    #[test]
+    fn test_ask_user_is_offered_only_when_it_is_turned_on() {
+        let fixture = vec![
+            ToolCatalog::AskUser(Default::default()).definition(),
+            ToolCatalog::Followup(Default::default()).definition(),
+        ];
+
+        let actual = [false, true].map(|ask_user| {
+            let mut tools = fixture.clone();
+            retain_enabled_tools(&mut tools, &ForgeConfig { ask_user, ..Default::default() });
+            tools
+                .iter()
+                .map(|tool| tool.name.to_string())
+                .collect::<Vec<_>>()
+        });
+
+        let expected = [vec!["followup"], vec!["ask_user", "followup"]];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_only_a_question_has_no_time_limit() {
+        let default = Duration::from_secs(5);
+        let fixture = [
+            ToolCatalog::AskUser(Default::default()),
+            ToolCatalog::Shell(Default::default()),
+        ];
+
+        let actual = fixture.map(|tool| tool_call_limit(&tool, default));
+
+        let expected = [None, Some(default)];
+        assert_eq!(actual, expected);
     }
 
     #[test]
