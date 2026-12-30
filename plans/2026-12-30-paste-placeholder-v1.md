@@ -2,7 +2,7 @@
 
 ## Objective
 
-In the interactive input, a long paste appears as `[Pasted text #1, 120 lines]`, so that the question around it stays easy to read and edit. The model, the history and `/edit` get the complete text. Issue [#390](https://github.com/aigentist/wissetty/issues/390).
+In the interactive input, a long paste appears as `[Pasted text #1, 120 lines]`. The model, the history and `/edit` get the complete text. Issue [#390](https://github.com/aigentist/wissetty/issues/390).
 
 ## Out of Scope
 
@@ -19,8 +19,8 @@ In the interactive input, a long paste appears as `[Pasted text #1, 120 lines]`,
 ## Implementation Plan
 
 - [ ] 1. Collect a paste before it reaches the line (`crates/forge_main/src/editor.rs:36-95`)
-  - Bind one conditional handler to `Event::Any` instead of the one for `BracketedPasteStart`. From the start to the end of a paste it collects the characters and returns `Cmd::Noop`; at the end it returns one `Cmd::Insert` with the text or its placeholder. Outside of a paste it returns nothing, so that all keys work as today.
-  - `rustyline` repeats an insertion after `ESC` with a digit (`keymap.rs:528`). If the repeat count is not 1, return `Cmd::Replace` with `Movement::ViFirstPrint`, which deletes nothing and inserts once. The experiment confirmed it, also on a second line and with undo.
+  - Bind one conditional handler to `Event::Any` instead of the one for `BracketedPasteStart`. From the start to the end of a paste it collects the characters and returns `Cmd::Noop`; at the end it returns one `Cmd::Insert` with the text or its placeholder. Outside of a paste it returns nothing.
+  - `rustyline` repeats an insertion after `ESC` with a digit (`keymap.rs:528`). If the repeat count is not 1, return `Cmd::Replace` with `Movement::ViFirstPrint`, which deletes nothing and inserts once.
   - An exact binding wins over `Event::Any`. Move Ctrl+K and Alt+Enter into the handler, otherwise a paste could run them.
   - Normalise the line breaks as `rustyline` does. Remember the trimmed text of a visible long paste (`is_long_paste`) for the paths directly, and the exact text of a placeholder. This replaces the comparison of the line before and after in `LongPastes::start` and `finish` and the call in `hint`.
   - Test: feed key events to the state and compare the returned commands, for a short paste, a long one, control characters and keys outside of a paste.
@@ -36,8 +36,8 @@ In the interactive input, a long paste appears as `[Pasted text #1, 120 lines]`,
   - Tests: text around two pastes, a changed and an unknown placeholder, a placeholder inside a paste, paths inside and outside, a paste that starts with `!`, also when it comes back unchanged and changed.
 - [ ] 4. Read `/edit` and `: ` before the replacement (`crates/forge_main/src/input.rs:51`)
   - `/edit` splits its text at spaces and joins it again (`model.rs:415`, `ui.rs:2940`), and `: ` trims its message, so a paste would lose line breaks or its blank edges. A placeholder has only single spaces and survives both.
-  - If the line has a live placeholder, parse the visible line for these two (`AppCommand::Edit`, `is_colon_message`) and replace the placeholders in their text afterwards. All other commands get the complete line, as with a visible paste today. Lines without a placeholder work as today.
-  - Test: both with a paste of several lines, with a leading hyphen and with blank edges, and another command.
+  - If the line has a live placeholder, parse the visible line for these two (`AppCommand::Edit`, `is_colon_message`), then apply task 3 to their text, with paths around the paste. Only placeholders that are in the visible line count: joining the words must not repair a changed one. All other commands get the complete line, as with a visible paste today. Lines without a placeholder work as today.
+  - Test: both with a paste of several lines, with a leading hyphen and with blank edges, a path before it, a line break inside one of two placeholders, and another command.
 - [ ] 5. Describe the placeholder, its limit and the known limits below that a user can notice in `docs/usage.md`, each checked against the code. Then run all checks (`quality_check.py`) and the trial below with `scripts/dev.sh --data` and a temporary directory
 
 ## Verification Criteria
@@ -55,16 +55,16 @@ In a terminal with real bracketed pastes and a local provider that records reque
 ## Decisions
 
 - **By the user: `ESC` with a digit or `-` in a paste loses the digits after it** (`keymap.rs:481`). If they end the paste, the cursor can stay before the inserted text. No fork of `rustyline`.
-- **By the user: after a restart or a change in `/edit`, a paste is like typed text**, also with `!`, `/` or `:` at its start. The history gets no marker. The documentation says that such a log can run as a shell command.
+- **By the user: after a restart or a change in `/edit`, a paste is like typed text**, also with `!`, `/` or `:` at its start. The documentation says that such a log can run as a shell command.
 - **Collect the keys instead of changing `rustyline`:** its own handling of `BracketedPasteStart` reads and inserts the text in one step without a way to change it (`keymap.rs:1095`).
 - **A visible paste works as today:** with `/review` or `!` at its start it is a command, with a path it is a message (test at `editor.rs:393`). So does a `/`, `:` or `!` typed before a placeholder.
 
 ## Potential Risks and Mitigations
 
-1. **Ctrl+C or a lost end marker leaves a paste open**
-   Mitigation: Ctrl+C, and each prompt starts without one
+1. **A lost end marker blocks the keys, also Ctrl+C, as today**
+   Mitigation: the next paste ends it, and each prompt starts without an open paste
 2. **Known limits**
-   - A typed or recalled copy of a placeholder that is pasted in the same prompt becomes its text; without such a paste it stays text. In `/edit` next to another placeholder, extra spaces do not count as a change.
+   - A typed or recalled copy of a placeholder that is pasted in the same prompt becomes its text; without such a paste it stays text.
    - `@[path]` inside a paste is still attached, as today.
    - After a restart or a change in `/edit`, the paths of a paste can be attached, as today.
    - Spaces and empty lines at the very start and end are lost when a recalled prompt is sent and in `/edit`, as today.
