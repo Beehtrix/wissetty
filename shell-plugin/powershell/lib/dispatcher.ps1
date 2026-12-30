@@ -84,6 +84,7 @@ function _wissetty_dispatch([string]$Line) {
         '^(skill)$' { _wissetty_action_skill }
         '^(hooks)$' { _wissetty_action_hooks }
         '^(hooks-edit)$' { _wissetty_action_hooks_edit }
+        '^(experiments)$' { _wissetty_action_experiments }
         '^(edit|ed)$' { _wissetty_action_editor $text }
         '^(commit)$' { _wissetty_action_commit $text }
         '^(commit-preview)$' { _wissetty_action_commit_preview $text }

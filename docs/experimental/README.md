@@ -18,9 +18,30 @@ Each experiment has its own page with its setting, examples and limits.
 
 ## Turn an experiment on or off
 
-The page of the experiment names its setting and its variable. Replace the names in these examples with them.
+Run `/experiments` in the interactive mode, `:experiments` at your shell prompt or `wissetty experiments`:
 
-To try it for one start, set the variable to `true`:
+```text
+Experiments ❯
+▌ [on]   Forks                           Subagents that know the conversation so far
+▌ [off]  Questions during the work       The agent asks you a question and continues with your answer
+▌ [off]  Messages while the agent works  You write to the agent without stopping it
+```
+
+`Enter` switches the selected experiment and saves the change in your [configuration file](../configuration.md#find-your-configuration) at once. The list stays open until you press `Esc`. In the interactive mode the change applies from your next message. Other sessions that are already running keep their state until you restart them.
+
+If the terminal is too narrow for the list, a panel next to it shows the full text of the selected experiment.
+
+### Use the setting or a variable
+
+Every experiment also has a setting and a variable. Replace `<setting>` and `<SETTING>` with the name in the table above.
+
+In the configuration file, add the setting above the first line that starts with `[`, and restart Wissetty:
+
+```toml
+<setting> = true
+```
+
+To try an experiment for one start, set the variable to `true`:
 
 ```bash
 WISSETTY_<SETTING>=true wissetty
@@ -32,13 +53,16 @@ In PowerShell the variable stays set until you close the window or run `Remove-I
 $env:WISSETTY_<SETTING> = "true"; wissetty
 ```
 
-To keep it on, open the [configuration file](../configuration.md#find-your-configuration) with `/config-edit` in the interactive mode or `:config-edit` at your shell prompt. Add the setting above the first line that starts with `[`:
+A variable wins over the configuration file. The list then shows its name, for example `(set by WISSETTY_ASK_USER)`, and `Enter` does not change this experiment. Remove the variable to switch it in the list.
 
-```toml
-<setting> = true
-```
+## When an experiment ends
 
-Restart Wissetty afterwards. `wissetty config list` shows the setting that is in effect. To turn the experiment off, remove the line or set it to `false`.
+A release can end an experiment in two ways:
+
+- **Built in:** it becomes a permanent part of Wissetty and is on for everyone, also if you had turned it off. If it can still be turned off, it has a new setting with another name.
+- **Removed:** it no longer exists.
+
+The list shows it as `[built in]` or `[removed]` with the version and a note, in the release that ends it and until the next minor release. You cannot switch it any more. The release notes name it too. The old setting and variable have no effect and cause no error; you can delete them.
 
 ## Tell us what you think
 

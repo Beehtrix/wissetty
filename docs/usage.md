@@ -64,6 +64,7 @@ To write to the agent while it works, turn on the experiment [messages while the
 | `/reasoning-effort`, `/re`, `/config-reasoning-effort`, `/cre` | Choose how much the model reasons |
 | `/config-commit-model`, `/ccm` | Choose the model for commit messages |
 | `/config-suggest-model`, `/csm` | Choose the model for command suggestions |
+| `/experiments` | Turn [experimental features](experimental/README.md#turn-an-experiment-on-or-off) on or off |
 | `/config`, `/env`, `/e` | Show the effective configuration |
 | `/config-edit`, `/ce` | Open the configuration file in your editor |
 | `/config-reload`, `/cr`, `/model-reset`, `/mr` | Shown for the shell plugins, where it ends the overrides of the session. In the interactive mode it changes nothing. |

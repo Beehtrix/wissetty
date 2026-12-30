@@ -12,26 +12,37 @@ use crate::prompt::ForgePrompt;
 pub struct Console {
     command: Arc<ForgeCommandManager>,
     editor: Mutex<ForgeEditor>,
-    /// Whether a text after a colon and a space is a message
-    is_colon_message: bool,
 }
 
 impl Console {
-    /// Creates a new instance of `Console`. With `is_colon_message`, a text
-    /// after a colon and a space is a message and not a command.
+    /// Creates a new instance of `Console`.
     pub fn new(
         env: Environment,
         custom_history_path: Option<PathBuf>,
         command: Arc<ForgeCommandManager>,
-        is_colon_message: bool,
     ) -> Self {
         let editor = Mutex::new(ForgeEditor::new(env, custom_history_path, command.clone()));
-        Self { command, editor, is_colon_message }
+        Self { command, editor }
     }
 }
 
 impl Console {
-    pub async fn prompt(&self, prompt: &mut ForgePrompt) -> anyhow::Result<AppCommand> {
+    /// Waits for the next command or message of the user.
+    ///
+    /// # Arguments
+    ///
+    /// * `prompt` - The prompt to show
+    /// * `is_colon_message` - Whether a text after a colon and a space is a
+    ///   message and not a command
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the input cannot be read or the command is unknown
+    pub async fn prompt(
+        &self,
+        prompt: &mut ForgePrompt,
+        is_colon_message: bool,
+    ) -> anyhow::Result<AppCommand> {
         loop {
             let mut forge_editor = self.editor.lock().unwrap();
             let user_input = forge_editor.prompt(prompt)?;
@@ -42,7 +53,7 @@ impl Console {
                 ReadResult::Exit => return Ok(AppCommand::Exit),
                 ReadResult::Empty => continue,
                 ReadResult::Success(text) => {
-                    return match prefixed_message(&text).filter(|_| self.is_colon_message) {
+                    return match prefixed_message(&text).filter(|_| is_colon_message) {
                         Some(message) if message.is_empty() => continue,
                         Some(message) => Ok(AppCommand::Message(message)),
                         None => self.command.parse(&text),

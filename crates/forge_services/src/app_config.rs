@@ -204,6 +204,9 @@ mod tests {
                         ConfigOperation::SetReasoningEffort(_) => {
                             // No-op in tests
                         }
+                        ConfigOperation::SetExperiment(experiment, on) => {
+                            config.set_experiment(experiment, on);
+                        }
                     }
                 }
                 Ok(())

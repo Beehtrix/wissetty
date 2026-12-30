@@ -131,6 +131,7 @@ Agents, models and settings:
 | `:config-reasoning-effort`, `:cre` | Choose the default reasoning effort |
 | `:config-commit-model`, `:ccm` | Choose the model for commit messages |
 | `:config-suggest-model`, `:csm` | Choose the model for `:suggest` |
+| `:experiments` | Turn [experimental features](experimental/README.md#turn-an-experiment-on-or-off) on or off |
 | `:config`, `:env`, `:e` | Show the effective configuration |
 | `:config-edit`, `:ce` | Open the configuration file in your editor |
 | `:login`, `:provider`, `:provider-login` | Sign in to a provider |

@@ -5,7 +5,7 @@ use derive_more::Display;
 use derive_setters::Setters;
 use serde::{Deserialize, Serialize};
 
-use crate::{Effort, ModelConfig, prefer_existing};
+use crate::{Effort, Experiment, ModelConfig, prefer_existing};
 
 /// All discrete mutations that can be applied to the application configuration.
 ///
@@ -29,6 +29,8 @@ pub enum ConfigOperation {
     SetSuggestConfig(ModelConfig),
     /// Set the reasoning effort level for all agents.
     SetReasoningEffort(Effort),
+    /// Turn an experiment on (`true`) or off (`false`).
+    SetExperiment(Experiment, bool),
 }
 
 const VERSION: &str = match option_env!("APP_VERSION") {

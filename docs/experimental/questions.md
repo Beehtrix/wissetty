@@ -10,7 +10,7 @@ For one start:
 WISSETTY_ASK_USER=true wissetty
 ```
 
-Permanently, in the [configuration file](README.md#turn-an-experiment-on-or-off):
+Permanently, choose **Questions during the work** in the list of [`/experiments` or `:experiments`](README.md#turn-an-experiment-on-or-off), or set it in the configuration file:
 
 ```toml
 ask_user = true

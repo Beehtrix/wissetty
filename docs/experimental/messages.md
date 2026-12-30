@@ -16,7 +16,7 @@ In [ZSH](../zsh.md) and [Bash](../bash.md), for all `:` prompts of the current s
 export WISSETTY_MESSAGE_WHILE_WORKING=true
 ```
 
-Permanently, in the [configuration file](README.md#turn-an-experiment-on-or-off), above the first line that starts with `[`:
+Permanently, choose **Messages while the agent works** in the list of [`/experiments` or `:experiments`](README.md#turn-an-experiment-on-or-off), or set it in the configuration file:
 
 ```toml
 message_while_working = true
@@ -63,6 +63,7 @@ A command that the agent runs keeps the keyboard. What you type then goes to the
 - A [hook](../customization.md#run-your-own-commands-with-hooks) that reads from the terminal itself can take keys from the input.
 - When the agent hands over to you with a question at the end of its work, messages that were not delivered are shown again and not sent.
 - After the question whether to continue at a limit, a text that you type into that question is not kept as a message.
+- The confirmation of a message can break the formatting of an answer that is being shown.
 - It was tried with scripted answers of a model, not yet with real models.
 
 ## Background

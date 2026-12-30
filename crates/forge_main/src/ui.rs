@@ -20,8 +20,8 @@ use forge_config::{ConfigReader, ForgeConfig};
 use forge_display::MarkdownFormat;
 use forge_domain::{
     AuthMethod, ChatResponseContent, CommandHookFile, CommandHookStatus, ConsoleWriter,
-    ContextMessage, InvalidDefinition, MessageQueue, ProviderModels, Role, TitleFormat,
-    UserCommand, env_var,
+    ContextMessage, ENDED_EXPERIMENTS, Experiment, InvalidDefinition, MessageQueue, ProviderModels,
+    Role, TitleFormat, UserCommand, env_var,
 };
 use forge_fs::ForgeFS;
 use forge_select::{ForgeWidget, SelectRow};
@@ -40,6 +40,7 @@ use crate::conversation_selector::ConversationSelector;
 use crate::display_constants::{CommandType, headers, markers, status};
 use crate::editor::ReadLineError;
 use crate::error::UIError;
+use crate::experiments::experiment_rows;
 use crate::info::{Info, format_path_for_display};
 use crate::input::Console;
 use crate::key_listener::KeyListener;
@@ -517,7 +518,6 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                 env.clone(),
                 config.custom_history_path.clone(),
                 command.clone(),
-                config.message_while_working && KeyListener::is_supported(),
             ),
             startup_agent: cli.agent.clone(),
             cli,
@@ -566,7 +566,11 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
         if let Some(e) = reasoning_effort {
             forge_prompt.reasoning_effort(e);
         }
-        self.console.prompt(&mut forge_prompt).await
+        // Read each time, because `/experiments` switches the setting
+        let is_colon_message = self.config.message_while_working && KeyListener::is_supported();
+        self.console
+            .prompt(&mut forge_prompt, is_colon_message)
+            .await
     }
 
     /// Runs the command or the interactive mode, shows an error on stderr and
@@ -813,6 +817,10 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                 match group.command {
                     HookCommand::Edit => self.on_hooks_edit().await?,
                 }
+                return Ok(());
+            }
+            TopLevelCommand::Experiments => {
+                self.on_experiments().await?;
                 return Ok(());
             }
             TopLevelCommand::Mcp(mcp_command) => match mcp_command.command {
@@ -1898,6 +1906,46 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
         self.on_show_hooks(false).await
     }
 
+    /// Lists the experiments and switches the selected one until the user
+    /// closes the list. Without a terminal it only prints the list.
+    async fn on_experiments(&mut self) -> anyhow::Result<()> {
+        let is_terminal = std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
+        let mut selected = None;
+        loop {
+            self.config = ForgeConfig::read()?;
+            let rows = experiment_rows(
+                &self.config,
+                ConfigReader::experiment_env_var,
+                ENDED_EXPERIMENTS,
+            );
+            if !is_terminal {
+                for row in rows {
+                    self.writeln(row.display)?;
+                }
+                return Ok(());
+            }
+
+            let width = terminal_size::terminal_size().map_or(80, |(width, _)| width.0);
+            let row = ForgeWidget::select_rows("Experiments", rows)
+                .initial_raw(selected)
+                .preview_if_cut(width)
+                .prompt()?;
+            let Some(row) = row else {
+                return Ok(());
+            };
+            let experiment = Experiment::iter()
+                .find(|experiment| experiment.setting() == row.raw)
+                .filter(|experiment| ConfigReader::experiment_env_var(*experiment).is_none());
+            if let Some(experiment) = experiment {
+                let on = !self.config.is_experiment_on(experiment);
+                self.api
+                    .update_config(vec![ConfigOperation::SetExperiment(experiment, on)])
+                    .await?;
+            }
+            selected = Some(row.raw);
+        }
+    }
+
     /// Lists files and directories in the current workspace.
     ///
     /// Uses the same `Walker::max_all()` configuration as the REPL file picker
@@ -2607,6 +2655,9 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
             }
             AppCommand::HooksEdit => {
                 self.on_hooks_edit().await?;
+            }
+            AppCommand::Experiments => {
+                self.on_experiments().await?;
             }
             AppCommand::ConfigEdit => {
                 self.on_config_edit().await?;

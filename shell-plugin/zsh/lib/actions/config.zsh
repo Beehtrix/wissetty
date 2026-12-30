@@ -230,3 +230,9 @@ function _forge_action_hooks_edit() {
     echo
     _forge_exec_interactive hook edit
 }
+
+# Action handler: Show experiments and turn them on or off
+function _forge_action_experiments() {
+    echo
+    _forge_exec_interactive experiments
+}

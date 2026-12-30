@@ -141,3 +141,8 @@ _wissetty_action_hooks() {
 _wissetty_action_hooks_edit() {
     _wissetty_exec_interactive hook edit
 }
+
+# Action handler: Show experiments and turn them on or off
+_wissetty_action_experiments() {
+    _wissetty_exec_interactive experiments
+}

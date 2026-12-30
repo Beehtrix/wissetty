@@ -1,0 +1,74 @@
+use strum_macros::EnumIter;
+
+/// A feature that is off until the user turns it on.
+///
+/// Each entry has a field with the name of [`Experiment::setting`] in the
+/// configuration and a page in `docs/experimental/`. When a release makes an
+/// experiment permanent or removes it, the entry and the field are deleted and
+/// [`ENDED_EXPERIMENTS`] names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumIter)]
+pub enum Experiment {
+    /// Subagents that start with a copy of the conversation.
+    ForkSubagent,
+    /// Questions of the agent that it continues after.
+    AskUser,
+    /// Messages of the user while the agent works.
+    MessageWhileWorking,
+}
+
+impl Experiment {
+    /// Returns the name shown to the user.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Experiment::ForkSubagent => "Forks",
+            Experiment::AskUser => "Questions during the work",
+            Experiment::MessageWhileWorking => "Messages while the agent works",
+        }
+    }
+
+    /// Returns one sentence about what the experiment does.
+    pub fn description(&self) -> &'static str {
+        match self {
+            Experiment::ForkSubagent => "Subagents that know the conversation so far",
+            Experiment::AskUser => "The agent asks you a question and continues with your answer",
+            Experiment::MessageWhileWorking => "You write to the agent without stopping it",
+        }
+    }
+
+    /// Returns the name of its setting in the configuration file.
+    pub fn setting(&self) -> &'static str {
+        match self {
+            Experiment::ForkSubagent => "fork_subagent",
+            Experiment::AskUser => "ask_user",
+            Experiment::MessageWhileWorking => "message_while_working",
+        }
+    }
+}
+
+/// What a release did with an experiment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExperimentEnd {
+    /// It became a permanent part that is always on.
+    BuiltIn,
+    /// It no longer exists.
+    Removed {
+        /// Why it was removed
+        reason: &'static str,
+    },
+}
+
+/// An experiment that a release made permanent or removed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EndedExperiment {
+    /// Name that the list showed while it was an experiment
+    pub name: &'static str,
+    /// Release that ended it, such as `1.3.0`
+    pub version: &'static str,
+    /// What happened to it
+    pub end: ExperimentEnd,
+}
+
+/// Experiments that ended in this or the previous minor release. Their
+/// settings are ignored, and the names of these settings must not be used
+/// again.
+pub const ENDED_EXPERIMENTS: &[EndedExperiment] = &[];
