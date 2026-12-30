@@ -146,7 +146,7 @@ A change that users can see must update the matching page in `docs/` in the same
 - Describe each topic on one page and link to it from the others.
 - An experimental feature is off by default and has its own setting. Describe it completely on its own page in `docs/experimental/`: what it does, how to turn it on, examples and limits. Add a row to the table in `docs/experimental/README.md`, and give its issue and pull request the label `type: experimental`. When it is no longer an experiment, move the content to the matching page in `docs/` and remove its page and row.
 - Start each page with one `# ` title and use relative links between pages.
-- Add changes that users notice to the notes of the next release in `docs/releases/`, if that file exists. The draft release on GitHub shows this file after the merge. Put experimental features there under their own heading `**Experimental (off by default)**` with a link to the page of each.
+- Add changes that users notice to the notes of the next release in `docs/releases/`, if that file exists. End each point with a link to its pull request, as in the notes of earlier releases. The draft release on GitHub shows this file after the merge. Put experimental features there under their own heading `**Experimental (off by default)**` with a link to the page of each.
 
 ## Plans
 

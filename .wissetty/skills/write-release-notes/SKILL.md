@@ -89,7 +89,7 @@ A huge thank you to everyone who made this release happen: [list @handles — ex
 - **Celebrate contributors**: Name them by handle
 - **Tagline formula**: `[Version] — [Factual Theme Description]` (e.g. "v1.32.0 — Terminal Context, File Drop Support, Windows Performance")
 - **No implementation details**: Do not mention internal module names, struct names, function names, crate names, or how something was implemented. Focus purely on what the user experiences or gains.
-- **No PR/issue references**: Do not include PR numbers, issue numbers, or links to GitHub PRs/issues in the release notes. Focus on the changes themselves, not their tracking identifiers.
+- **Link the pull request**: End every point about a change with a link to each pull request that made it, before the full stop: `([#106](https://github.com/aigentist/wissetty/pull/106))`. Link the commit when there is no pull request. Write the full address, because the website shows the same text. Take the number from the PR details or the Git history, never guess it.
 
 ### 5. Contributors Filter
 
