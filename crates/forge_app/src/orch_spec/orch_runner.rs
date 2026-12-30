@@ -2,9 +2,10 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Weak};
 
 use forge_domain::{
-    Attachment, ChatCompletionMessage, ChatResponse, CommandHookEvent, CommandHookInput,
-    CommandHookOutcome, Context, Conversation, ConversationId, Environment, Event, EventHandleExt,
-    Hook, MessageQueue, ProviderId, ToolCallFull, ToolErrorTracker, ToolResult,
+    ActiveWorktree, Attachment, ChatCompletionMessage, ChatResponse, CommandHookEvent,
+    CommandHookInput, CommandHookOutcome, Context, Conversation, ConversationId, Environment,
+    Event, EventHandleExt, Hook, MessageQueue, ProviderId, ToolCallFull, ToolErrorTracker,
+    ToolResult,
 };
 use handlebars::{Handlebars, no_escape};
 use include_dir::{Dir, include_dir};
@@ -40,6 +41,9 @@ pub struct Runner {
     // Mock completions from the LLM (Each value is produced as an event in the
     // stream)
     test_completions: Mutex<VecDeque<ChatCompletionMessage>>,
+
+    // Worktree that every tool call stores in the metrics
+    test_worktree: Option<ActiveWorktree>,
 
     // Mock shell command outputs
     test_shell_outputs: Mutex<VecDeque<ShellOutput>>,
@@ -85,6 +89,7 @@ impl Runner {
             requests: Mutex::new(Vec::new()),
             test_tool_calls: Mutex::new(VecDeque::from(setup.mock_tool_call_responses.clone())),
             test_completions: Mutex::new(VecDeque::from(setup.mock_assistant_responses.clone())),
+            test_worktree: setup.mock_worktree.clone(),
             test_shell_outputs: Mutex::new(VecDeque::from(setup.mock_shell_outputs.clone())),
             test_stop_hooks: Mutex::new(VecDeque::from(setup.mock_stop_hooks.clone())),
             stop_hook_events: Mutex::new(Vec::new()),
@@ -242,6 +247,11 @@ impl AgentService for Runner {
             .lock()
             .await
             .push(context.allows_questions());
+        if let Some(worktree) = &self.test_worktree {
+            context
+                .with_metrics(|metrics| metrics.worktree = Some(worktree.clone()))
+                .unwrap();
+        }
         let name = test_call.name.clone();
         let mut guard = self.test_tool_calls.lock().await;
         if guard.len() == 1 {

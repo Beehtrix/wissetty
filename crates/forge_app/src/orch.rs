@@ -406,6 +406,12 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
                 .execute_tool_calls(&message.tool_calls, &tool_context)
                 .await?;
 
+            // Before the next save, so that a saved conversation knows the
+            // worktree that a tool created or removed
+            tool_context.with_metrics(|metrics| {
+                self.conversation.metrics = metrics.clone();
+            })?;
+
             let is_cancelled = tool_call_records
                 .iter()
                 .any(|(_, result)| ToolCatalog::is_cancelled_question(result));
@@ -487,11 +493,6 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
                     should_yield = true;
                 }
             }
-
-            // Update metrics in conversation
-            tool_context.with_metrics(|metrics| {
-                self.conversation.metrics = metrics.clone();
-            })?;
 
             let can_continue = is_complete
                 && interruption.is_none()

@@ -1,9 +1,9 @@
 use forge_domain::{
-    Attachment, AttachmentContent, ChatCompletionMessage, ChatResponse, ChatResponseContent,
-    CommandHookEvent, CommandHookOutcome, Compact, Content, Context, ContextMessage, EventValue,
-    FileInfo, FinishReason, Image, InputModality, InterruptionReason, Metrics, Model, ModelId,
-    ProviderId, ReasoningConfig, Role, Todo, TodoStatus, TokenCount, ToolCallArguments,
-    ToolCallFull, ToolCallId, ToolCatalog, ToolOutput, ToolResult, Usage,
+    ActiveWorktree, Attachment, AttachmentContent, ChatCompletionMessage, ChatResponse,
+    ChatResponseContent, CommandHookEvent, CommandHookOutcome, Compact, Content, Context,
+    ContextMessage, EventValue, FileInfo, FinishReason, Image, InputModality, InterruptionReason,
+    Metrics, Model, ModelId, ProviderId, ReasoningConfig, Role, Todo, TodoStatus, TokenCount,
+    ToolCallArguments, ToolCallFull, ToolCallId, ToolCatalog, ToolOutput, ToolResult, Usage,
 };
 use pretty_assertions::assert_eq;
 use serde_json::json;
@@ -678,6 +678,39 @@ async fn test_doom_loop_detection_adds_user_reminder_after_repeated_calls_on_nex
         reminder_message_index > third_assistant_with_tool_call_index,
         "Reminder should be appended after the triggering tool-call history is persisted"
     );
+}
+
+#[tokio::test]
+async fn test_worktree_of_a_tool_is_saved_with_its_result() {
+    let call = ToolCallFull::new("fs_read").call_id(ToolCallId::new("1"));
+    let worktree = ActiveWorktree::new("/work/app-feat", "feat", "/work/app");
+    let mut fixture = TestContext::default()
+        .mock_worktree(worktree.clone())
+        .mock_tool_call_responses(vec![(
+            call.clone(),
+            ToolResult::new("fs_read").call_id(ToolCallId::new("1")),
+        )])
+        .mock_assistant_responses(vec![
+            ChatCompletionMessage::assistant("Reading").tool_calls(vec![call.into()]),
+            ChatCompletionMessage::assistant("Done").finish_reason(FinishReason::Stop),
+        ]);
+    fixture.run("Read it").await.unwrap();
+
+    let actual = fixture
+        .output
+        .conversation_history
+        .iter()
+        .find(|conversation| {
+            conversation
+                .context
+                .iter()
+                .flat_map(|context| &context.messages)
+                .any(|message| message.has_tool_result())
+        })
+        .and_then(|conversation| conversation.metrics.worktree.clone());
+
+    let expected = Some(worktree);
+    assert_eq!(actual, expected);
 }
 
 #[tokio::test]

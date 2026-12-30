@@ -5,9 +5,10 @@ use chrono::{DateTime, Local};
 use derive_setters::Setters;
 use forge_config::ForgeConfig;
 use forge_domain::{
-    Agent, AgentId, Attachment, ChatCompletionMessage, ChatResponse, CommandHookEvent,
-    CommandHookOutcome, Context, Conversation, Environment, Event, File, MessageEntry, Metrics,
-    Model, ModelId, ProviderId, Role, Template, ToolCallFull, ToolDefinition, ToolResult,
+    ActiveWorktree, Agent, AgentId, Attachment, ChatCompletionMessage, ChatResponse,
+    CommandHookEvent, CommandHookOutcome, Context, Conversation, Environment, Event, File,
+    MessageEntry, Metrics, Model, ModelId, ProviderId, Role, Template, ToolCallFull,
+    ToolDefinition, ToolResult,
 };
 
 use crate::ShellOutput;
@@ -36,6 +37,8 @@ pub struct TestContext {
     pub mock_tool_call_responses: Vec<(ToolCallFull, ToolResult)>,
     pub mock_assistant_responses: Vec<ChatCompletionMessage>,
     pub mock_shell_outputs: Vec<ShellOutput>,
+    /// Worktree that every tool call stores in the metrics
+    pub mock_worktree: Option<ActiveWorktree>,
     /// Results of the stop hooks, in order. Without one the turn ends.
     pub mock_stop_hooks: Vec<CommandHookOutcome>,
     /// Messages of the user during the turn, each sent at the first moment of
@@ -75,6 +78,7 @@ impl Default for TestContext {
             mock_assistant_responses: Default::default(),
             mock_tool_call_responses: Default::default(),
             mock_shell_outputs: Default::default(),
+            mock_worktree: None,
             mock_stop_hooks: Default::default(),
             mock_messages: Default::default(),
             mock_prompt_hooks: Default::default(),
