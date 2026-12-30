@@ -19,6 +19,17 @@ const USER_PROMPT: &str = r#"
   <system_date>{{current_date}}</system_date>
 "#;
 
+/// When the user sends a message during the turn
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MessageMoment {
+    /// While the model answers
+    Answer,
+    /// While the last prepared tool runs
+    ToolCall,
+    /// While the stop hooks run
+    StopHook,
+}
+
 #[derive(Setters)]
 #[setters(into)]
 pub struct TestContext {
@@ -27,6 +38,11 @@ pub struct TestContext {
     pub mock_shell_outputs: Vec<ShellOutput>,
     /// Results of the stop hooks, in order. Without one the turn ends.
     pub mock_stop_hooks: Vec<CommandHookOutcome>,
+    /// Messages of the user during the turn, each sent at the first moment of
+    /// its kind
+    pub mock_messages: Vec<(MessageMoment, &'static str)>,
+    /// Results of the prompt hooks for these messages, in order
+    pub mock_prompt_hooks: Vec<CommandHookOutcome>,
     pub is_subagent: bool,
     pub templates: HashMap<String, String>,
     pub files: Vec<File>,
@@ -60,6 +76,8 @@ impl Default for TestContext {
             mock_tool_call_responses: Default::default(),
             mock_shell_outputs: Default::default(),
             mock_stop_hooks: Default::default(),
+            mock_messages: Default::default(),
+            mock_prompt_hooks: Default::default(),
             is_subagent: false,
             templates: Default::default(),
             files: Default::default(),
@@ -111,6 +129,8 @@ pub struct TestOutput {
     pub stop_hook_events: Vec<CommandHookEvent>,
     /// Whether each tool call was allowed to ask the user
     pub allowed_questions: Vec<bool>,
+    /// Messages of the user that the model did not get
+    pub undelivered_messages: Vec<String>,
 }
 
 impl TestOutput {

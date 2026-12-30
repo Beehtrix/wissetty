@@ -12,6 +12,7 @@ use tracing::warn;
 use crate::agent::AgentService;
 use crate::command_hooks::{hook_message, hook_warnings};
 use crate::dto::openai::needs_reasoning_off;
+use crate::error::Error;
 use crate::transformers::{DropReasoningOnlyMessages, ModelSpecificReasoning};
 use crate::{EnvironmentInfra, TemplateEngine};
 
@@ -31,6 +32,7 @@ pub struct Orchestrator<S> {
     hook: Arc<Hook>,
     config: forge_config::ForgeConfig,
     is_subagent: bool,
+    messages: Option<MessageQueue>,
 }
 
 impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orchestrator<S> {
@@ -51,6 +53,7 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
             error_tracker: Default::default(),
             hook: Arc::new(Hook::default()),
             is_subagent: false,
+            messages: None,
         }
     }
 
@@ -305,7 +308,8 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
         let tool_context = ToolCallContext::new(self.conversation.metrics.clone())
             .sender(self.sender.clone())
             .can_ask(self.config.ask_user && !self.is_subagent)
-            .for_conversation(self.conversation.id);
+            .for_conversation(self.conversation.id)
+            .messages(self.messages.clone());
 
         while !should_yield {
             // Set context for the current loop iteration
@@ -324,6 +328,7 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
             if let Some(updated_context) = &self.conversation.context {
                 context = updated_context.clone();
             }
+            self.deliver_messages(&mut context, &tool_context).await?;
 
             // Only the main conversation can be forked
             let can_fork = self.config.fork_subagent
@@ -488,6 +493,19 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
                 self.conversation.metrics = metrics.clone();
             })?;
 
+            let can_continue = is_complete
+                && interruption.is_none()
+                && !is_cancelled
+                && max_requests_per_turn.is_none_or(|max| request_count < max);
+            if can_continue {
+                self.wait_for_input().await;
+                if self.deliver_messages(&mut context, &tool_context).await? {
+                    // The turn does not end, so its hooks do not run yet
+                    should_yield = false;
+                    continue;
+                }
+            }
+
             // If completing (should_yield is due), fire End hook and check if
             // it adds messages
             if should_yield {
@@ -532,7 +550,20 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
                     context = context.add_message(ContextMessage::user(content, None));
                     should_yield = false;
                 }
+
+                // Messages can arrive while the hooks run
+                if should_yield && can_continue && interruption.is_none() {
+                    if let Some(updated_context) = &self.conversation.context {
+                        context = updated_context.clone();
+                    }
+                    should_yield = !self
+                        .deliver_last_messages(&mut context, &tool_context)
+                        .await?;
+                }
             }
+        }
+        if let Some(messages) = &self.messages {
+            messages.close();
         }
 
         self.services.update(self.conversation.clone()).await?;
@@ -547,6 +578,88 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
         }
 
         Ok(())
+    }
+
+    /// Waits until the user has finished the message they are writing.
+    async fn wait_for_input(&self) {
+        if let Some(messages) = &self.messages {
+            messages.wait_for_input().await;
+        }
+    }
+
+    /// Adds the messages that the user wrote during the turn to the context and
+    /// saves the conversation after each. Returns whether one was added. A
+    /// message that a hook blocks is only shown.
+    async fn deliver_messages(
+        &mut self,
+        context: &mut Context,
+        tool_context: &ToolCallContext,
+    ) -> anyhow::Result<bool> {
+        let Some(messages) = self.messages.clone() else {
+            return Ok(false);
+        };
+        let mut is_added = false;
+        while let Some(text) = messages.first() {
+            let conversation = self.conversation.clone().context(context.clone());
+            let added = self
+                .services
+                .add_message(&self.agent, conversation, text.clone())
+                .await;
+            let (conversation, warnings) = match added {
+                Ok(added) => added,
+                Err(err) => {
+                    let Some(Error::PromptBlocked(reason)) = err.downcast_ref() else {
+                        return Err(err);
+                    };
+                    messages.remove_first();
+                    self.send(hook_message(
+                        TitleFormat::error("Message blocked by hook"),
+                        reason,
+                    ))
+                    .await?;
+                    continue;
+                }
+            };
+            self.conversation = conversation;
+            if let Some(updated_context) = &self.conversation.context {
+                *context = updated_context.clone();
+            }
+            // The metrics of the tools replace those of the conversation later
+            tool_context.with_metrics(|metrics| {
+                *metrics = self.conversation.metrics.clone();
+            })?;
+            self.services.update(self.conversation.clone()).await?;
+            messages.remove_first();
+            is_added = true;
+
+            for warning in hook_warnings(warnings) {
+                self.send(warning).await?;
+            }
+            self.send(TitleFormat::info("Delivered").sub_title(text).into())
+                .await?;
+        }
+        Ok(is_added)
+    }
+
+    /// Delivers messages until one is added or no more can arrive. Returns
+    /// whether one was added.
+    async fn deliver_last_messages(
+        &mut self,
+        context: &mut Context,
+        tool_context: &ToolCallContext,
+    ) -> anyhow::Result<bool> {
+        let Some(messages) = self.messages.clone() else {
+            return Ok(false);
+        };
+        loop {
+            messages.wait_for_input().await;
+            if self.deliver_messages(context, tool_context).await? {
+                return Ok(true);
+            }
+            if messages.close_if_empty() {
+                return Ok(false);
+            }
+        }
     }
 
     /// Runs the stop hooks after a complete answer.

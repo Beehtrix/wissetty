@@ -14,6 +14,7 @@ Each experiment has its own page with its setting, examples and limits.
 | --- | --- | --- |
 | [Forks](forks.md) | Subagents that know the conversation so far | `fork_subagent` |
 | [Questions during the work](questions.md) | The agent asks you a question and continues with your answer | `ask_user` |
+| [Messages while the agent works](messages.md) | You write to the agent without stopping it | `message_while_working` |
 
 ## Turn an experiment on or off
 
@@ -21,8 +22,9 @@ Run `/experiments` in the interactive mode, `:experiments` at your shell prompt 
 
 ```text
 Experiments ❯
-▌ [on]   Forks                      Subagents that know the conversation so far
-▌ [off]  Questions during the work  The agent asks you a question and continues with your answer
+▌ [on]   Forks                           Subagents that know the conversation so far
+▌ [off]  Questions during the work       The agent asks you a question and continues with your answer
+▌ [off]  Messages while the agent works  You write to the agent without stopping it
 ```
 
 `Enter` switches the selected experiment and saves the change in your [configuration file](../configuration.md#find-your-configuration) at once. The list stays open until you press `Esc`. In the interactive mode the change applies from your next message. Other sessions that are already running keep their state until you restart them.

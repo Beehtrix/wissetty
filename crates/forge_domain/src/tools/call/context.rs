@@ -4,8 +4,8 @@ use derive_setters::Setters;
 use tokio::sync::Notify;
 
 use crate::{
-    ArcSender, ChatResponse, Context, ConversationId, Metrics, TitleFormat, Todo, TodoItem,
-    ToolCallFull,
+    ArcSender, ChatResponse, Context, ConversationId, MessageQueue, Metrics, TitleFormat, Todo,
+    TodoItem, ToolCallFull,
 };
 
 /// Provides additional context for tool calls.
@@ -19,6 +19,8 @@ pub struct ToolCallContext {
     fork_context: Option<Arc<Context>>,
     /// Whether the agent can ask the user a question with `ask_user`
     can_ask: bool,
+    /// Messages that the user writes during the turn
+    messages: Option<MessageQueue>,
 }
 
 impl ToolCallContext {
@@ -31,6 +33,7 @@ impl ToolCallContext {
             conversation_id: ConversationId::generate(),
             fork_context: None,
             can_ask: false,
+            messages: None,
         }
     }
 
@@ -48,6 +51,14 @@ impl ToolCallContext {
     /// Returns whether the agent can ask the user a question with `ask_user`.
     pub fn allows_questions(&self) -> bool {
         self.can_ask
+    }
+
+    /// Waits until the user has finished the message they are writing, so that
+    /// no tool runs that the message may be about.
+    pub async fn wait_for_input(&self) {
+        if let Some(messages) = &self.messages {
+            messages.wait_for_input().await;
+        }
     }
 
     /// Send a message through the sender if available

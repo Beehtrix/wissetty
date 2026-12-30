@@ -23,6 +23,8 @@ pub struct InputBuilder {
     pub(crate) allow_empty: bool,
     pub(crate) default: Option<String>,
     pub(crate) default_display: Option<String>,
+    pub(crate) description: Option<String>,
+    pub(crate) initial_text: Option<String>,
 }
 
 impl InputBuilder {
@@ -39,6 +41,27 @@ impl InputBuilder {
     {
         self.default = Some(default.as_ref().to_string());
         self.default_display = Some(default.to_string());
+        self
+    }
+
+    /// Sets a text that is shown above the input.
+    ///
+    /// # Arguments
+    ///
+    /// * `description` - The text, which can have several lines
+    pub fn with_description(mut self, description: impl Into<String>) -> Self {
+        self.description = Some(description.into());
+        self
+    }
+
+    /// Sets a text that the user can edit. Unlike a default value, it is not
+    /// returned when the user deletes it.
+    ///
+    /// # Arguments
+    ///
+    /// * `text` - The text in the input at the start
+    pub fn with_initial_text(mut self, text: impl Into<String>) -> Self {
+        self.initial_text = Some(text.into());
         self
     }
 
@@ -83,7 +106,14 @@ impl InputBuilder {
             format!("{} {}: ", "?".yellow().bold(), self.message.bold())
         };
 
-        let initial = self.default.as_deref().unwrap_or("");
+        let initial = self
+            .initial_text
+            .as_deref()
+            .or(self.default.as_deref())
+            .unwrap_or("");
+        if let Some(description) = &self.description {
+            println!("{}\n", description.dimmed());
+        }
 
         loop {
             let readline = rl.readline_with_initial(&prompt_str, (initial, ""));

@@ -1,16 +1,16 @@
 use std::collections::{BTreeMap, VecDeque};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use forge_domain::{
     Attachment, ChatCompletionMessage, ChatResponse, CommandHookEvent, CommandHookInput,
     CommandHookOutcome, Context, Conversation, ConversationId, Environment, Event, EventHandleExt,
-    Hook, ProviderId, ToolCallFull, ToolErrorTracker, ToolResult,
+    Hook, MessageQueue, ProviderId, ToolCallFull, ToolErrorTracker, ToolResult,
 };
 use handlebars::{Handlebars, no_escape};
 use include_dir::{Dir, include_dir};
 use tokio::sync::Mutex;
 
-pub use super::orch_setup::TestContext;
+pub use super::orch_setup::{MessageMoment, TestContext};
 use crate::app::build_template_config;
 use crate::apply_tunable_parameters::ApplyTunableParameters;
 use crate::hooks::{CompactionHandler, DoomLoopDetector, PendingTodosHandler};
@@ -18,10 +18,10 @@ use crate::init_conversation_metrics::InitConversationMetrics;
 use crate::orch::Orchestrator;
 use crate::set_conversation_id::SetConversationId;
 use crate::system_prompt::SystemPrompt;
-use crate::user_prompt::UserPromptGenerator;
+use crate::user_prompt::{UserPromptGenerator, add_message};
 use crate::{
-    AgentExt, AgentService, AttachmentService, EnvironmentInfra, ShellOutput, ShellService,
-    SkillFetchService, TemplateService,
+    AgentExt, AgentService, AttachmentService, CommandHookService, EnvironmentInfra, ShellOutput,
+    ShellService, SkillFetchService, TemplateService,
 };
 
 static TEMPLATE_DIR: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../templates");
@@ -51,13 +51,21 @@ pub struct Runner {
     // Whether each tool call was allowed to ask the user
     allowed_questions: Mutex<Vec<bool>>,
 
+    // Messages of the user during the turn and the results of their hooks
+    messages: MessageQueue,
+    test_messages: Mutex<Vec<(MessageMoment, &'static str)>>,
+    test_prompt_hooks: Mutex<VecDeque<CommandHookOutcome>>,
+
+    // The runner itself, for services that need to share it
+    this: Weak<Runner>,
+
     attachments: Vec<Attachment>,
     config: forge_config::ForgeConfig,
     env: Environment,
 }
 
 impl Runner {
-    fn new(setup: &TestContext) -> Self {
+    fn new(setup: &TestContext, this: Weak<Runner>) -> Self {
         let mut hb = Handlebars::new();
         hb.set_strict_mode(true);
         hb.register_escape_fn(no_escape);
@@ -81,6 +89,18 @@ impl Runner {
             test_stop_hooks: Mutex::new(VecDeque::from(setup.mock_stop_hooks.clone())),
             stop_hook_events: Mutex::new(Vec::new()),
             allowed_questions: Mutex::new(Vec::new()),
+            messages: MessageQueue::new(),
+            test_messages: Mutex::new(setup.mock_messages.clone()),
+            test_prompt_hooks: Mutex::new(VecDeque::from(setup.mock_prompt_hooks.clone())),
+            this,
+        }
+    }
+
+    // Sends the messages that the user writes at this moment
+    async fn send_messages(&self, moment: MessageMoment) {
+        let mut messages = self.test_messages.lock().await;
+        for (_, text) in messages.extract_if(.., |(at, _)| *at == moment) {
+            self.messages.close_input(Some(text.to_string()));
         }
     }
 
@@ -107,7 +127,7 @@ impl Runner {
             responses
         });
 
-        let services = Arc::new(Runner::new(setup));
+        let services = Arc::new_cyclic(|this| Runner::new(setup, this.clone()));
         // setup the conversation
         let conversation = Conversation::new(ConversationId::generate()).title(setup.title.clone());
 
@@ -156,6 +176,7 @@ impl Runner {
                     .on_end(PendingTodosHandler::new()),
             ))
             .is_subagent(setup.is_subagent)
+            .messages(services.messages.clone())
             .sender(tx);
 
         let (mut orch, runner) = (orch, services);
@@ -182,6 +203,7 @@ impl Runner {
             .output
             .allowed_questions
             .extend(runner.allowed_questions.lock().await.clone());
+        setup.output.undelivered_messages = runner.messages.take_all();
 
         result
     }
@@ -196,6 +218,7 @@ impl AgentService for Runner {
         _provider_id: Option<ProviderId>,
     ) -> forge_domain::ResultStream<ChatCompletionMessage, anyhow::Error> {
         self.requests.lock().await.push(context.clone());
+        self.send_messages(MessageMoment::Answer).await;
         let mut responses = self.test_completions.lock().await;
 
         if let Some(message) = responses.pop_front() {
@@ -221,6 +244,9 @@ impl AgentService for Runner {
             .push(context.allows_questions());
         let name = test_call.name.clone();
         let mut guard = self.test_tool_calls.lock().await;
+        if guard.len() == 1 {
+            self.send_messages(MessageMoment::ToolCall).await;
+        }
         for (id, (call, result)) in guard.iter().enumerate() {
             if call.call_id == test_call.call_id {
                 let result = result.clone();
@@ -237,7 +263,18 @@ impl AgentService for Runner {
         Ok(())
     }
 
+    async fn add_message(
+        &self,
+        agent: &forge_domain::Agent,
+        conversation: Conversation,
+        text: String,
+    ) -> anyhow::Result<(Conversation, Vec<String>)> {
+        let services = self.this.upgrade().unwrap();
+        add_message(services, agent, conversation, text).await
+    }
+
     async fn run_stop_hooks(&self, input: CommandHookInput) -> CommandHookOutcome {
+        self.send_messages(MessageMoment::StopHook).await;
         self.stop_hook_events.lock().await.push(input.event);
         self.test_stop_hooks
             .lock()
@@ -333,5 +370,20 @@ impl EnvironmentInfra for Runner {
         _ops: Vec<forge_domain::ConfigOperation>,
     ) -> anyhow::Result<()> {
         Ok(())
+    }
+}
+
+#[async_trait::async_trait]
+impl CommandHookService for Runner {
+    async fn run_command_hooks(&self, _input: CommandHookInput) -> CommandHookOutcome {
+        self.test_prompt_hooks
+            .lock()
+            .await
+            .pop_front()
+            .unwrap_or_default()
+    }
+
+    async fn list_command_hooks(&self) -> anyhow::Result<Vec<forge_domain::CommandHookFile>> {
+        Ok(Vec::new())
     }
 }

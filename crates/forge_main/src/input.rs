@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use forge_api::Environment;
 
 use crate::editor::{ForgeEditor, ReadResult};
+use crate::live_input::prefixed_message;
 use crate::model::{AppCommand, ForgeCommandManager};
 use crate::prompt::ForgePrompt;
 
@@ -26,7 +27,22 @@ impl Console {
 }
 
 impl Console {
-    pub async fn prompt(&self, prompt: &mut ForgePrompt) -> anyhow::Result<AppCommand> {
+    /// Waits for the next command or message of the user.
+    ///
+    /// # Arguments
+    ///
+    /// * `prompt` - The prompt to show
+    /// * `is_colon_message` - Whether a text after a colon and a space is a
+    ///   message and not a command
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the input cannot be read or the command is unknown
+    pub async fn prompt(
+        &self,
+        prompt: &mut ForgePrompt,
+        is_colon_message: bool,
+    ) -> anyhow::Result<AppCommand> {
         loop {
             let mut forge_editor = self.editor.lock().unwrap();
             let user_input = forge_editor.prompt(prompt)?;
@@ -36,7 +52,13 @@ impl Console {
                 ReadResult::Continue => continue,
                 ReadResult::Exit => return Ok(AppCommand::Exit),
                 ReadResult::Empty => continue,
-                ReadResult::Success(text) => return self.command.parse(&text),
+                ReadResult::Success(text) => {
+                    return match prefixed_message(&text).filter(|_| is_colon_message) {
+                        Some(message) if message.is_empty() => continue,
+                        Some(message) => Ok(AppCommand::Message(message)),
+                        None => self.command.parse(&text),
+                    };
+                }
                 ReadResult::Message(text) => return Ok(AppCommand::Message(text)),
             }
         }

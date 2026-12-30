@@ -12,6 +12,8 @@ pub enum Experiment {
     ForkSubagent,
     /// Questions of the agent that it continues after.
     AskUser,
+    /// Messages of the user while the agent works.
+    MessageWhileWorking,
 }
 
 impl Experiment {
@@ -20,6 +22,7 @@ impl Experiment {
         match self {
             Experiment::ForkSubagent => "Forks",
             Experiment::AskUser => "Questions during the work",
+            Experiment::MessageWhileWorking => "Messages while the agent works",
         }
     }
 
@@ -28,6 +31,7 @@ impl Experiment {
         match self {
             Experiment::ForkSubagent => "Subagents that know the conversation so far",
             Experiment::AskUser => "The agent asks you a question and continues with your answer",
+            Experiment::MessageWhileWorking => "You write to the agent without stopping it",
         }
     }
 
@@ -36,6 +40,7 @@ impl Experiment {
         match self {
             Experiment::ForkSubagent => "fork_subagent",
             Experiment::AskUser => "ask_user",
+            Experiment::MessageWhileWorking => "message_while_working",
         }
     }
 }

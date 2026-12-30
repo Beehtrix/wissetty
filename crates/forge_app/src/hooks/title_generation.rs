@@ -159,6 +159,15 @@ mod tests {
             Ok(())
         }
 
+        async fn add_message(
+            &self,
+            _agent: &Agent,
+            _conversation: Conversation,
+            _text: String,
+        ) -> anyhow::Result<(Conversation, Vec<String>)> {
+            unreachable!("Not used in tests")
+        }
+
         async fn run_stop_hooks(&self, _input: CommandHookInput) -> CommandHookOutcome {
             unreachable!("Not used in tests")
         }

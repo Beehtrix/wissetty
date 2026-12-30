@@ -63,7 +63,7 @@ tempfile.workspace = true
 tiny_http.workspace = true
 
 [target.'cfg(unix)'.dependencies]
-nix = { version = "0.31.2", default-features = false, features = ["process"] }
+nix = { version = "0.31.2", default-features = false, features = ["process", "term"] }
 
 [target.'cfg(windows)'.dependencies]
 enable-ansi-support.workspace = true

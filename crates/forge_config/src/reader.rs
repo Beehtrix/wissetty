@@ -538,6 +538,28 @@ mod tests {
     }
 
     #[test]
+    fn test_message_while_working_is_off_until_the_variable_turns_it_on() {
+        let read = || {
+            ConfigReader::default()
+                .read_defaults()
+                .read_env()
+                .build()
+                .unwrap()
+                .message_while_working
+        };
+        let without = {
+            let _guard = EnvGuard::set_and_remove(&[], &["WISSETTY_MESSAGE_WHILE_WORKING"]);
+            read()
+        };
+        let _guard = EnvGuard::set(&[("WISSETTY_MESSAGE_WHILE_WORKING", "true")]);
+
+        let actual = [without, read()];
+
+        let expected = [false, true];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
     fn test_experiment_env_var_is_the_one_that_takes_effect() {
         let read = || {
             let config = ConfigReader::default().read_defaults().read_env().build();

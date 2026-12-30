@@ -319,6 +319,11 @@ pub struct ForgeConfig {
     #[serde(default)]
     pub ask_user: bool,
 
+    /// Experimental: whether the user can send a message to the agent while it
+    /// works, on Linux and macOS. Defaults to `false`.
+    #[serde(default)]
+    pub message_while_working: bool,
+
     /// Whether the wissetty agent has the `task` tool to delegate work to
     /// other agents. It never has the `sage` tool, with either value.
     #[serde(default)]
@@ -357,6 +362,7 @@ impl ForgeConfig {
         match experiment {
             Experiment::ForkSubagent => self.fork_subagent,
             Experiment::AskUser => self.ask_user,
+            Experiment::MessageWhileWorking => self.message_while_working,
         }
     }
 
@@ -369,6 +375,7 @@ impl ForgeConfig {
         match experiment {
             Experiment::ForkSubagent => self.fork_subagent = on,
             Experiment::AskUser => self.ask_user = on,
+            Experiment::MessageWhileWorking => self.message_while_working = on,
         }
     }
 

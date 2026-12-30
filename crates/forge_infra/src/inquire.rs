@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use forge_app::UserInfra;
-use forge_select::ForgeWidget;
+use forge_select::{ForgeWidget, TerminalUser};
 use tokio::sync::Mutex;
 
 pub struct ForgeInquire {
@@ -29,10 +29,11 @@ impl ForgeInquire {
         T: Send + 'static,
     {
         let active = self.active.clone().lock_owned().await;
+        let terminal_user = TerminalUser::enter().await;
         tokio::task::spawn_blocking(move || {
-            // The guard belongs to the blocking task: if the caller is
+            // The guards belong to the blocking task: if the caller is
             // cancelled, the prompt stays on the screen until it is answered.
-            let _active = active;
+            let _guards = (terminal_user, active);
             f()
         })
         .await?

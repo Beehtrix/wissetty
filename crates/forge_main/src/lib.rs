@@ -9,6 +9,12 @@ mod experiments;
 mod highlighter;
 mod info;
 mod input;
+#[cfg(unix)]
+mod key_listener;
+#[cfg(not(unix))]
+#[path = "key_listener_unsupported.rs"]
+mod key_listener;
+mod live_input;
 mod logs;
 mod migrate;
 mod model;

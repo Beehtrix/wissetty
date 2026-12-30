@@ -10,6 +10,7 @@ use merge::Merge;
 
 use crate::services::AppConfigService;
 use crate::tool_registry::ToolRegistry;
+use crate::user_prompt::add_message;
 use crate::{CommandHookService, ConversationService, EnvironmentInfra, ProviderService, Services};
 
 /// Agent service trait that provides core chat and tool call functionality.
@@ -34,6 +35,28 @@ pub trait AgentService: Send + Sync + 'static {
 
     /// Synchronize the on-going conversation
     async fn update(&self, conversation: Conversation) -> anyhow::Result<()>;
+
+    /// Adds a message that the user wrote during the turn to the conversation,
+    /// with the text of the prompt hooks and the attachments. Returns the
+    /// conversation, which is not saved yet, and messages about hooks that
+    /// failed.
+    ///
+    /// # Arguments
+    ///
+    /// * `agent` - Agent that gets the message
+    /// * `conversation` - The conversation of the turn
+    /// * `text` - The message
+    ///
+    /// # Errors
+    ///
+    /// Fails with [`crate::Error::PromptBlocked`] when a hook blocks the
+    /// message, and with another error when it can't be prepared.
+    async fn add_message(
+        &self,
+        agent: &Agent,
+        conversation: Conversation,
+        text: String,
+    ) -> anyhow::Result<(Conversation, Vec<String>)>;
 
     /// Runs the command hooks for the end of a turn
     async fn run_stop_hooks(&self, input: CommandHookInput) -> CommandHookOutcome;
@@ -73,6 +96,15 @@ impl<T: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> AgentSe
 
     async fn update(&self, conversation: Conversation) -> anyhow::Result<()> {
         self.upsert_conversation(conversation).await
+    }
+
+    async fn add_message(
+        &self,
+        agent: &Agent,
+        conversation: Conversation,
+        text: String,
+    ) -> anyhow::Result<(Conversation, Vec<String>)> {
+        add_message(Arc::new(self.clone()), agent, conversation, text).await
     }
 
     async fn run_stop_hooks(&self, input: CommandHookInput) -> CommandHookOutcome {

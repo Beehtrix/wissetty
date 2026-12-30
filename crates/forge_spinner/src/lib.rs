@@ -121,19 +121,34 @@ fn frame(line: &str, status: Option<&str>) -> String {
     }
 }
 
+/// Builds the row with the animation. A hint is more important than the way to
+/// interrupt, which is left out when both do not fit.
 fn styled_loader_line(
     tick: &str,
     message: &str,
+    hint: Option<&str>,
     elapsed: Duration,
     terminal_width: usize,
 ) -> String {
     let elapsed = format_elapsed_time(elapsed);
-    let suffix = "· Ctrl+C to interrupt";
+    let interrupt = "· Ctrl+C to interrupt".white().dimmed().to_string();
     let max_width = max_line_width(terminal_width);
 
     let tick = tick.green().to_string();
     let elapsed = elapsed.white().to_string();
-    let suffix = suffix.white().dimmed().to_string();
+    let suffix = match hint {
+        Some(hint) => {
+            let hint = format!("{} {}", "·".white().dimmed(), hint.white().bold());
+            let both = format!("{hint} {interrupt}");
+            let line = format!("{tick} {message} {elapsed} {both}");
+            if visible_width(&line) <= max_width {
+                both
+            } else {
+                hint
+            }
+        }
+        None => interrupt,
+    };
     let fixed = format!("{tick}  {elapsed} {suffix}");
     let message_width = max_width.saturating_sub(visible_width(&fixed)).max(1);
     let message = truncate_to_visible_width(message, message_width)
@@ -162,6 +177,7 @@ impl<P: ConsoleWriter + 'static> ActiveSpinner<P> {
         printer: Arc<P>,
         accumulated_elapsed: Duration,
         message: String,
+        hint: Arc<Mutex<Option<String>>>,
         status: Arc<Mutex<Vec<StatusPart>>>,
     ) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
@@ -189,7 +205,8 @@ impl<P: ConsoleWriter + 'static> ActiveSpinner<P> {
                     % TICKS.len() as u128) as usize;
                 let tick = TICKS.get(tick_index).unwrap_or(&"⠋");
                 let width = terminal_width();
-                let line = styled_loader_line(tick, &message, elapsed, width);
+                let hint = lock(&hint).clone();
+                let line = styled_loader_line(tick, &message, hint.as_deref(), elapsed, width);
 
                 {
                     let _draw = lock(&thread_draw);
@@ -315,6 +332,8 @@ pub struct SpinnerManager<P: ConsoleWriter> {
     accumulated_elapsed: Duration,
     word_index: Option<usize>,
     message: Option<String>,
+    /// Hint next to the animation, read by the render thread on every tick.
+    hint: Arc<Mutex<Option<String>>>,
     /// Parts of the status row, read by the render thread on every tick.
     status: Arc<Mutex<Vec<StatusPart>>>,
     printer: Arc<P>,
@@ -333,6 +352,7 @@ impl<P: ConsoleWriter + 'static> SpinnerManager<P> {
             accumulated_elapsed: Duration::ZERO,
             word_index: None,
             message: None,
+            hint: Default::default(),
             status: Default::default(),
             printer,
             is_terminal: std::io::stderr().is_terminal(),
@@ -376,6 +396,7 @@ impl<P: ConsoleWriter + 'static> SpinnerManager<P> {
             self.printer.clone(),
             self.accumulated_elapsed,
             word,
+            self.hint.clone(),
             self.status.clone(),
         );
         self.spinner = Some(spinner);
@@ -388,6 +409,13 @@ impl<P: ConsoleWriter + 'static> SpinnerManager<P> {
         if let Some(spinner) = &self.spinner {
             spinner.pause();
         }
+    }
+
+    /// Returns whether there is a spinner that is paused.
+    pub fn is_paused(&self) -> bool {
+        self.spinner
+            .as_ref()
+            .is_some_and(|spinner| spinner.paused.load(Ordering::Acquire))
     }
 
     /// Resumes a previously paused spinner.
@@ -434,12 +462,23 @@ impl<P: ConsoleWriter + 'static> SpinnerManager<P> {
         *lock(&self.status) = parts;
     }
 
-    /// Resets the elapsed time to zero and removes the status row.
+    /// Sets a hint that is shown in bold next to the animation. It appears with
+    /// the next tick and stays when the spinner is stopped and started again.
+    ///
+    /// # Arguments
+    ///
+    /// * `hint` - The text without control characters, or nothing to remove it
+    pub fn set_hint(&mut self, hint: Option<String>) {
+        *lock(&self.hint) = hint;
+    }
+
+    /// Resets the elapsed time to zero and removes the hint and the status row.
     /// Call this when starting a completely new task/conversation.
     pub fn reset(&mut self) {
         self.accumulated_elapsed = Duration::ZERO;
         self.word_index = None;
         self.message = None;
+        self.set_hint(None);
         self.set_status(Vec::new());
     }
 
@@ -515,7 +554,9 @@ mod tests {
     use forge_domain::ConsoleWriter;
     use pretty_assertions::assert_eq;
 
-    use super::{SpinnerManager, StatusPart, format_elapsed_time, frame, status_text};
+    use super::{
+        SpinnerManager, StatusPart, format_elapsed_time, frame, status_text, styled_loader_line,
+    };
 
     /// A simple printer that writes directly to stdout/stderr.
     /// Used for testing when synchronized output is not needed.
@@ -734,6 +775,26 @@ mod tests {
         let actual = status_text(&fixture, 20);
 
         let expected = Some("a long dir".to_string());
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_loader_line_prefers_the_hint_in_a_narrow_terminal() {
+        colored::control::set_override(false);
+        let line = |hint, width| styled_loader_line("*", "Thinking", hint, Duration::ZERO, width);
+
+        let actual = [
+            line(None, 80),
+            line(Some("Type to write a message"), 80),
+            line(Some("Type to write a message"), 60),
+        ];
+
+        let expected = [
+            "* Thinking 00s · Ctrl+C to interrupt",
+            "* Thinking 00s · Type to write a message · Ctrl+C to interrupt",
+            "* Thinking 00s · Type to write a message",
+        ]
+        .map(String::from);
         assert_eq!(actual, expected);
     }
 

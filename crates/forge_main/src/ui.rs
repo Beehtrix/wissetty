@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -20,8 +20,8 @@ use forge_config::{ConfigReader, ForgeConfig};
 use forge_display::MarkdownFormat;
 use forge_domain::{
     AuthMethod, ChatResponseContent, CommandHookFile, CommandHookStatus, ConsoleWriter,
-    ContextMessage, ENDED_EXPERIMENTS, Experiment, InvalidDefinition, ProviderModels, Role,
-    TitleFormat, UserCommand, env_var,
+    ContextMessage, ENDED_EXPERIMENTS, Experiment, InvalidDefinition, MessageQueue, ProviderModels,
+    Role, TitleFormat, UserCommand, env_var,
 };
 use forge_fs::ForgeFS;
 use forge_select::{ForgeWidget, SelectRow};
@@ -29,7 +29,7 @@ use forge_spinner::SpinnerManager;
 use forge_walker::Walker;
 use futures::future;
 use strum::IntoEnumIterator;
-use tokio_stream::StreamExt;
+use tokio_stream::{Stream, StreamExt};
 use url::Url;
 
 use crate::cli::{
@@ -43,6 +43,8 @@ use crate::error::UIError;
 use crate::experiments::experiment_rows;
 use crate::info::{Info, format_path_for_display};
 use crate::input::Console;
+use crate::key_listener::KeyListener;
+use crate::live_input::ask_for_message;
 use crate::model::{AppCommand, ForgeCommandManager, RenameTarget};
 use crate::porcelain::Porcelain;
 use crate::prompt::{ForgePrompt, get_git_branch};
@@ -244,6 +246,9 @@ pub struct UI<A: ConsoleWriter, F: Fn(ForgeConfig) -> Result<A>> {
     startup_agent: Option<AgentId>,
     spinner: SharedSpinner<A>,
     config: ForgeConfig,
+    /// Messages for the running turn. They are kept here so that they can be
+    /// shown when the turn is interrupted.
+    messages: Option<MessageQueue>,
     #[allow(dead_code)] // The guard is kept alive by being held in the struct
     _guard: forge_tracker::Guard,
 }
@@ -520,6 +525,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
             spinner,
             markdown: MarkdownFormat::new(),
             config,
+            messages: None,
             _guard: forge_tracker::init_tracing(env.log_path())?,
         })
     }
@@ -560,7 +566,11 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
         if let Some(e) = reasoning_effort {
             forge_prompt.reasoning_effort(e);
         }
-        self.console.prompt(&mut forge_prompt).await
+        // Read each time, because `/experiments` switches the setting
+        let is_colon_message = self.config.message_while_working && KeyListener::is_supported();
+        self.console
+            .prompt(&mut forge_prompt, is_colon_message)
+            .await
     }
 
     /// Runs the command or the interactive mode, shows an error on stderr and
@@ -611,6 +621,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                 _ = tokio::signal::ctrl_c() => {
                     tracing::info!("User interrupted operation with Ctrl+C");
                     self.spinner.reset();
+                    self.show_undelivered()?;
                     return Ok(());
                 }
                 result = self.on_message(Some(input)) => {
@@ -632,6 +643,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                         _ = tokio::signal::ctrl_c() => {
                             self.spinner.reset();
                             tracing::info!("User interrupted operation with Ctrl+C");
+                            self.show_undelivered()?;
                         }
                         result = self.on_command(command) => {
                             match result {
@@ -4334,16 +4346,97 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
         status
     }
 
-    async fn on_chat(&mut self, chat: ChatRequest) -> Result<()> {
+    async fn on_chat(&mut self, mut chat: ChatRequest) -> Result<()> {
         let mut status = self.status_line().await;
         self.spinner.set_status(status.parts());
-        let result = self.stream_chat(chat, &mut status).await;
+        let mut listener = None;
+        if self.config.message_while_working {
+            let messages = MessageQueue::new();
+            listener = KeyListener::new(messages.clone(), !self.cli.is_one_shot());
+            if listener.is_some() {
+                chat = chat.messages(messages.clone());
+                self.messages = Some(messages);
+                let hint = if self.cli.is_one_shot() {
+                    "\":\" to write a message"
+                } else {
+                    "Type to write a message"
+                };
+                self.spinner.set_hint(Some(hint.to_string()));
+            }
+        }
+        let result = self.stream_chat(chat, listener, &mut status).await;
+        let result = result.and(self.show_undelivered());
         // Also after an error, so that a later spinner does not show it.
         self.spinner.set_status(Vec::new());
         result
     }
 
-    async fn stream_chat(&mut self, chat: ChatRequest, status: &mut StatusLine) -> Result<()> {
+    /// Closes the queue of the turn and shows the messages that the agent did
+    /// not get, so that the user can send them again.
+    fn show_undelivered(&mut self) -> Result<()> {
+        if let Some(messages) = self.messages.take() {
+            self.spinner.set_hint(None);
+            messages.close();
+            for text in messages.take_all() {
+                self.writeln_title(TitleFormat::warning("Not delivered").sub_title(text))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Lets the user write a message. Meanwhile the answer is read into the
+    /// buffer, because the agent waits until each part is read. Returns whether
+    /// the stream has ended.
+    async fn write_message(
+        &mut self,
+        key: char,
+        listener: &KeyListener,
+        writer: &mut StreamingWriter<A>,
+        stream: &mut (impl Stream<Item = Result<ChatResponse>> + Unpin),
+        buffer: &mut VecDeque<Result<ChatResponse>>,
+    ) -> Result<bool> {
+        let was_paused = self.spinner.is_paused();
+        self.spinner.pause();
+
+        // In a `:` prompt the colon only opens the input
+        let key = (!self.cli.is_one_shot()).then_some(key);
+        let mut input = tokio::task::spawn_blocking(move || ask_for_message(key));
+        let mut is_ended = false;
+        let text = loop {
+            tokio::select! {
+                text = &mut input => break text,
+                message = stream.next(), if !is_ended => match message {
+                    Some(message) => buffer.push_back(message),
+                    None => is_ended = true,
+                }
+            }
+        };
+        let text = text.map_err(anyhow::Error::from).flatten();
+        listener.close_input(text.as_ref().ok().cloned().flatten());
+
+        if !was_paused {
+            self.spinner.resume();
+        }
+        match text {
+            Ok(Some(text)) => {
+                writer.finish()?;
+                self.writeln_title(TitleFormat::info("Queued").sub_title(text))?;
+            }
+            Ok(None) => {}
+            Err(error) => {
+                writer.finish()?;
+                self.writeln_title(TitleFormat::error(format!("{error:#}")))?;
+            }
+        }
+        Ok(is_ended)
+    }
+
+    async fn stream_chat(
+        &mut self,
+        chat: ChatRequest,
+        mut listener: Option<KeyListener>,
+        status: &mut StatusLine,
+    ) -> Result<()> {
         // Tools of slow MCP servers are normally there for the next message.
         // Without one, wait for all servers first.
         if self.cli.is_one_shot() {
@@ -4354,7 +4447,35 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
         // Always use streaming content writer
         let mut writer = StreamingWriter::new(self.spinner.clone(), self.api.clone());
 
-        while let Some(message) = stream.next().await {
+        let mut buffer = VecDeque::new();
+        let mut is_ended = false;
+        loop {
+            let message = match (buffer.pop_front(), &mut listener) {
+                (Some(message), _) => message,
+                (None, _) if is_ended => break,
+                (None, None) => match stream.next().await {
+                    Some(message) => message,
+                    None => break,
+                },
+                (None, Some(listener)) => tokio::select! {
+                    message = stream.next() => match message {
+                        Some(message) => message,
+                        None => break,
+                    },
+                    key = listener.next_key() => {
+                        is_ended = self
+                            .write_message(key, listener, &mut writer, &mut stream, &mut buffer)
+                            .await?;
+                        continue;
+                    }
+                },
+            };
+            if matches!(message, Ok(ChatResponse::Interrupt { .. })) {
+                // The question that follows uses the terminal
+                listener = None;
+                writer.finish()?;
+                self.show_undelivered()?;
+            }
             match message {
                 Ok(message) => {
                     self.handle_chat_response(message, &mut writer, status)

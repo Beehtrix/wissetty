@@ -44,12 +44,16 @@ impl Provider {
                 }
                 let messages = body["messages"].as_array().unwrap().clone();
                 let is_complete = has_complete_tool_calls(&messages);
-                let mut requests = requests.lock().unwrap();
-                requests.push(messages);
+                let number = {
+                    let mut requests = requests.lock().unwrap();
+                    requests.push(messages);
+                    requests.len()
+                };
+                // A test delays the answer while it holds the lock
                 let reply = script.lock().unwrap().remove(0);
                 // Real providers refuse a tool call without its result
                 let reply = if is_complete { reply } else { Reply::Refuse };
-                respond(request, &reply, requests.len());
+                respond(request, &reply, number);
             }
         });
         Ok(provider)

@@ -40,6 +40,8 @@ impl ForgeWidget {
             allow_empty: false,
             default: None,
             default_display: None,
+            description: None,
+            initial_text: None,
         }
     }
 
