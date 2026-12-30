@@ -2498,6 +2498,7 @@ dependencies = [
  "nucleo",
  "pretty_assertions",
  "rustyline",
+ "tokio",
  "tracing",
 ]
 

@@ -3,6 +3,7 @@ mod input;
 mod multi;
 mod preview;
 mod select;
+mod terminal;
 mod widget;
 
 pub use input::InputBuilder;
@@ -12,4 +13,5 @@ pub use preview::{
     preview_output,
 };
 pub use select::SelectBuilder;
+pub use terminal::{TerminalListener, TerminalUser};
 pub use widget::ForgeWidget;

@@ -8,6 +8,7 @@ use std::time::Duration;
 use bstr::ByteSlice;
 use forge_app::CommandInfra;
 use forge_domain::{CommandOutput, ConsoleWriter as OutputPrinterTrait, Environment};
+use forge_select::TerminalUser;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 use tokio::sync::{Mutex, watch};
@@ -129,6 +130,7 @@ impl ForgeCommandExecutorService {
         env_vars: Option<Vec<String>>,
     ) -> anyhow::Result<CommandOutput> {
         let ready = self.ready.lock().await;
+        let terminal_user = TerminalUser::enter().await;
 
         let mut prepared_command = self.prepare_command(&command, working_dir, env_vars);
 
@@ -186,6 +188,7 @@ impl ForgeCommandExecutorService {
         // The next command creates its own guard, so this one has to end first
         #[cfg(unix)]
         drop(terminal);
+        drop(terminal_user);
         drop(ready);
 
         Ok(CommandOutput {

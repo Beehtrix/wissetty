@@ -51,6 +51,8 @@ impl ConfirmBuilder {
                 allow_empty: true,
                 default: None,
                 default_display: None,
+                description: None,
+                initial_text: None,
             };
 
             let result = input_builder.prompt()?;
