@@ -1186,6 +1186,46 @@ async fn test_only_the_main_agent_can_ask_and_only_when_it_is_turned_on() {
     assert_eq!(actual, expected);
 }
 
+#[tokio::test]
+async fn test_only_the_main_agent_can_use_a_worktree_and_only_when_it_is_turned_on() {
+    let mut actual = Vec::new();
+    for (agent_worktree, is_subagent) in [(false, false), (true, false), (true, true)] {
+        let mut fixture = question_fixture(ToolOutput::interrupted()).is_subagent(is_subagent);
+        fixture.config.agent_worktree = agent_worktree;
+        fixture.run("Choose").await.unwrap();
+        actual.extend(fixture.output.allowed_worktrees);
+    }
+
+    let expected = vec![false, true, false];
+    assert_eq!(actual, expected);
+}
+
+#[tokio::test]
+async fn test_worktree_call_together_with_other_calls_runs_none_of_them() {
+    let calls = [
+        ToolCatalog::tool_call_worktree("feat/a").call_id("call_1"),
+        ToolCatalog::tool_call_read("/test/path").call_id("call_2"),
+    ];
+    // The runner panics when a call without a mock result is executed
+    let mut fixture = TestContext::default().mock_assistant_responses(vec![
+        ChatCompletionMessage::assistant("Working")
+            .tool_calls(calls.into_iter().map(Into::into).collect::<Vec<_>>()),
+        ChatCompletionMessage::assistant("Done").finish_reason(FinishReason::Stop),
+    ]);
+
+    fixture.run("Use a worktree").await.unwrap();
+
+    let actual = tool_results(fixture.output.requests.last().unwrap())
+        .into_iter()
+        .map(|result| {
+            let text = result.output.as_str().unwrap_or_default();
+            (result.name.to_string(), text.starts_with("<not_run>"))
+        })
+        .collect::<Vec<_>>();
+    let expected = vec![("worktree".to_string(), true), ("read".to_string(), true)];
+    assert_eq!(actual, expected);
+}
+
 /// Returns the results of all tool calls in a context.
 fn tool_results(context: &Context) -> Vec<ToolResult> {
     context

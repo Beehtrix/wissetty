@@ -137,7 +137,8 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ForgeAp
         let mut tool_definitions: Vec<ToolDefinition> =
             tool_resolver.resolve(&agent).into_iter().cloned().collect();
         if self.is_subagent {
-            tool_definitions.retain(|tool| tool.name != ToolKind::AskUser.name());
+            let main_only = [ToolKind::AskUser.name(), ToolKind::Worktree.name()];
+            tool_definitions.retain(|tool| !main_only.contains(&tool.name));
         }
         let current_time = Local::now();
 

@@ -133,6 +133,8 @@ pub struct TestOutput {
     pub stop_hook_events: Vec<CommandHookEvent>,
     /// Whether each tool call was allowed to ask the user
     pub allowed_questions: Vec<bool>,
+    /// Whether the agent could change its worktree, for each tool call
+    pub allowed_worktrees: Vec<bool>,
     /// Messages of the user that the model did not get
     pub undelivered_messages: Vec<String>,
 }

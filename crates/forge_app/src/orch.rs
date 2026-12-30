@@ -69,6 +69,23 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
         tool_calls: &[ToolCallFull],
         tool_context: &ToolCallContext,
     ) -> anyhow::Result<Vec<(ToolCallFull, ToolResult)>> {
+        if tool_calls.len() > 1
+            && tool_calls
+                .iter()
+                .any(|call| ToolCatalog::is_worktree(&call.name))
+        {
+            let text = "No call of this message was run. A worktree call changes where the other \
+                        calls work, so it must be the only tool call of a message.";
+            return Ok(tool_calls
+                .iter()
+                .map(|call| {
+                    let output = ToolOutput::text(Element::new("not_run").text(text));
+                    let result = ToolResult::from(call.clone()).output(Ok(output));
+                    (call.clone(), result)
+                })
+                .collect());
+        }
+
         let task_tool_name = ToolKind::Task.name();
 
         // Use a case-insensitive comparison since the model may send "Task" or
@@ -308,6 +325,7 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
         let tool_context = ToolCallContext::new(self.conversation.metrics.clone())
             .sender(self.sender.clone())
             .can_ask(self.config.ask_user && !self.is_subagent)
+            .can_use_worktree(self.config.agent_worktree && !self.is_subagent)
             .for_conversation(self.conversation.id)
             .messages(self.messages.clone());
 

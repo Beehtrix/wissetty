@@ -45,6 +45,21 @@ impl Metrics {
         self
     }
 
+    /// Forgets the active worktree after its directory was removed, and what is
+    /// known about the files in it, so that they are not reported as changed.
+    pub fn forget_worktree(&mut self) {
+        let Some(worktree) = self.worktree.take() else {
+            return;
+        };
+        let is_removed = |path: &str| std::path::Path::new(path).starts_with(&worktree.path);
+        self.files_accessed.retain(|path| !is_removed(path));
+        for (path, operation) in &mut self.file_operations {
+            if is_removed(path) {
+                operation.content_hash = None;
+            }
+        }
+    }
+
     /// Gets the session duration if tracking has started
     pub fn duration(&self, now: DateTime<Utc>) -> Option<Duration> {
         self.started_at

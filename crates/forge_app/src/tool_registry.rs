@@ -113,14 +113,18 @@ fn mcp_call_limit(config: &McpConfig, server: &ServerName, default: Duration) ->
 }
 
 /// Returns the time limit for a call of a built-in tool: `default`, or none
-/// for a question, because the user may need any time to answer.
+/// for a question, because the user may need any time to answer, and for a
+/// worktree, because stopping git would leave a half-made directory.
 fn tool_call_limit(tool: &ToolCatalog, default: Duration) -> Option<Duration> {
-    (!matches!(tool, ToolCatalog::AskUser(_))).then_some(default)
+    (!matches!(tool, ToolCatalog::AskUser(_) | ToolCatalog::Worktree(_))).then_some(default)
 }
 
 /// Removes the definitions of the experimental tools that are turned off.
 fn retain_enabled_tools(tools: &mut Vec<ToolDefinition>, config: &forge_config::ForgeConfig) {
-    tools.retain(|tool| config.ask_user || tool.name != ToolKind::AskUser.name());
+    tools.retain(|tool| {
+        (config.ask_user || tool.name != ToolKind::AskUser.name())
+            && (config.agent_worktree || tool.name != ToolKind::Worktree.name())
+    });
 }
 
 /// Runs a tool call and stops it when its time limit is over, if it has one.
@@ -1046,16 +1050,32 @@ mod tests {
     }
 
     #[test]
-    fn test_only_a_question_has_no_time_limit() {
+    fn test_worktree_is_offered_only_when_it_is_turned_on() {
+        let fixture = [false, true];
+
+        let actual = fixture.map(|agent_worktree| {
+            let mut tools = vec![ToolCatalog::Worktree(Default::default()).definition()];
+            let config = ForgeConfig { agent_worktree, ..Default::default() };
+            retain_enabled_tools(&mut tools, &config);
+            tools.len()
+        });
+
+        let expected = [0, 1];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_only_a_question_and_a_worktree_have_no_time_limit() {
         let default = Duration::from_secs(5);
         let fixture = [
             ToolCatalog::AskUser(Default::default()),
+            ToolCatalog::Worktree(Default::default()),
             ToolCatalog::Shell(Default::default()),
         ];
 
         let actual = fixture.map(|tool| tool_call_limit(&tool, default));
 
-        let expected = [None, Some(default)];
+        let expected = [None, None, Some(default)];
         assert_eq!(actual, expected);
     }
 

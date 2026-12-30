@@ -54,6 +54,7 @@ pub struct Runner {
 
     // Whether each tool call was allowed to ask the user
     allowed_questions: Mutex<Vec<bool>>,
+    allowed_worktrees: Mutex<Vec<bool>>,
 
     // Messages of the user during the turn and the results of their hooks
     messages: MessageQueue,
@@ -94,6 +95,7 @@ impl Runner {
             test_stop_hooks: Mutex::new(VecDeque::from(setup.mock_stop_hooks.clone())),
             stop_hook_events: Mutex::new(Vec::new()),
             allowed_questions: Mutex::new(Vec::new()),
+            allowed_worktrees: Mutex::new(Vec::new()),
             messages: MessageQueue::new(),
             test_messages: Mutex::new(setup.mock_messages.clone()),
             test_prompt_hooks: Mutex::new(VecDeque::from(setup.mock_prompt_hooks.clone())),
@@ -208,6 +210,10 @@ impl Runner {
             .output
             .allowed_questions
             .extend(runner.allowed_questions.lock().await.clone());
+        setup
+            .output
+            .allowed_worktrees
+            .extend(runner.allowed_worktrees.lock().await.clone());
         setup.output.undelivered_messages = runner.messages.take_all();
 
         result
@@ -247,6 +253,10 @@ impl AgentService for Runner {
             .lock()
             .await
             .push(context.allows_questions());
+        self.allowed_worktrees
+            .lock()
+            .await
+            .push(context.allows_worktree());
         if let Some(worktree) = &self.test_worktree {
             context
                 .with_metrics(|metrics| metrics.worktree = Some(worktree.clone()))
