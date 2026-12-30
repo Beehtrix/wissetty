@@ -31,8 +31,8 @@ In the interactive input, a long paste appears as `[Pasted text #1, 120 lines]`,
 - [ ] 3. Replace the placeholders when the line is sent (`normalize_result_text`, `editor.rs:191`)
   - Extend `LongPastes::wrap`: long visible texts stay as they are, then placeholders become their text, and only the rest gets `@[...]` around paths. The inserted text is not searched again, so a placeholder inside a paste stays text.
   - The line is trimmed before the replacement, so the pasted text keeps its spaces and line breaks at the ends.
-  - A line that starts with a placeholder is a message, never a command: a log that starts with `/`, `:` or `!` must not run anything. Remember the complete text of such a line, also of one for `/edit`. A later line equal to it, recalled or back from `/edit` without a change, is a message too.
-  - The history already stores this result, so it holds the complete text.
+  - A line that starts with a placeholder is a message, never a command: a log that starts with `/`, `:` or `!` must not run anything. Remember the complete text of such a line, also of one for `/edit`. A later line that is equal to it, both trimmed, is a message too: recalled or back from `/edit` without a change.
+  - The history already stores this result.
   - Tests: text around two pastes, a changed and an unknown placeholder, a placeholder inside a paste, paths inside and outside, a paste that starts with `!`, also when it comes back unchanged and changed.
 - [ ] 4. Read `/edit` and `: ` before the replacement (`crates/forge_main/src/input.rs:51`)
   - `/edit` splits its text at spaces and joins it again (`model.rs:415`, `ui.rs:2940`), and `: ` trims its message, so a paste would lose line breaks or its blank edges. A placeholder has only single spaces and survives both.
@@ -57,18 +57,18 @@ In a terminal with real bracketed pastes and a local provider that records reque
 - **By the user: `ESC` with a digit or `-` in a paste loses the digits after it** (`keymap.rs:481`). If they end the paste, the cursor can stay before the inserted text. No fork of `rustyline`.
 - **By the user: after a restart or a change in `/edit`, a paste is like typed text**, also with `!`, `/` or `:` at its start. The history gets no marker. The documentation says that such a log can run as a shell command.
 - **Collect the keys instead of changing `rustyline`:** its own handling of `BracketedPasteStart` reads and inserts the text in one step without a way to change it (`keymap.rs:1095`).
-- **Commands are read from what the user sees.** A visible paste works as today: with `/review` or `!` at its start it is a command, with a path it is a message (test at `editor.rs:393`). A `/`, `:` or `!` typed before a placeholder works as before a visible paste today.
+- **A visible paste works as today:** with `/review` or `!` at its start it is a command, with a path it is a message (test at `editor.rs:393`). So does a `/`, `:` or `!` typed before a placeholder.
 
 ## Potential Risks and Mitigations
 
 1. **Ctrl+C or a lost end marker leaves a paste open**
-   Mitigation: each prompt starts without one
+   Mitigation: Ctrl+C, and each prompt starts without one
 2. **Known limits**
-   - A typed or recalled copy of a placeholder that is pasted in the same prompt becomes its text; without such a paste it stays text.
+   - A typed or recalled copy of a placeholder that is pasted in the same prompt becomes its text; without such a paste it stays text. In `/edit` next to another placeholder, extra spaces do not count as a change.
    - `@[path]` inside a paste is still attached, as today.
    - After a restart or a change in `/edit`, the paths of a paste can be attached, as today.
    - Spaces and empty lines at the very start and end are lost when a recalled prompt is sent and in `/edit`, as today.
-   - Escape sequences inside a paste are not kept, as today. New: DEL becomes backspace and the controls U+0080 to U+009F are dropped (`keys.rs:27`).
+   - Escape sequences inside a paste are not kept, as today. New: DEL is stored as backspace and the controls U+0080 to U+009F are dropped (`keys.rs:27`).
 
 ## Alternative Approaches
 
