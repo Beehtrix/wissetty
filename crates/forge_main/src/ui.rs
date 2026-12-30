@@ -297,6 +297,10 @@ fn mcp_toggle_rows(config: &forge_domain::McpConfig) -> Vec<SelectRow> {
         .collect()
 }
 
+/// Why Wissetty does not use a server that only an unaccepted project file
+/// defines
+const PROJECT_NOT_ACCEPTED: &str = "project file not accepted";
+
 /// Describes the settings of an MCP server and its tools. The values of
 /// environment variables and headers are hidden.
 ///
@@ -2234,14 +2238,25 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
 
     /// Displays the settings, the tools and the complete error of an MCP server
     async fn on_show_mcp_server(&mut self, name: &str) -> anyhow::Result<()> {
-        let config = self.api.read_mcp_config(None).await?;
-        let (name, server) = config
-            .find_server(name)
-            .ok_or_else(|| anyhow::anyhow!(mcp_not_found(name, &config)))?;
+        // A running spinner would cover the question about the project file
+        self.spinner.stop(None)?;
+        let used = self.api.read_trusted_mcp_config().await?;
+        let all = self.api.read_mcp_config(None).await?;
+        // A project file that is not accepted does not replace the user's
+        // server of the same name
+        let (name, server, inactive) = match used.find_server(name) {
+            Some((name, server)) => (name, server, None),
+            None => {
+                let (name, server) = all
+                    .find_server(name)
+                    .ok_or_else(|| anyhow::anyhow!(mcp_not_found(name, &all)))?;
+                (name, server, Some(PROJECT_NOT_ACCEPTED))
+            }
+        };
 
         // Get MCP servers to check for failures
         let tools = self.api.get_tools().await?;
-        self.writeln(mcp_server_info(&name, server, &tools.mcp, None))?;
+        self.writeln(mcp_server_info(&name, server, &tools.mcp, inactive))?;
 
         // Display error if the server failed to initialize
         if let Some(error) = tools.mcp.get_failures().get(&name) {
@@ -2382,7 +2397,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
             // user's server of the same name
             let (server, inactive) = match used.mcp_servers.get(name) {
                 Some(server) => (server, None),
-                None => (server, Some("project file not accepted")),
+                None => (server, Some(PROJECT_NOT_ACCEPTED)),
             };
             info = info.extend(mcp_server_info(name, server, &all_tools.mcp, inactive));
         }
