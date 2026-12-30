@@ -48,6 +48,7 @@ A long paste on a line that starts with `:` appears in ZSH and Bash as `[Pasted 
 - The Rust code alone knows the limits and the form of the placeholder, so all inputs stay the same.
 - Rejected for the history of Bash: a default for `HISTTIMEFORMAT`. In tests with Bash 4.4 and 5.2 it helped only if the history file already started with a timestamp.
 - ZSH saves the history with `print -rs`. Without `-r` it changes backslashes, so pasted code came back damaged.
+- Found in the trial, older than this change: in ZSH the up arrow skipped the prompt that was just sent, because `print -s` does not move the editor to the new end of the history. `forge-accept-line` now sets `HISTNO`.
 - The command is read from the visible line, so a pasted text never chooses the action.
 
 ## Potential Risks and Mitigations

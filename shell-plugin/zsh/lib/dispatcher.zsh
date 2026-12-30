@@ -115,6 +115,13 @@ function forge-accept-line() {
     # complete text of long pastes. The screen keeps their placeholders.
     _forge_expand_pastes "$original_buffer"
     print -rs -- "$REPLY"
+
+    # `print -s` does not move the editor to the new end of the history, so the
+    # up arrow would skip this entry. Without its old text, a recalled and
+    # changed entry would stay changed. The move sets BUFFER.
+    BUFFER="${history[$HISTNO]}"
+    HISTNO=$HISTCMD
+    BUFFER="$original_buffer"
     
     CURSOR=${#BUFFER}
     zle -R

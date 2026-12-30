@@ -869,6 +869,9 @@ function forge-accept-line() {
     fi
     _forge_expand_pastes "$original_buffer"
     print -rs -- "$REPLY"
+    BUFFER="${history[$HISTNO]}"
+    HISTNO=$HISTCMD
+    BUFFER="$original_buffer"
     CURSOR=${#BUFFER}
     zle -R
     case "$user_action" in

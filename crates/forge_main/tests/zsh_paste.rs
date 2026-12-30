@@ -245,6 +245,29 @@ fn test_history_has_the_complete_paste_in_a_new_shell() {
 }
 
 #[test]
+fn test_up_arrow_recalls_the_last_prompt() {
+    let Some(mut fixture) = Terminal::new("") else {
+        return;
+    };
+    let text = long_text("one");
+    fixture.run(&format!(": see {} end", paste(&text)));
+    fixture.run("\x1b[A");
+    fixture.run(": short");
+    fixture.run("\x1b[A edited");
+    // The entry that was recalled and changed has its old text again
+    fixture.run("\x1b[A\x1b[A");
+    let actual = fixture.prompts();
+    let expected = vec![
+        format!("see {text} end"),
+        format!("see {text} end"),
+        "short".to_string(),
+        "short edited".to_string(),
+        "short".to_string(),
+    ];
+    assert_eq!(actual, expected);
+}
+
+#[test]
 fn test_editor_opens_the_complete_paste() {
     let Some(mut fixture) = Terminal::new("cat \"$1\" >>\"$HOME/edited\"; exit 1") else {
         return;
