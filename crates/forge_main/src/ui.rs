@@ -281,6 +281,26 @@ fn mcp_server_rows(config: &forge_domain::McpConfig, remote: bool) -> Vec<Select
     rows
 }
 
+/// Lists what the removal of a worktree loses, short enough to stay visible
+/// above the question. The question covers the full list printed before it.
+///
+/// # Arguments
+/// * `title` - The first line
+/// * `lines` - What is lost
+/// * `height` - The number of lines of the terminal
+fn losses_on_screen(title: &str, lines: &[String], height: usize) -> String {
+    // The title, the count of the others, an empty line and the question
+    let visible = height.saturating_sub(6).max(1).min(lines.len());
+    let mut text = [&[title.to_string()], &lines[..visible]].concat();
+    if visible < lines.len() {
+        text.push(format!(
+            "  … and {} more, answer no to see the full list",
+            lines.len() - visible
+        ));
+    }
+    text.join("\n")
+}
+
 /// Describes the active worktree of a conversation and the other worktrees of
 /// the repository.
 ///
@@ -2199,18 +2219,23 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
         while let WorktreeRemoval::Refused(losses) =
             self.api.remove_worktree(id, &confirmed).await?
         {
-            self.writeln_title(TitleFormat::warning(format!(
-                "Removing {} loses this:",
-                worktree.path.display()
-            )))?;
-            for line in losses.lines() {
-                self.writeln(format!("  {}", escape_control_characters(&line)))?;
+            let title = format!("Removing {} loses this:", worktree.path.display());
+            let lines: Vec<_> = losses
+                .lines()
+                .iter()
+                .map(|line| format!("  {}", escape_control_characters(line)))
+                .collect();
+            self.writeln_title(TitleFormat::warning(&title))?;
+            for line in &lines {
+                self.writeln(line)?;
             }
             anyhow::ensure!(
                 std::io::stdin().is_terminal() && std::io::stderr().is_terminal(),
                 "The worktree is kept, because nobody can confirm this without a terminal"
             );
+            let height = terminal_size::terminal_size().map_or(24, |(_, height)| height.0);
             let answer = ForgeWidget::confirm("Remove the worktree anyway?")
+                .with_description(losses_on_screen(&title, &lines, height.into()))
                 .with_default(false)
                 .prompt()?;
             if answer != Some(true) {
@@ -5923,6 +5948,19 @@ mod tests {
         let actual = mcp_server_rows(&fixture, true);
 
         let expected = vec![];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_losses_on_screen_fit_the_terminal() {
+        let fixture: Vec<_> = (1..=4).map(|number| format!("  ?? {number}")).collect();
+
+        let actual = [24, 8].map(|height| losses_on_screen("Lost:", &fixture, height));
+
+        let expected = [
+            "Lost:\n  ?? 1\n  ?? 2\n  ?? 3\n  ?? 4",
+            "Lost:\n  ?? 1\n  ?? 2\n  … and 2 more, answer no to see the full list",
+        ];
         assert_eq!(actual, expected);
     }
 
