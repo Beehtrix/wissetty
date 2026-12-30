@@ -119,6 +119,7 @@ pub(crate) async fn call_with_hooks<S: CommandHookService + EnvironmentInfra>(
         }
         call.clone().arguments(tool_input.clone())
     });
+    context.wait_for_input().await;
     let (mut result, is_executed) = match run(changed).await {
         Ok(ToolRun::Executed(output)) => (result.output(Ok(output)), true),
         Ok(ToolRun::Denied(output)) => (result.output(Ok(output)), false),
@@ -227,8 +228,8 @@ mod tests {
     use fake::{Fake, Faker};
     use forge_config::ForgeConfig;
     use forge_domain::{
-        CommandHookFile, CommandHookOutcome, ConfigOperation, Environment, ModelId, ProviderId,
-        Template, UserCommand,
+        CommandHookFile, CommandHookOutcome, ConfigOperation, Environment, MessageQueue, ModelId,
+        ProviderId, Template, UserCommand,
     };
     use pretty_assertions::assert_eq;
     use serde_json::json;
@@ -339,6 +340,34 @@ mod tests {
         let expected = (
             ToolResult::from(shell_call()).output(Ok(ToolOutput::hook_blocked("Not here"))),
             vec!["pre"],
+        );
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn test_tool_waits_for_the_open_input() {
+        let fixture = MockHooks::default();
+        let messages = MessageQueue::new();
+        messages.open_input(|| Some(()));
+        let agent = Agent::new("muse", ProviderId::ANTHROPIC, ModelId::new("model"));
+        let context = ToolCallContext::new(Default::default()).messages(Some(messages.clone()));
+        let shell_call = shell_call();
+        let mut call = std::pin::pin!(call_with_hooks(
+            &fixture,
+            &agent,
+            &context,
+            &shell_call,
+            executed
+        ));
+
+        let is_waiting = futures::poll!(&mut call).is_pending();
+        messages.close_input(None);
+        let result = call.await;
+
+        let actual = (is_waiting, result);
+        let expected = (
+            true,
+            ToolResult::from(shell_call.clone()).output(Ok(ToolOutput::text("files"))),
         );
         assert_eq!(actual, expected);
     }

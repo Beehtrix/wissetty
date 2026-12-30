@@ -173,7 +173,14 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ForgeAp
             .apply(conversation);
         let conversation = SetConversationId.apply(conversation);
 
-        self.launch(conversation, agent, tool_definitions, models, warnings)
+        self.launch(
+            conversation,
+            agent,
+            tool_definitions,
+            models,
+            warnings,
+            chat.messages,
+        )
     }
 
     /// Continues a conversation whose context is already complete. The system
@@ -200,7 +207,7 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ForgeAp
             .as_ref()
             .map(|context| context.tools.clone())
             .unwrap_or_default();
-        self.launch(conversation, agent, tools, models, Vec::new())
+        self.launch(conversation, agent, tools, models, Vec::new(), None)
     }
 
     /// Runs the agent loop for a prepared conversation in the background and
@@ -212,6 +219,7 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ForgeAp
         tool_definitions: Vec<ToolDefinition>,
         models: Vec<Model>,
         warnings: Vec<String>,
+        messages: Option<MessageQueue>,
     ) -> Result<MpscStream<Result<ChatResponse, anyhow::Error>>> {
         let services = self.services.clone();
         let environment = services.get_environment();
@@ -258,7 +266,8 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ForgeAp
         .tool_definitions(tool_definitions)
         .models(models)
         .hook(Arc::new(hook))
-        .is_subagent(self.is_subagent);
+        .is_subagent(self.is_subagent)
+        .messages(messages);
 
         // Create and return the stream
         let stream = MpscStream::spawn(

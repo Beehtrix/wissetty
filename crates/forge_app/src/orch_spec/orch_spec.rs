@@ -1,14 +1,14 @@
 use forge_domain::{
-    ChatCompletionMessage, ChatResponse, ChatResponseContent, CommandHookEvent, CommandHookOutcome,
-    Compact, Content, Context, ContextMessage, EventValue, FinishReason, Image, InputModality,
-    InterruptionReason, Metrics, Model, ModelId, ProviderId, ReasoningConfig, Role, Todo,
-    TodoStatus, TokenCount, ToolCallArguments, ToolCallFull, ToolCallId, ToolCatalog, ToolOutput,
-    ToolResult, Usage,
+    Attachment, AttachmentContent, ChatCompletionMessage, ChatResponse, ChatResponseContent,
+    CommandHookEvent, CommandHookOutcome, Compact, Content, Context, ContextMessage, EventValue,
+    FileInfo, FinishReason, Image, InputModality, InterruptionReason, Metrics, Model, ModelId,
+    ProviderId, ReasoningConfig, Role, Todo, TodoStatus, TokenCount, ToolCallArguments,
+    ToolCallFull, ToolCallId, ToolCatalog, ToolOutput, ToolResult, Usage,
 };
 use pretty_assertions::assert_eq;
 use serde_json::json;
 
-use crate::orch_spec::orch_runner::TestContext;
+use crate::orch_spec::orch_runner::{MessageMoment, TestContext};
 
 #[tokio::test]
 async fn test_history_is_saved() {
@@ -227,7 +227,8 @@ async fn test_large_tool_results_are_compacted_before_the_next_request() {
     let done = ChatCompletionMessage::assistant("Done").finish_reason(FinishReason::Stop);
     let mut fixture = TestContext::default()
         .mock_tool_call_responses(results.collect::<Vec<_>>())
-        .mock_assistant_responses(answers.chain([done]).collect::<Vec<_>>());
+        .mock_assistant_responses(answers.chain([done]).collect::<Vec<_>>())
+        .mock_messages(vec![(MessageMoment::ToolCall, "Use tabs")]);
     fixture.agent = fixture.agent.compact(
         Compact::new()
             .token_threshold(80_000_usize)
@@ -246,6 +247,9 @@ async fn test_large_tool_results_are_compacted_before_the_next_request() {
         .collect();
     let expected = vec![0, 1, 2, 2];
     assert_eq!(actual, expected);
+
+    // A message that arrives before the compaction is not lost
+    assert_eq!(delivery(&fixture).request, Some(4));
 
     // The interface shows the size after the compaction
     let shown = fixture
@@ -1250,5 +1254,190 @@ async fn test_stop_hook_does_not_run_for_a_subagent() {
 
     let actual = requests_and_stop_hooks(&fixture);
     let expected = (1, vec![]);
+    assert_eq!(actual, expected);
+}
+
+/// Creates a turn with one tool call and enough complete answers after it.
+fn message_fixture(moment: MessageMoment) -> TestContext {
+    let call = ToolCallFull::new("fs_read").arguments(json!({"path": "test.txt"}));
+    let result = ToolResult::new("fs_read").output(Ok(ToolOutput::text("file content")));
+    let answer =
+        ChatCompletionMessage::assistant(Content::full("Done")).finish_reason(FinishReason::Stop);
+    TestContext::default()
+        .mock_tool_call_responses(vec![(call.clone(), result)])
+        .mock_assistant_responses(vec![
+            ChatCompletionMessage::assistant("Reading").tool_calls(vec![call.into()]),
+            answer.clone(),
+            answer,
+        ])
+        .mock_messages(vec![(moment, "Use tabs")])
+}
+
+/// What became of a message that the user sent during the turn
+#[derive(Debug, PartialEq)]
+struct Delivery {
+    /// Number of the first request with the message
+    request: Option<usize>,
+    /// Number of all requests
+    requests: usize,
+    stop_hooks: usize,
+    titles: Vec<String>,
+    undelivered: Vec<String>,
+}
+
+fn delivery(ctx: &TestContext) -> Delivery {
+    let is_delivered = |request: &Context| {
+        request.messages.iter().any(|message| {
+            message.has_role(Role::User)
+                && message
+                    .content()
+                    .is_some_and(|content| content.contains("Use tabs"))
+        })
+    };
+    let (requests, stop_hooks) = requests_and_stop_hooks(ctx);
+    let titles = ctx
+        .output
+        .chat_responses
+        .iter()
+        .flatten()
+        .filter_map(|response| match response {
+            ChatResponse::TaskMessage { content: ChatResponseContent::ToolInput(title) } => {
+                Some(title.title.clone())
+            }
+            _ => None,
+        })
+        .collect();
+    Delivery {
+        request: ctx
+            .output
+            .requests
+            .iter()
+            .position(is_delivered)
+            .map(|index| index + 1),
+        requests,
+        stop_hooks: stop_hooks.len(),
+        titles,
+        undelivered: ctx.output.undelivered_messages.clone(),
+    }
+}
+
+#[tokio::test]
+async fn test_message_during_a_tool_call_is_in_the_next_request() {
+    let mut fixture = message_fixture(MessageMoment::ToolCall);
+
+    fixture.run("Fix it").await.unwrap();
+
+    let actual = delivery(&fixture);
+    let expected = Delivery {
+        request: Some(2),
+        requests: 2,
+        stop_hooks: 1,
+        titles: vec!["Delivered".to_string()],
+        undelivered: vec![],
+    };
+    assert_eq!(actual, expected);
+}
+
+#[tokio::test]
+async fn test_message_during_the_stop_hooks_continues_the_turn() {
+    let mut fixture = message_fixture(MessageMoment::StopHook);
+
+    fixture.run("Fix it").await.unwrap();
+
+    let actual = delivery(&fixture);
+    let expected = Delivery {
+        request: Some(3),
+        requests: 3,
+        stop_hooks: 2,
+        titles: vec!["Delivered".to_string()],
+        undelivered: vec![],
+    };
+    assert_eq!(actual, expected);
+}
+
+#[tokio::test]
+async fn test_blocked_message_is_shown_and_does_not_continue_the_turn() {
+    let mut fixture = message_fixture(MessageMoment::StopHook)
+        .mock_prompt_hooks(vec![CommandHookOutcome::default().block("No tabs")]);
+
+    fixture.run("Fix it").await.unwrap();
+
+    let actual = delivery(&fixture);
+    let expected = Delivery {
+        request: None,
+        requests: 2,
+        stop_hooks: 1,
+        titles: vec!["Message blocked by hook".to_string()],
+        undelivered: vec![],
+    };
+    assert_eq!(actual, expected);
+}
+
+#[tokio::test]
+async fn test_message_at_the_request_limit_is_not_delivered() {
+    let mut fixture = message_fixture(MessageMoment::ToolCall);
+    fixture.agent = fixture.agent.max_requests_per_turn(1usize);
+
+    fixture.run("Fix it").await.unwrap();
+
+    let actual = delivery(&fixture);
+    let expected = Delivery {
+        request: None,
+        requests: 1,
+        stop_hooks: 0,
+        titles: vec![],
+        undelivered: vec!["Use tabs".to_string()],
+    };
+    assert_eq!(actual, expected);
+}
+
+#[tokio::test]
+async fn test_messages_follow_the_tool_result_in_order_with_hook_text_and_files() {
+    let file = Attachment {
+        path: "notes.txt".to_string(),
+        content: AttachmentContent::FileContent {
+            content: "1:my notes".to_string(),
+            info: FileInfo::new(1, 1, 1, "hash".to_string()),
+        },
+    };
+    let mut fixture = message_fixture(MessageMoment::ToolCall)
+        .mock_messages(vec![
+            (MessageMoment::ToolCall, "Use tabs"),
+            (MessageMoment::ToolCall, "Skip the docs"),
+        ])
+        .mock_prompt_hooks(vec![CommandHookOutcome::default().context("Branch: main")])
+        .attachments(vec![file]);
+
+    fixture.run("Fix it").await.unwrap();
+
+    let texts = [
+        "Fix it",
+        "file content",
+        "Use tabs",
+        "Branch: main",
+        "Skip the docs",
+        "my notes",
+    ];
+    let request = fixture.output.requests.get(1).unwrap();
+    let actual: Vec<_> = request
+        .messages
+        .iter()
+        .skip_while(|message| !message.has_role(Role::User))
+        .filter_map(|message| match &**message {
+            ContextMessage::Tool(result) => result.output.as_str().map(ToString::to_string),
+            message => message.content().map(ToString::to_string),
+        })
+        .filter_map(|content| texts.iter().find(|text| content.contains(**text)))
+        .collect();
+    let expected = vec![
+        &"Fix it",
+        &"my notes",
+        &"file content",
+        &"Use tabs",
+        &"Branch: main",
+        &"my notes",
+        &"Skip the docs",
+        &"my notes",
+    ];
     assert_eq!(actual, expected);
 }
