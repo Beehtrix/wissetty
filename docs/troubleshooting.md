@@ -66,6 +66,8 @@ wissetty mcp reload
 - **A project server is ignored:** the project's `.mcp.json` was rejected, or not accepted yet. Without a terminal Wissetty cannot ask. See [Trust a project server](mcp.md#trust-a-project-server).
 - **A local server does not start:** run its `command` with its `args` in the terminal and read the error.
 - **A remote server refuses access:** sign in again with `wissetty mcp logout <name>` and `wissetty mcp login <name>`. If a header uses `{{env.NAME}}`, check that the variable is set.
+- **The browser cannot connect to `127.0.0.1` or `localhost` after an MCP login:** Wissetty runs on another computer, for example over SSH. Forward the port, see [Authenticate with OAuth](mcp.md#authenticate-with-oauth).
+- **The provider rejects the redirect URI of an MCP login, such as `AADSTS50011` from Microsoft Entra ID:** set [`redirectUri`](mcp.md#authenticate-with-oauth) to the address exactly as it is registered. `localhost` and `127.0.0.1` can count as different addresses.
 - **`MCP handshake with protocol version … failed`:** the server may need another version. Set its [`protocolVersion`](mcp.md#set-the-protocol-version), then run `wissetty mcp reload`.
 - **`Connecting to the MCP server took longer than …`:** the server starts slowly, for example because it is downloaded first. Raise its [`connectTimeout`](mcp.md#connect-local-and-remote-servers).
 - **A tool needs a long time:** raise the `timeout` of its server.
