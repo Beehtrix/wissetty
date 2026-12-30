@@ -233,6 +233,18 @@ fn format_mcp_headers(server: &forge_domain::McpServerConfig) -> Option<String> 
     }
 }
 
+fn mcp_not_found(name: &str, config: &forge_domain::McpConfig) -> String {
+    let names = config.server_names();
+    if names.is_empty() {
+        format!("MCP server '{name}' not found. No servers are configured.")
+    } else {
+        format!(
+            "MCP server '{name}' not found. Configured servers: {}.",
+            names.join(", ")
+        )
+    }
+}
+
 pub struct UI<A: ConsoleWriter, F: Fn(ForgeConfig) -> Result<A>> {
     markdown: MarkdownFormat,
     state: UIState,
@@ -858,14 +870,17 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                     self.on_show_mcp_servers(mcp_command.porcelain).await?;
                 }
                 McpCommand::Remove(rm) => {
-                    let name = forge_api::ServerName::from(rm.name);
                     let scope: forge_domain::Scope = rm.scope.into();
 
                     // Read only the scope-specific config (not merged)
                     let mut scope_config = self.api.read_mcp_config(Some(&scope)).await?;
 
-                    // Remove the server from scope-specific config only
-                    scope_config.mcp_servers.remove(&name);
+                    // The exact name only: a case-only match could delete a
+                    // server the typed name points to in another scope
+                    let name = forge_api::ServerName::from(rm.name);
+                    if scope_config.mcp_servers.remove(&name).is_none() {
+                        anyhow::bail!(mcp_not_found(name.as_str(), &scope_config));
+                    }
 
                     // Write back to the specific scope only
                     self.api.write_mcp_config(&scope, &scope_config).await?;
@@ -873,12 +888,10 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                     self.writeln_title(TitleFormat::info(format!("Removed server: {name}")))?;
                 }
                 McpCommand::Show(val) => {
-                    let name = forge_api::ServerName::from(val.name);
                     let config = self.api.read_mcp_config(None).await?;
-                    let server = config
-                        .mcp_servers
-                        .get(&name)
-                        .ok_or(anyhow::anyhow!("Server not found"))?;
+                    let (name, server) = config
+                        .find_server(&val.name)
+                        .ok_or_else(|| anyhow::anyhow!(mcp_not_found(&val.name, &config)))?;
 
                     // Get MCP servers to check for failures
                     let tools = self.api.get_tools().await?;
@@ -1239,17 +1252,18 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
     /// Uses the API layer which delegates to rmcp's OAuth state machine
     /// for metadata discovery, dynamic registration, PKCE, and token exchange.
     async fn handle_mcp_login(&mut self, name: &str) -> anyhow::Result<()> {
-        let server_name = forge_api::ServerName::from(name.to_string());
         let config = self.api.read_mcp_config(None).await?;
-        let server = config.mcp_servers.get(&server_name);
+        let server = config.find_server(name);
 
         match server {
-            Some(forge_domain::McpServerConfig::Http(http)) => {
+            Some((matched_name, forge_domain::McpServerConfig::Http(http))) => {
                 // Check auth status first
                 let status = self.api.mcp_auth_status(&http.url).await?;
                 if status == "authenticated" {
+                    // The hint must name the server the way `mcp logout` finds
+                    // it
                     self.writeln_title(TitleFormat::info(
-                        format!("MCP server '{}' is already authenticated. Use 'mcp logout {}' first to re-authenticate.", name, name)
+                        format!("MCP server '{}' is already authenticated. Use 'mcp logout {}' first to re-authenticate.", matched_name, matched_name)
                     ))?;
                     return Ok(());
                 }
@@ -1293,10 +1307,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                 )))?;
             }
             None => {
-                self.writeln_title(TitleFormat::error(format!(
-                    "MCP server '{}' not found. Use 'mcp list' to see available servers.",
-                    name
-                )))?;
+                self.writeln_title(TitleFormat::error(mcp_not_found(name, &config)))?;
             }
         }
         Ok(())
@@ -1308,16 +1319,24 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
     /// or all servers if "all" is specified.
     /// Automatically reloads MCPs after logout to reflect auth state change.
     async fn handle_mcp_logout(&mut self, name: &str) -> anyhow::Result<()> {
-        if name == "all" {
+        let config = self.api.read_mcp_config(None).await?;
+
+        // A server named "all" or a case variant of it wins over the bulk
+        // logout
+        let is_all = name == "all"
+            && !config
+                .mcp_servers
+                .keys()
+                .any(|key| key.as_str().to_lowercase() == "all");
+
+        if is_all {
             self.api.mcp_logout(None).await?;
             self.writeln_title(TitleFormat::info("Removed all MCP OAuth credentials"))?;
         } else {
-            let server_name = forge_api::ServerName::from(name.to_string());
-            let config = self.api.read_mcp_config(None).await?;
-            let server = config.mcp_servers.get(&server_name);
+            let server = config.find_server(name);
 
             match server {
-                Some(forge_domain::McpServerConfig::Http(http)) => {
+                Some((_, forge_domain::McpServerConfig::Http(http))) => {
                     self.api.mcp_logout(Some(&http.url)).await?;
                     self.writeln_title(TitleFormat::info(format!(
                         "Removed OAuth credentials for MCP server '{}'",
@@ -1332,10 +1351,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                     return Ok(());
                 }
                 None => {
-                    self.writeln_title(TitleFormat::error(format!(
-                        "MCP server '{}' not found. Use 'mcp list' to see available servers.",
-                        name
-                    )))?;
+                    self.writeln_title(TitleFormat::error(mcp_not_found(name, &config)))?;
                     return Ok(());
                 }
             }
@@ -2046,7 +2062,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
             };
 
             info = info
-                .add_title(name.to_uppercase())
+                .add_title(name.to_string())
                 .add_key_value("Type", server.server_type())
                 .add_key_value(label, format_mcp_server(&server));
 
@@ -5346,5 +5362,28 @@ mod tests {
         let actual = filter_skills(fixture.clone(), false);
 
         assert_eq!(actual, fixture);
+    }
+
+    #[test]
+    fn test_mcp_not_found_shows_configured_names() {
+        let fixture: forge_domain::McpConfig = serde_json::from_str(
+            r#"{"mcpServers":{"eurocash":{"url":"https://example.com/mcp"}}}"#,
+        )
+        .unwrap();
+
+        let actual = mcp_not_found("EUROCASH", &fixture);
+
+        let expected = "MCP server 'EUROCASH' not found. Configured servers: eurocash.";
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_mcp_not_found_without_servers() {
+        let fixture = forge_domain::McpConfig::default();
+
+        let actual = mcp_not_found("nope", &fixture);
+
+        let expected = "MCP server 'nope' not found. No servers are configured.";
+        assert_eq!(actual, expected);
     }
 }
