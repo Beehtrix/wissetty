@@ -625,6 +625,36 @@ fn output_in_project(
 }
 
 #[test]
+fn test_mcp_list_marks_servers_of_a_project_file_that_is_not_accepted() {
+    let (data, project) = fixture_project_not_accepted().unwrap();
+    let proxy = RecordingProxy::start().unwrap();
+
+    let output = command(&["mcp", "list", "--porcelain"], data.path(), &proxy)
+        .current_dir(project.path())
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let rows: Vec<String> = stdout
+        .lines()
+        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect();
+    let actual = (output.status.code(), rows);
+    let expected = (
+        Some(0),
+        vec![
+            "ID TYPE URL STATUS".to_string(),
+            "all HTTP http://project.example/mcp inactive (project file not accepted)".to_string(),
+            "demo HTTP http://user.example/mcp".to_string(),
+            "other HTTP http://project.example/mcp inactive (project file not accepted)"
+                .to_string(),
+        ],
+    );
+    assert_eq!(actual, expected);
+}
+
+#[test]
 fn test_mcp_login_ignores_a_project_file_that_is_not_accepted() {
     let (data, project) = fixture_project_not_accepted().unwrap();
     let proxy = RecordingProxy::start().unwrap();

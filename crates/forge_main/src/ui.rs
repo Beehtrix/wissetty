@@ -281,10 +281,15 @@ fn mcp_server_rows(config: &forge_domain::McpConfig, remote: bool) -> Vec<Select
 
 /// Describes the settings of an MCP server and its tools. The values of
 /// environment variables and headers are hidden.
+///
+/// # Arguments
+/// * `inactive` - Why the server is not used, for a reason that is not in its
+///   settings
 fn mcp_server_info(
     name: &forge_api::ServerName,
     server: &forge_domain::McpServerConfig,
     all_tools: &forge_domain::McpServers,
+    inactive: Option<&str>,
 ) -> Info {
     let label = match server {
         forge_domain::McpServerConfig::Stdio(_) => "Command",
@@ -300,7 +305,9 @@ fn mcp_server_info(
         info = info.add_key_value("Headers", headers);
     }
 
-    if server.is_disabled() {
+    if let Some(reason) = inactive {
+        info = info.add_key_value("Status", format!("inactive ({reason})"));
+    } else if server.is_disabled() {
         info = info.add_key_value("Status", status::NO);
     }
 
@@ -2212,7 +2219,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
 
         // Get MCP servers to check for failures
         let tools = self.api.get_tools().await?;
-        self.writeln(mcp_server_info(&name, server, &tools.mcp))?;
+        self.writeln(mcp_server_info(&name, server, &tools.mcp, None))?;
 
         // Display error if the server failed to initialize
         if let Some(error) = tools.mcp.get_failures().get(&name) {
@@ -2297,7 +2304,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
     async fn on_show_mcp_servers(&mut self, porcelain: bool) -> anyhow::Result<()> {
         // A running spinner would cover the question about the project file
         self.spinner.stop(None)?;
-        self.api.init_mcp().await?;
+        let used = self.api.read_trusted_mcp_config().await?;
 
         let mcp_servers = self.api.read_mcp_config(None).await?;
         if !porcelain && mcp_servers.mcp_servers.is_empty() {
@@ -2310,7 +2317,13 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
         let mut info = Info::new();
 
         for (name, server) in &mcp_servers.mcp_servers {
-            info = info.extend(mcp_server_info(name, server, &all_tools.mcp));
+            // A project file that is not accepted does not replace the
+            // user's server of the same name
+            let (server, inactive) = match used.mcp_servers.get(name) {
+                Some(server) => (server, None),
+                None => (server, Some("project file not accepted")),
+            };
+            info = info.extend(mcp_server_info(name, server, &all_tools.mcp, inactive));
         }
 
         if porcelain {
@@ -5720,10 +5733,33 @@ mod tests {
         let actual = fixture
             .mcp_servers
             .iter()
-            .map(|(name, server)| mcp_server_info(name, server, &Default::default()).to_string())
+            .map(|(name, server)| {
+                mcp_server_info(name, server, &Default::default(), None).to_string()
+            })
             .collect::<String>();
 
         insta::assert_snapshot!(strip_ansi_escapes::strip_str(actual));
+    }
+
+    #[test]
+    fn test_mcp_server_info_shows_one_status_for_an_inactive_server() {
+        let fixture: forge_domain::McpServerConfig =
+            serde_json::from_str(r#"{"command": "npx", "disable": true}"#).unwrap();
+
+        let info = mcp_server_info(
+            &"build".to_string().into(),
+            &fixture,
+            &Default::default(),
+            Some("project file not accepted"),
+        );
+        let actual: Vec<String> = strip_ansi_escapes::strip_str(info.to_string())
+            .lines()
+            .filter(|line| line.contains("status"))
+            .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+            .collect();
+
+        let expected = vec!["status inactive (project file not accepted)".to_string()];
+        assert_eq!(actual, expected);
     }
 
     #[test]

@@ -162,6 +162,8 @@ wissetty mcp remove --scope user <name>    # from the user file
 
 `mcp remove` changes only the file of the chosen scope. If the server is not in that file, the command fails and changes nothing. The error names the scope and says when the server is in the other file.
 
+`mcp list` shows the servers of a project file that is not [accepted](#trust-a-project-server) with the status `inactive (project file not accepted)`. If your own server has the same name, the list shows yours, because Wissetty uses it.
+
 `mcp list` needs a default model. Tool lists are stored when all servers are done, including which servers failed. Run `mcp reload` after a server has got new tools or works again.
 
 `mcp show`, `mcp login` and `mcp logout` match the server name ignoring case, so the name `mcp list` shows also works as its argument. For `mcp login` and `mcp logout`, a server from the project file must be [accepted](#trust-a-project-server) first. `mcp remove` needs the name exactly as written, because it edits a single file only. When a name matches no server, the error lists the configured names.
