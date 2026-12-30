@@ -63,6 +63,17 @@ impl ActiveWorktree {
             copied: Vec::new(),
         }
     }
+
+    /// Returns the rules for an agent that works in this worktree, for its
+    /// system prompt.
+    pub fn rules(&self) -> String {
+        format!(
+            "You work in your own git worktree {} on the branch `{}`. Relative paths, searches and commands without a directory use it. The session runs in the main directory {}. You can read files there, but do not change anything in it, also not with a shell command.",
+            self.path.display(),
+            self.branch,
+            self.main_dir.display()
+        )
+    }
 }
 
 /// What a new worktree is made from.

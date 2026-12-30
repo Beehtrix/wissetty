@@ -4,8 +4,8 @@ use derive_setters::Setters;
 use tokio::sync::Notify;
 
 use crate::{
-    ActiveWorktree, ArcSender, ChatResponse, Context, ConversationId, MessageQueue, Metrics,
-    TitleFormat, Todo, TodoItem, ToolCallFull,
+    ActiveWorktree, ArcSender, ChatResponse, Context, ConversationId, Environment, MessageQueue,
+    Metrics, TitleFormat, Todo, TodoItem, ToolCallFull,
 };
 
 /// Provides additional context for tool calls.
@@ -68,6 +68,22 @@ impl ToolCallContext {
     /// Returns an error if the metrics lock cannot be acquired.
     pub fn active_worktree(&self) -> anyhow::Result<Option<ActiveWorktree>> {
         self.with_metrics(|metrics| metrics.worktree.clone())
+    }
+
+    /// Returns `environment` with the directory in which the agent works as its
+    /// current directory: the active worktree, or else the one it already has.
+    ///
+    /// # Arguments
+    ///
+    /// * `environment` - The environment of the session
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the metrics lock cannot be acquired.
+    pub fn working_environment(&self, environment: Environment) -> anyhow::Result<Environment> {
+        let session = environment.cwd.clone();
+        let cwd = self.with_metrics(|metrics| metrics.working_directory(session))?;
+        Ok(environment.cwd(cwd))
     }
 
     /// Waits until the user has finished the message they are writing, so that

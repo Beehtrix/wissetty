@@ -321,7 +321,15 @@ pub trait TemplateService: Send + Sync {
 
 #[async_trait::async_trait]
 pub trait AttachmentService {
-    async fn attachments(&self, url: &str) -> anyhow::Result<Vec<Attachment>>;
+    /// Reads the files and directories that a message names with `@[path]`.
+    ///
+    /// # Arguments
+    /// * `url` - The message
+    /// * `directory` - The directory to which relative paths refer
+    ///
+    /// # Errors
+    /// Fails when a path does not exist or cannot be read
+    async fn attachments(&self, url: &str, directory: &Path) -> anyhow::Result<Vec<Attachment>>;
 }
 
 #[async_trait::async_trait]
@@ -351,12 +359,19 @@ pub trait FsWriteService: Send + Sync {
 
 #[async_trait::async_trait]
 pub trait PlanCreateService: Send + Sync {
-    /// Create a plan file with the specified name and version.
+    /// Creates a plan file.
+    ///
+    /// # Arguments
+    /// * `plan_name` - Name of the plan, a part of the file name
+    /// * `version` - Version of the plan, such as `v1`
+    /// * `content` - Text of the plan
+    /// * `directory` - Directory of the plans
     async fn create_plan(
         &self,
         plan_name: String,
         version: String,
         content: String,
+        directory: PathBuf,
     ) -> anyhow::Result<PlanCreateOutput>;
 }
 
@@ -899,8 +914,8 @@ impl<I: Services> TemplateService for I {
 
 #[async_trait::async_trait]
 impl<I: Services> AttachmentService for I {
-    async fn attachments(&self, url: &str) -> anyhow::Result<Vec<Attachment>> {
-        self.attachment_service().attachments(url).await
+    async fn attachments(&self, url: &str, directory: &Path) -> anyhow::Result<Vec<Attachment>> {
+        self.attachment_service().attachments(url, directory).await
     }
 }
 
@@ -936,9 +951,10 @@ impl<I: Services> PlanCreateService for I {
         plan_name: String,
         version: String,
         content: String,
+        directory: PathBuf,
     ) -> anyhow::Result<PlanCreateOutput> {
         self.plan_create_service()
-            .create_plan(plan_name, version, content)
+            .create_plan(plan_name, version, content, directory)
             .await
     }
 }

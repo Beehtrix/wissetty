@@ -321,7 +321,11 @@ impl TemplateService for Runner {
 
 #[async_trait::async_trait]
 impl AttachmentService for Runner {
-    async fn attachments(&self, _url: &str) -> anyhow::Result<Vec<forge_domain::Attachment>> {
+    async fn attachments(
+        &self,
+        _url: &str,
+        _directory: &std::path::Path,
+    ) -> anyhow::Result<Vec<forge_domain::Attachment>> {
         Ok(self.attachments.clone())
     }
 }

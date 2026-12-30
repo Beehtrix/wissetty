@@ -321,14 +321,12 @@ where
         input: &CommandHookInput,
         json: String,
     ) -> CommandHookOutcome {
+        // Relative paths in the commands refer to the project of the session,
+        // also while the agent works in a worktree
+        let directory = self.infra.get_environment().cwd;
         let output = self
             .infra
-            .execute_command_with_input(
-                hook.command().to_string(),
-                input.cwd.clone(),
-                json,
-                hook.timeout(),
-            )
+            .execute_command_with_input(hook.command().to_string(), directory, json, hook.timeout())
             .await;
         match output {
             Ok(output) => hook.read_output(

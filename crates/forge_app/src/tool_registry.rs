@@ -262,13 +262,26 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> ToolReg
                 return Ok(ToolRun::Executed(ToolOutput::from(outputs.into_iter())));
             }
 
-            let env = self.services.get_environment();
-            let operation = tool_input.to_policy_operation(env.cwd.clone());
             let changed = changed.map(ToolCatalog::try_from).transpose()?;
+            let session_env = self.services.get_environment();
+            let in_worktree = context.active_worktree()?.is_some()
+                && !matches!(tool_input, ToolCatalog::Worktree(_));
+            let (env, tool_input, changed) = if in_worktree {
+                let env = context.working_environment(session_env)?;
+                let tool_input = tool_input.resolve_paths(&env.cwd);
+                let changed = changed.map(|changed| changed.resolve_paths(&env.cwd));
+                (env, tool_input, changed)
+            } else {
+                (session_env, tool_input, changed)
+            };
+            let operation = tool_input.to_policy_operation(env.cwd.clone());
             let changed_operation = changed
                 .as_ref()
                 .and_then(|changed| changed.to_policy_operation(env.cwd.clone()));
             let tool_input = changed.unwrap_or(tool_input);
+            // Before the permission check, so that the user is not asked about
+            // a call that is refused anyway
+            self.tool_executor.check_worktree(&tool_input, context)?;
 
             if let Some(content) = tool_input.to_content(&env) {
                 context.send(content).await?;

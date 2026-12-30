@@ -697,7 +697,9 @@ impl<S: AgentService + EnvironmentInfra<Config = forge_config::ForgeConfig>> Orc
             .services
             .run_stop_hooks(CommandHookInput::new(
                 self.conversation.id,
-                self.services.get_environment().cwd,
+                self.conversation
+                    .metrics
+                    .working_directory(self.services.get_environment().cwd),
                 self.agent.id.clone(),
                 CommandHookEvent::Stop {
                     stop_hook_active: continuations > 0,

@@ -111,6 +111,8 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> AgentEx
         )
         .await?;
 
+        // The subagent works where its caller works
+        let worktree = ctx.active_worktree()?;
         // Reuse existing conversation if provided, otherwise create a new one
         let conversation = if let Some(conversation_id) = conversation_id {
             let conversation = self
@@ -120,15 +122,22 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> AgentEx
                 .await?
                 .ok_or(Error::ConversationNotFound { id: conversation_id })?;
             ensure_resumable(&conversation)?;
+            self.services
+                .conversation_service()
+                .modify_conversation(&conversation_id, |conversation| {
+                    conversation.metrics.change_worktree(worktree)
+                })
+                .await?;
             conversation
         } else {
             // Create context with agent initiator since it's spawned by a
             // parent agent This is crucial for GitHub Copilot
             // billing optimization
             let context = forge_domain::Context::default().initiator("agent".to_string());
-            let conversation = Conversation::generate()
+            let mut conversation = Conversation::generate()
                 .title(task.clone())
                 .context(context.clone());
+            conversation.metrics.worktree = worktree;
             self.services
                 .conversation_service()
                 .upsert_conversation(conversation.clone())
@@ -192,7 +201,8 @@ impl<S: Services + EnvironmentInfra<Config = forge_config::ForgeConfig>> AgentEx
             .await?;
 
         let files_accessed = ctx.with_metrics(|metrics| metrics.files_accessed.clone())?;
-        let conversation = fork_conversation(source, files_accessed, &agent.model, &task);
+        let mut conversation = fork_conversation(source, files_accessed, &agent.model, &task);
+        conversation.metrics.worktree = ctx.active_worktree()?;
         let conversation_id = conversation.id;
         self.services
             .conversation_service()

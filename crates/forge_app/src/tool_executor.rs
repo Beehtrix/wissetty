@@ -135,6 +135,37 @@ impl<
         context.with_metrics(|metrics| metrics.worktree = Some(worktree.clone()))
     }
 
+    /// Refuses a call that would change the main directory while the agent works
+    /// in a worktree, and any change while that worktree is missing.
+    ///
+    /// # Arguments
+    /// * `tool_input` - The call, with absolute paths
+    /// * `context` - The context with the active worktree
+    ///
+    /// # Errors
+    /// Returns an error that tells the agent why the call was refused
+    pub fn check_worktree(
+        &self,
+        tool_input: &ToolCatalog,
+        context: &ToolCallContext,
+    ) -> anyhow::Result<()> {
+        let Some(worktree) = context.active_worktree()? else {
+            return Ok(());
+        };
+        if let Some(path) = tool_input.changed_path() {
+            return self.services.check_worktree(&worktree, Some(path));
+        }
+        match tool_input {
+            ToolCatalog::Plan(_) => {
+                let env = context.working_environment(self.services.get_environment())?;
+                self.services
+                    .check_worktree(&worktree, Some(&env.plans_path()))
+            }
+            ToolCatalog::Shell(_) => self.services.check_worktree(&worktree, None),
+            _ => Ok(()),
+        }
+    }
+
     async fn dump_operation(&self, operation: &ToolOperation) -> anyhow::Result<TempContentFiles> {
         match operation {
             ToolOperation::NetFetch { input: _, output } => {
@@ -356,6 +387,9 @@ impl<
                         input.plan_name.clone(),
                         input.version.clone(),
                         input.content.clone(),
+                        context
+                            .working_environment(self.services.get_environment())?
+                            .plans_path(),
                     )
                     .await?;
                 (input, output).into()
@@ -387,7 +421,7 @@ impl<
         context: &ToolCallContext,
     ) -> anyhow::Result<ToolOutput> {
         let tool_kind = tool_input.kind();
-        let env = self.services.get_environment();
+        let env = context.working_environment(self.services.get_environment())?;
         let config = self.services.get_config()?;
 
         // Enforce read-before-edit for patch operations

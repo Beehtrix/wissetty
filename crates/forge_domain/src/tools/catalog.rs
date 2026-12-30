@@ -950,6 +950,68 @@ impl ToolCatalog {
         normalize_tool_name(tool_name) == ToolKind::Worktree.name()
     }
 
+    /// Returns the call with every path as an absolute one, and with `cwd` as
+    /// the directory of a search or command that names none.
+    ///
+    /// # Arguments
+    /// * `cwd` - The directory in which the agent works
+    pub fn resolve_paths(mut self, cwd: &Path) -> Self {
+        let absolute = |path: &str| {
+            crate::policies::absolute_path(Path::new(path), cwd)
+                .display()
+                .to_string()
+        };
+        match &mut self {
+            ToolCatalog::Read(input) => input.file_path = absolute(&input.file_path),
+            ToolCatalog::Write(input) => input.file_path = absolute(&input.file_path),
+            ToolCatalog::Patch(input) => input.file_path = absolute(&input.file_path),
+            ToolCatalog::MultiPatch(input) => input.file_path = absolute(&input.file_path),
+            ToolCatalog::Remove(input) => input.path = absolute(&input.path),
+            ToolCatalog::Undo(input) => input.path = absolute(&input.path),
+            ToolCatalog::FsSearch(input) => {
+                input.path = Some(absolute(input.path.as_deref().unwrap_or(".")))
+            }
+            ToolCatalog::Shell(input) => {
+                let dir = input.cwd.take().unwrap_or_default();
+                input.cwd = Some(crate::policies::absolute_path(&dir, cwd))
+            }
+            ToolCatalog::Fetch(_)
+            | ToolCatalog::Followup(_)
+            | ToolCatalog::AskUser(_)
+            | ToolCatalog::Worktree(_)
+            | ToolCatalog::Plan(_)
+            | ToolCatalog::Skill(_)
+            | ToolCatalog::TodoWrite(_)
+            | ToolCatalog::TodoRead(_)
+            | ToolCatalog::Task(_) => {}
+        }
+        self
+    }
+
+    /// Returns the path that a file tool changes, as it is in the call. Returns
+    /// None for a tool that changes no file, and for a command.
+    pub fn changed_path(&self) -> Option<&Path> {
+        match self {
+            ToolCatalog::Write(input) => Some(Path::new(&input.file_path)),
+            ToolCatalog::Patch(input) => Some(Path::new(&input.file_path)),
+            ToolCatalog::MultiPatch(input) => Some(Path::new(&input.file_path)),
+            ToolCatalog::Remove(input) => Some(Path::new(&input.path)),
+            ToolCatalog::Undo(input) => Some(Path::new(&input.path)),
+            ToolCatalog::Read(_)
+            | ToolCatalog::FsSearch(_)
+            | ToolCatalog::Shell(_)
+            | ToolCatalog::Fetch(_)
+            | ToolCatalog::Followup(_)
+            | ToolCatalog::AskUser(_)
+            | ToolCatalog::Worktree(_)
+            | ToolCatalog::Plan(_)
+            | ToolCatalog::Skill(_)
+            | ToolCatalog::TodoWrite(_)
+            | ToolCatalog::TodoRead(_)
+            | ToolCatalog::Task(_) => None,
+        }
+    }
+
     /// Convert a tool input to its corresponding domain operation for policy
     /// checking. Returns None for tools that don't require permission
     /// checks.
@@ -1274,7 +1336,7 @@ impl From<ToolCatalog> for ToolCallFull {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     use pretty_assertions::assert_eq;
     use serde_json::json;
@@ -1579,6 +1641,41 @@ mod tests {
             cwd: PathBuf::from("/w/project"),
             message: "Read file: `/w/secrets/key`".to_string(),
         });
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_resolve_paths_uses_the_directory_of_the_agent() {
+        let fixture = [
+            json!({"name": "read", "arguments": {"file_path": "src/a.rs"}}),
+            json!({"name": "write", "arguments": {"file_path": "../app/a.rs", "content": ""}}),
+            json!({"name": "undo", "arguments": {"path": "/app/a.rs"}}),
+            json!({"name": "fs_search", "arguments": {"pattern": "a"}}),
+            json!({"name": "shell", "arguments": {"command": "ls"}}),
+            json!({"name": "shell", "arguments": {"command": "ls", "cwd": "src"}}),
+        ];
+
+        let actual = fixture.map(|call| {
+            let call: ToolCatalog = serde_json::from_value(call).unwrap();
+            match call.resolve_paths(Path::new("/app-feat")) {
+                ToolCatalog::Read(input) => input.file_path,
+                ToolCatalog::Write(input) => input.file_path,
+                ToolCatalog::Undo(input) => input.path,
+                ToolCatalog::FsSearch(input) => input.path.unwrap(),
+                ToolCatalog::Shell(input) => input.cwd.unwrap().display().to_string(),
+                other => panic!("{other:?}"),
+            }
+        });
+
+        let expected = [
+            "/app-feat/src/a.rs",
+            "/app/a.rs",
+            "/app/a.rs",
+            "/app-feat",
+            "/app-feat",
+            "/app-feat/src",
+        ]
+        .map(str::to_string);
         assert_eq!(actual, expected);
     }
 
