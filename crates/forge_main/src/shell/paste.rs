@@ -10,6 +10,10 @@ use std::path::Path;
 /// Longest pasted line in bytes whose paths are wrapped.
 const MAX_WRAPPED_PASTE_BYTES: usize = 512;
 
+/// Longest pasted text that the interactive input shows completely.
+const MAX_VISIBLE_PASTE_LINES: usize = 10;
+const MAX_VISIBLE_PASTE_CHARS: usize = 1000;
+
 /// Returns whether pasted text is a log or another long text, whose paths are
 /// not meant as attachments: it has several lines or more than 512 bytes.
 /// Whitespace around the text does not count.
@@ -33,7 +37,35 @@ pub fn wrap_pasted_text(pasted: &str) -> String {
     wrap_paths(pasted)
 }
 
-fn normalise_line_breaks(text: &str) -> String {
+/// Returns whether the interactive input shows a placeholder for pasted text:
+/// it has more than 10 lines or more than 1000 characters. Whitespace around
+/// the text does not count.
+///
+/// # Arguments
+/// * `pasted` - The pasted text alone, without the line around it
+pub fn needs_placeholder(pasted: &str) -> bool {
+    let trimmed = pasted.trim();
+    trimmed.lines().count() > MAX_VISIBLE_PASTE_LINES
+        || trimmed.chars().count() > MAX_VISIBLE_PASTE_CHARS
+}
+
+/// Returns the placeholder for pasted text. Its blanks are no-break spaces, so
+/// that it differs from typed text and a command reads it as one word.
+///
+/// # Arguments
+/// * `number` - The number of the paste in the prompt
+/// * `pasted` - The pasted text
+pub fn placeholder(number: usize, pasted: &str) -> String {
+    let count = pasted.lines().count();
+    let unit = if count == 1 { "line" } else { "lines" };
+    format!("[Pasted text #{number}, {count} {unit}]").replace(' ', "\u{a0}")
+}
+
+/// Changes the line breaks of Windows and old Macs to line feeds.
+///
+/// # Arguments
+/// * `text` - The text to change
+pub fn normalise_line_breaks(text: &str) -> String {
     text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
@@ -384,6 +416,20 @@ mod tests {
             text(512).replace("/usr/bin/env", "@[/usr/bin/env]"),
             text(513),
         );
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_needs_placeholder_at_the_limits() {
+        let fixture = [
+            "line\n".repeat(10),
+            "line\n".repeat(11),
+            "ż".repeat(1000),
+            "ż".repeat(1001),
+            "\n".repeat(20),
+        ];
+        let actual = fixture.map(|text| needs_placeholder(&text));
+        let expected = [false, true, false, true, false];
         assert_eq!(actual, expected);
     }
 
