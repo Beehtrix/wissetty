@@ -61,6 +61,7 @@ PowerShell does not interpret the text, so quotes, `$`, backticks, `|`, `>` and 
 - [All `:` commands](zsh.md#commands-and-keybindings); `:help` lists them with their short aliases
 - [Commands for your MCP servers](experimental/mcp-commands.md), such as `:mcp`, `:mcp-login` and `:mcp-toggle`, an experiment
 - [Switching conversations](zsh.md#switch-conversations)
+- [Copying over SSH](zsh.md#copy-over-ssh)
 - [Session overrides and saved defaults](zsh.md#session-overrides-and-saved-defaults)
 
 ## Keys

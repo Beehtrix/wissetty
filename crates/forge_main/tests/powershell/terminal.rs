@@ -216,6 +216,11 @@ impl Terminal {
         input.flush().unwrap();
     }
 
+    /// Returns the whole output with its escape sequences.
+    pub fn raw(&self) -> String {
+        self.output.0.lock().unwrap().to_str_lossy().into_owned()
+    }
+
     /// Waits until a text appears after the last one that was waited for.
     /// Returns the output before it, without colors.
     pub fn wait_for(&mut self, text: &str) -> String {

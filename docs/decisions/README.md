@@ -35,6 +35,7 @@ Decisions that explain why the project is the way it is, in the order in which t
 | 0029 | 2026-12-30 | [The MCP login allows private addresses](0029-2026-12-30-mcp-login-private-addresses.md) | in force | [#368](https://github.com/aigentist/wissetty/issues/368) |
 | 0030 | 2026-12-30 | [The MCP commands pick a server without a trust question](0030-2026-12-30-mcp-commands.md) | in force | [#363](https://github.com/aigentist/wissetty/issues/363) |
 | 0031 | 2026-12-30 | [Switching an MCP server edits only its setting in the user file](0031-2026-12-30-mcp-toggle.md) | in force | [#364](https://github.com/aigentist/wissetty/issues/364) |
+| 0032 | 2026-12-30 | [Copying over SSH uses both the clipboard and the terminal](0032-2026-12-30-copy-over-ssh.md) | in force | [#382](https://github.com/aigentist/wissetty/issues/382) |
 
 ## Add a record
 

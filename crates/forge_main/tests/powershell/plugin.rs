@@ -363,6 +363,31 @@ fn test_session_overrides() {
 }
 
 #[test]
+fn test_copy_over_ssh_sends_the_text_to_the_terminal() {
+    // Without a display xclip cannot change the clipboard of the developer
+    let settings = "$env:SSH_CONNECTION = '10.0.0.1 1 10.0.0.2 22'\n$env:DISPLAY = $null";
+    let Some(mut fixture) = session().before(settings).start() else {
+        return;
+    };
+    fixture.run(":new hello");
+    let output = fixture.run(":copy");
+    let actual = (
+        output.contains("Sent to the terminal with OSC 52"),
+        output.contains("Copied"),
+    );
+    let expected = (true, false);
+    assert_eq!(actual, expected, "{output}");
+    // The console of Windows may change or drop the sequence
+    if cfg!(unix) {
+        let actual = fixture
+            .raw()
+            .matches("\x1b]52;c;WmHFvMOzxYLEhwplbmQ=\x07")
+            .count();
+        assert_eq!(actual, 1);
+    }
+}
+
+#[test]
 fn test_every_action_calls_wissetty() {
     let Some(mut fixture) = session().start() else {
         return;

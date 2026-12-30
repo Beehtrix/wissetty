@@ -7,7 +7,7 @@
 # - :conversation -        - Toggle between current and previous conversation (like cd -)
 # - :conversation-tree     - Switch to a conversation spawned by current conversation
 # - :conversation-clone [<id>] - Clone selected or given conversation (alias: :clone)
-# - :copy                  - Copy last assistant message to OS clipboard as raw markdown
+# - :copy                  - Copy last assistant message as raw markdown, over SSH with OSC 52
 # - :conversation-rename   - Rename a conversation (interactive picker; aliases: :rename, :rn)
 # - :conversation-rename <name> - Rename the current conversation
 # - :conversation-rename <id> <name> - Rename specific conversation by ID
@@ -90,9 +90,33 @@ _wissetty_action_clone() {
     fi
 }
 
-# Action handler: Copy last assistant message to OS clipboard as raw markdown
+# Copies a text with the first clipboard program that exists
+_wissetty_copy_native() {
+    local -a program
+    if type -P pbcopy >/dev/null; then
+        program=(pbcopy)
+    elif type -P xclip >/dev/null; then
+        program=(xclip -selection clipboard)
+    elif type -P xsel >/dev/null; then
+        program=(xsel --clipboard --input)
+    else
+        return 1
+    fi
+    printf '%s' "$1" | command "${program[@]}" &>/dev/null
+}
+
+# Sends a text to the clipboard of the terminal with OSC 52
+_wissetty_copy_to_terminal() {
+    local encoded
+    [[ -t 1 ]] || return 1
+    encoded="$(printf '%s' "$1" | command base64 | command tr -d '\n')"
+    [[ -n "$encoded" ]] || return 1
+    printf '\e]52;c;%s\a' "$encoded"
+}
+
+# Action handler: Copy last assistant message as raw markdown
 _wissetty_action_copy() {
-    local content line_count byte_count
+    local content line_count byte_count copied=false message="Copied to clipboard"
 
     if [[ -z "$_WISSETTY_CONVERSATION_ID" ]]; then
         _wissetty_log error "No active conversation. Start a conversation first or use :conversation to see existing ones"
@@ -105,21 +129,20 @@ _wissetty_action_copy() {
         return 0
     fi
 
-    # Copy to clipboard (pbcopy on macOS, xclip/xsel on Linux)
-    if type -P pbcopy >/dev/null; then
-        printf '%s' "$content" | command pbcopy
-    elif type -P xclip >/dev/null; then
-        printf '%s' "$content" | command xclip -selection clipboard
-    elif type -P xsel >/dev/null; then
-        printf '%s' "$content" | command xsel --clipboard --input
-    else
-        _wissetty_log error "No clipboard utility found (pbcopy, xclip, or xsel required)"
+    _wissetty_copy_native "$content" && copied=true
+    # Over SSH the native clipboard may be the one of the remote machine
+    if [[ "$copied" == false || -n "$SSH_CONNECTION$SSH_TTY" ]] && _wissetty_copy_to_terminal "$content"; then
+        copied=true
+        message="Sent to the terminal with OSC 52"
+    fi
+    if [[ "$copied" == false ]]; then
+        _wissetty_log error "Failed to copy: needs pbcopy, xclip or xsel, or a terminal for OSC 52"
         return 0
     fi
 
     line_count="$(printf '%s\n' "$content" | command wc -l)"
     byte_count="$(printf '%s' "$content" | command wc -c)"
-    _wissetty_log success "Copied to clipboard $_WISSETTY_GRAY[$((line_count)) lines, $((byte_count)) bytes]"
+    _wissetty_log success "$message $_WISSETTY_GRAY[$((line_count)) lines, $((byte_count)) bytes]"
 }
 
 # Action handler: Rename the current, a given or a selected conversation

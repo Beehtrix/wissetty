@@ -363,6 +363,58 @@ fn test_agents_models_and_custom_commands() {
     assert_eq!(actual, expected);
 }
 
+/// Runs `:copy` with clipboard programs that work.
+///
+/// Returns the output and what the clipboard program received.
+fn copy(ssh: &str) -> (String, String) {
+    let programs = r#"for name in pbcopy xclip xsel; do
+    printf '#!/bin/sh\ncat >"$HOME/native"\n' >"$HOME/bin/$name"
+    chmod +x "$HOME/bin/$name"
+done"#;
+    let mut fixture = session()
+        .file("out-conversation", "- a\\nb ż\nend")
+        .before(programs)
+        .after("_WISSETTY_CONVERSATION_ID=c1")
+        .env(vec![("SSH_CONNECTION", ssh.to_string())])
+        .start()
+        .unwrap();
+    let output = fixture.run(":copy");
+    let native = std::fs::read_to_string(fixture.home().join("native")).unwrap();
+    (output, native)
+}
+
+#[test]
+fn test_copy_over_ssh_sends_the_text_to_the_terminal() {
+    if !is_supported() {
+        return;
+    }
+    let (output, native) = copy("10.0.0.1 1 10.0.0.2 22");
+    let actual = (
+        output.matches("\x1b]52;c;LSBhXG5iIMW8CmVuZA==\x07").count(),
+        output.matches("\x1b]52;").count(),
+        output.contains("Sent to the terminal with OSC 52"),
+        output.contains("Copied"),
+        native.as_str(),
+    );
+    let expected = (1, 1, true, false, "- a\\nb ż\nend");
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_local_copy_sends_nothing_to_the_terminal() {
+    if !is_supported() {
+        return;
+    }
+    let (output, native) = copy("");
+    let actual = (
+        output.contains("\x1b]52;"),
+        output.contains("Copied to clipboard"),
+        native.as_str(),
+    );
+    let expected = (false, true, "- a\\nb ż\nend");
+    assert_eq!(actual, expected);
+}
+
 /// Returns the arguments of every `conversation <action>` call.
 fn conversation_calls(fixture: &Terminal, action: &str) -> Vec<String> {
     let prefix = format!("--agent wissetty conversation {action} ");

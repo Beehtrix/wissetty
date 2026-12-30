@@ -102,7 +102,7 @@ Conversation:
 | `:conversation-delete [id]`, `:delete` | Delete a conversation after a question. This cannot be undone. Run it in the directory the conversation belongs to. |
 | `:retry`, `:r` | Repeat the last request |
 | `:conversation-compact`, `:compact` | Shorten the conversation to free context |
-| `:copy` | Copy the last answer. Needs `pbcopy`, `xclip` or `xsel`. |
+| `:copy` | Copy the last answer with `pbcopy`, `xclip` or `xsel`, or [through the terminal](#copy-over-ssh) |
 | `:conversation-dump [html]`, `:dump`, `:d` | Save the conversation as JSON or HTML in the current directory |
 | `:info`, `:i` | Show the session |
 
@@ -144,6 +144,18 @@ Commands that open a list use text after them as the search term: `:model sonnet
 ## Switch conversations
 
 `:c` lists the conversations of the current directory with a preview. `:c -` toggles between the current and the previous conversation, like `cd -`. After `:new` it returns to the conversation you left. Without a previous conversation it opens the list.
+
+## Copy over SSH
+
+Over SSH, `:copy` and `/copy` also send the answer to your terminal, which puts it on the clipboard of the computer in front of you. They do the same without SSH if the clipboard of the machine does not work. The message is then `Sent to the terminal with OSC 52` instead of `Copied to clipboard`.
+
+OSC 52 is an escape sequence that the terminal must support:
+
+- The terminal does not confirm that it changed the clipboard. It can ignore the sequence, ask you first or limit the size of the text. If nothing arrives, look for OSC 52 or clipboard access in its settings.
+- tmux ignores the sequence by default. To let it pass, run `tmux set -s set-clipboard on` or add `set -s set-clipboard on` to `~/.tmux.conf`. If you use tmux on both computers, both need it. **Every program in tmux, also one on a remote host, can then read the newest paste buffer of tmux and replace the clipboard of the terminals that show its window.**
+- GNU screen is not supported.
+- Wissetty recognizes SSH by the variables `SSH_CONNECTION` and `SSH_TTY`. A tmux pane keeps the variables it was opened with, so they may not match the terminal you use now. Open a new pane if `:copy` reports `Copied to clipboard` but the text is only on the other machine.
+- PowerShell on Windows does not notice when another program locks the clipboard. `:copy` then reports `Copied to clipboard` although nothing was copied.
 
 ## Session overrides and saved defaults
 
