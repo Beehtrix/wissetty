@@ -2518,8 +2518,11 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
                 self.spinner.stop(None)?;
                 shell.run_keyboard()?;
             }
-            ShellCommandGroup::Format { buffer } => {
-                print!("{}", crate::shell::paste::wrap_pasted_text(&buffer));
+            ShellCommandGroup::Format { buffer, placeholder } => {
+                print!(
+                    "{}",
+                    crate::shell::paste::format_paste(&buffer, placeholder)
+                );
             }
         }
         Ok(())

@@ -512,6 +512,10 @@ pub enum ShellCommandGroup {
         /// The pasted text, without the line around it.
         #[arg(long)]
         buffer: String,
+
+        /// Print a placeholder with this number instead of a very long text.
+        #[arg(long, value_name = "NUMBER")]
+        placeholder: Option<usize>,
     },
 }
 
@@ -2086,8 +2090,8 @@ mod tests {
     fn test_zsh_format() {
         let fixture = Cli::parse_from(["wissetty", "zsh", "format", "--buffer", "hello world"]);
         let actual = match fixture.subcommands {
-            Some(TopLevelCommand::Zsh(ShellCommandGroup::Format { buffer })) => {
-                buffer == "hello world"
+            Some(TopLevelCommand::Zsh(ShellCommandGroup::Format { buffer, placeholder })) => {
+                buffer == "hello world" && placeholder.is_none()
             }
             _ => false,
         };

@@ -4,7 +4,7 @@
 
 case "$1 $2" in
     "bash plugin" | "bash theme") exec cat "$HOME/$2.bash" ;;
-    "bash format") exec "$WISSETTY_TEST_BINARY" "$@" </dev/null ;;
+    "bash format" | "zsh format") exec "$WISSETTY_TEST_BINARY" "$@" </dev/null ;;
     "bash rprompt")
         cat "$HOME/rprompt" 2>/dev/null
         exit 0

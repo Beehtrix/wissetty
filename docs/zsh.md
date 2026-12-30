@@ -69,6 +69,22 @@ Put the name of an agent after the colon to switch to it. It stays active for th
 
 To attach a file, type `@` and part of its name and press Tab, or write `@[path]`. You can also drop a file on a line starting with `:`. [Attach files and images](usage.md#attach-files-and-images) describes the syntax and what happens to pasted paths.
 
+### Paste long texts
+
+A pasted text of more than 10 lines or more than 1000 characters appears on a line starting with `:` as a placeholder, such as `[Pasted text #1, 120 lines]`. The agent gets the complete text at its place. Pastes into other command lines stay as they are.
+
+- Several pastes get different numbers. The numbers count up until you close the shell.
+- To leave a pasted text out, delete its placeholder. If you change only a part of it, the agent gets the changed placeholder and no pasted text. A placeholder that you type yourself stays normal text.
+- `:edit` and Alt+E open the complete text.
+- The history contains the complete text, so a recalled prompt shows it instead of the placeholder and also works in a new shell.
+
+Known limits:
+
+- If you remove the `:` in front of a placeholder, the shell gets the placeholder and not the text.
+- If you change the number of a placeholder to that of another paste with the same number of lines, the agent gets that other text, also when it is from an earlier prompt in the same shell.
+- A `:` line that you paste as a whole into an empty command line stays visible.
+- A text that is too long for one argument of a program, 128 KiB on Linux, stays visible and cannot be sent. Save it in a file and attach the file.
+
 To write to the agent while it works, turn on the experiment [messages while the agent works](experimental/messages.md).
 
 ## Commands and keybindings

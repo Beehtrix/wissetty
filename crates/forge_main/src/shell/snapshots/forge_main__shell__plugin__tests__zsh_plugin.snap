@@ -593,17 +593,42 @@ if (( ${+ZSH_AUTOSUGGEST_CLEAR_WIDGETS} )) &&
     ZSH_AUTOSUGGEST_CLEAR_WIDGETS+=(forge-accept-line)
 fi
 function forge-bracketed-paste() {
-    local left="$LBUFFER" pasted formatted
+    local left="$LBUFFER" pasted formatted number
+    local -a placeholder
     zle .$WIDGET "$@"
-    if [[ "$BUFFER" == :* && "$LBUFFER" == "$left"?* && ( -z "$left" || "$left" == *[[:space:]\]] ) ]]; then
+    if [[ "$BUFFER" == :* && "$LBUFFER" == "$left"?* ]]; then
         pasted="${LBUFFER#"$left"}"
-        formatted="$("$_WISSETTY_BIN" zsh format --buffer="$pasted" 2>/dev/null </dev/null)"
-        if [[ -n "$formatted" ]]; then
+        number=$(( ${#_WISSETTY_PASTES} + 1 ))
+        [[ -z "$left" ]] || placeholder=(--placeholder=$number)
+        formatted="$("$_WISSETTY_BIN" zsh format "${placeholder[@]}" --buffer="$pasted" 2>/dev/null </dev/null)"
+        if [[ -n "$left" && "$formatted" != "$pasted" && "$formatted" == "$_WISSETTY_PASTE_START$number,"* ]]; then
+            _WISSETTY_PASTES+=("$formatted")
+            _WISSETTY_PASTE_TEXTS+=("$pasted")
+            [[ "$left" =~ "^:([a-zA-Z][a-zA-Z0-9_-]*)?$" ]] && left+=" "
+            LBUFFER="$left$formatted"
+        elif [[ -n "$formatted" && ( -z "$left" || "$left" == *[[:space:]\]] ) ]]; then
             [[ -z "$RBUFFER" ]] || formatted+="${pasted##*[^$'\n']}"
             LBUFFER="$left$formatted"
         fi
     fi
     zle reset-prompt
+}
+function _forge_expand_pastes() {
+    local rest="$1" first
+    local -i index found
+    REPLY=""
+    while true; do
+        first="$rest" found=0
+        for (( index = 1; index <= ${#_WISSETTY_PASTES}; index++ )); do
+            [[ "$first" == *"${_WISSETTY_PASTES[index]}"* ]] || continue
+            first="${first%%"${_WISSETTY_PASTES[index]}"*}"
+            found=$index
+        done
+        (( found )) || break
+        REPLY+="$first${_WISSETTY_PASTE_TEXTS[found]}"
+        rest="${rest#"$first${_WISSETTY_PASTES[found]}"}"
+    done
+    REPLY+="$rest"
 }
 function forge-colon-prefix() {
     [[ "$BUFFER" == :* ]] && return 0
@@ -612,7 +637,7 @@ function forge-colon-prefix() {
 }
 function forge-edit-line() {
     local original_buffer="$BUFFER" original_cursor=$CURSOR
-    local input_text="$BUFFER" prefix=":"
+    local input_text="$BUFFER" prefix=":" REPLY
     local match mbegin mend
     if [[ "$BUFFER" =~ "^(:[a-zA-Z][a-zA-Z0-9_-]*)( (.*))?$" ]]; then
         prefix="${match[1]}"
@@ -624,7 +649,8 @@ function forge-edit-line() {
     _forge_osc133_emit "B"
     _forge_osc133_emit "C"
     _forge_begin_output
-    _forge_action_editor "$input_text" "$prefix"
+    _forge_expand_pastes "$input_text"
+    _forge_action_editor "$REPLY" "$prefix"
     local action_status=$?
     _forge_osc133_emit "D;$action_status"
     _forge_osc133_emit "A"
@@ -711,6 +737,10 @@ typeset -gha _WISSETTY_TERM_COMMANDS _WISSETTY_TERM_EXIT_CODES _WISSETTY_TERM_TI
 _WISSETTY_TERM_COMMANDS=()
 _WISSETTY_TERM_EXIT_CODES=()
 _WISSETTY_TERM_TIMESTAMPS=()
+typeset -gha _WISSETTY_PASTES _WISSETTY_PASTE_TEXTS
+_WISSETTY_PASTES=()
+_WISSETTY_PASTE_TEXTS=()
+typeset -gh _WISSETTY_PASTE_START=$'[Pasted\xc2\xa0text\xc2\xa0#'
 typeset -g _WISSETTY_TERM_OSC133_CACHED=""
 function _forge_osc133_should_emit() {
     if [[ -n "$_WISSETTY_TERM_OSC133_CACHED" ]]; then
@@ -820,7 +850,7 @@ function _forge_action_default() {
     _forge_exec_interactive -p "$input_text" --cid "$_WISSETTY_CONVERSATION_ID"
 }
 function forge-accept-line() {
-    local original_buffer="$BUFFER"
+    local original_buffer="$BUFFER" REPLY
     local user_action=""
     local input_text=""
     if [[ "$BUFFER" =~ "^:([a-zA-Z][a-zA-Z0-9_-]*)( (.*))?$" ]]; then
@@ -837,7 +867,11 @@ function forge-accept-line() {
         zle accept-line
         return
     fi
-    print -s -- "$original_buffer"
+    _forge_expand_pastes "$original_buffer"
+    print -rs -- "$REPLY"
+    BUFFER="${history[$HISTNO]}"
+    HISTNO=$HISTCMD
+    BUFFER="$original_buffer"
     CURSOR=${#BUFFER}
     zle -R
     case "$user_action" in
@@ -855,6 +889,8 @@ function forge-accept-line() {
         user_action="commit-preview"
         input_text="${match[2]}"
     fi
+    _forge_expand_pastes "$input_text"
+    input_text="$REPLY"
     _forge_osc133_emit "B"
     _forge_osc133_emit "C"
     _forge_begin_output

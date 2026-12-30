@@ -103,10 +103,12 @@ _wissetty_on_submit() {
     fi
 }
 
-# Stores a line for the next prompt hook and empties the edited line
+# Stores a line for the next prompt hook and empties the edited line. The
+# history gets the complete text of long pastes in one line.
 _wissetty_take_line() {
-    _WISSETTY_PENDING_LINE="$1"
-    builtin history -s -- "$1"
+    _WISSETTY_PENDING_LINE="${1//$_WISSETTY_LINE_BREAK/$'\n'}"
+    _wissetty_expand_pastes "$_WISSETTY_PENDING_LINE"
+    builtin history -s -- "${_WISSETTY_EXPANDED//$'\n'/$_WISSETTY_LINE_BREAK}"
     READLINE_LINE=""
     READLINE_POINT=0
 }
@@ -117,6 +119,8 @@ _wissetty_on_edit() {
     if [[ $_WISSETTY_AT_PROMPT == 1 ]] &&
         [[ "${1-}" == any || "$READLINE_LINE" =~ $_WISSETTY_LINE_PATTERN ]]; then
         _WISSETTY_EDIT_LINE="$READLINE_LINE"
+        [[ "$READLINE_LINE" != :* ]] ||
+            _WISSETTY_EDIT_LINE="${READLINE_LINE//$_WISSETTY_LINE_BREAK/$'\n'}"
         _WISSETTY_PENDING_LINE=":edit"
         READLINE_LINE=""
         READLINE_POINT=0
@@ -148,19 +152,57 @@ _wissetty_on_prefill() {
     _wissetty_remove_request
 }
 
-# Prints the pasted text $2 with its file paths in @[]. Only the pasted text is
-# sent, because a long one keeps its paths. Prints nothing directly after other
-# text $1, such as "@[", because the paste is a part of that word.
+# Sets _WISSETTY_FORMATTED to what the line shows for the pasted text $2 between
+# the texts $1 and $3: a placeholder for a long text, otherwise the text with its
+# file paths in @[]. Only the pasted text is sent, because a long one keeps its
+# paths.
 _wissetty_format_paste() {
-    [[ -z "$1" || "$1" == *[[:space:]\]] ]] || return 0
-    command "$_WISSETTY_BIN" bash format --buffer="$2" 2>/dev/null </dev/null
+    local formatted placeholder=() number=$((${#_WISSETTY_PASTES[@]} + 1))
+    _WISSETTY_FORMATTED="$2"
+    # A placeholder at the start of the line would hide the `:`
+    [[ -z "$1" ]] || placeholder=(--placeholder="$number")
+    formatted="$(command "$_WISSETTY_BIN" bash format "${placeholder[@]}" --buffer="$2" 2>/dev/null </dev/null)"
+    [[ -n "$formatted" ]] || return 0
+    if [[ -n "$1" && "$formatted" != "$2" && "$formatted" == "$_WISSETTY_PASTE_START$number,"* ]]; then
+        _WISSETTY_PASTES+=("$formatted")
+        _WISSETTY_PASTE_TEXTS+=("$2")
+        _WISSETTY_FORMATTED="$formatted"
+        # Without a space, `:` or `:command` would become another word
+        [[ ! "$1" =~ $_WISSETTY_COMMAND_PREFIX_PATTERN ]] || _WISSETTY_FORMATTED=" $formatted"
+    # A paste directly after other text, such as "@[", is a part of that word
+    elif [[ -z "$1" || "$1" == *[[:space:]\]] ]]; then
+        # The substitution drops line breaks at the end
+        [[ -z "$3" ]] || formatted+="${2##*[!$'\n']}"
+        _WISSETTY_FORMATTED="$formatted"
+    fi
 }
 
-# Reads a bracketed paste to its end and inserts it. Dropped file paths on a
-# line for wissetty are wrapped in @[] by `wissetty bash format`. Other lines
-# are not changed, so that `vim /some/path` stays as it is.
+# Sets _WISSETTY_EXPANDED to the text $1 with the pasted texts instead of their
+# placeholders. Goes from left to right, so a placeholder inside a pasted text
+# stays as it is.
+_wissetty_expand_pastes() {
+    local rest="$1" first index found
+    _WISSETTY_EXPANDED=""
+    while true; do
+        first="$rest" found=""
+        for index in "${!_WISSETTY_PASTES[@]}"; do
+            [[ "$first" == *"${_WISSETTY_PASTES[index]}"* ]] || continue
+            first="${first%%"${_WISSETTY_PASTES[index]}"*}"
+            found=$index
+        done
+        [[ -n "$found" ]] || break
+        _WISSETTY_EXPANDED+="$first${_WISSETTY_PASTE_TEXTS[found]}"
+        rest="${rest#"$first${_WISSETTY_PASTES[found]}"}"
+    done
+    _WISSETTY_EXPANDED+="$rest"
+}
+
+# Reads a bracketed paste to its end and inserts it. On a line for wissetty,
+# `wissetty bash format` wraps dropped file paths in @[] and gives a long text a
+# placeholder. Other lines are not changed, so that `vim /some/path` stays as it
+# is.
 _wissetty_on_paste() {
-    local text="" chunk formatted
+    local text="" chunk
     while IFS= read -r -d '~' chunk; do
         if [[ "$chunk" == *$'\e[201' ]]; then
             text+="${chunk%$'\e[201'}"
@@ -174,12 +216,8 @@ _wissetty_on_paste() {
     _wissetty_set_line "$_WISSETTY_LEFT$text" "$_WISSETTY_RIGHT"
 
     if [[ $_WISSETTY_AT_PROMPT == 1 && "$READLINE_LINE" == :* ]]; then
-        formatted="$(_wissetty_format_paste "$_WISSETTY_LEFT" "$text")"
-        if [[ -n "$formatted" ]]; then
-            # The substitution drops line breaks at the end
-            [[ -z "$_WISSETTY_RIGHT" ]] || formatted+="${text##*[!$'\n']}"
-            _wissetty_set_line "$_WISSETTY_LEFT$formatted" "$_WISSETTY_RIGHT"
-        fi
+        _wissetty_format_paste "$_WISSETTY_LEFT" "$text" "$_WISSETTY_RIGHT"
+        _wissetty_set_line "$_WISSETTY_LEFT$_WISSETTY_FORMATTED" "$_WISSETTY_RIGHT"
     fi
 }
 

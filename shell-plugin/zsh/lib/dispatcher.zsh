@@ -85,7 +85,7 @@ function _forge_action_default() {
 
 function forge-accept-line() {
     # Save the original command for history
-    local original_buffer="$BUFFER"
+    local original_buffer="$BUFFER" REPLY
     
     # Parse the buffer first in parent shell context to avoid subshell issues
     local user_action=""
@@ -111,8 +111,17 @@ function forge-accept-line() {
         return
     fi
     
-    # Add the original command to history before transformation
-    print -s -- "$original_buffer"
+    # Add the original command to history before transformation, with the
+    # complete text of long pastes. The screen keeps their placeholders.
+    _forge_expand_pastes "$original_buffer"
+    print -rs -- "$REPLY"
+
+    # `print -s` does not move the editor to the new end of the history, so the
+    # up arrow would skip this entry. Without its old text, a recalled and
+    # changed entry would stay changed. The move sets BUFFER.
+    BUFFER="${history[$HISTNO]}"
+    HISTNO=$HISTCMD
+    BUFFER="$original_buffer"
     
     CURSOR=${#BUFFER}
     zle -R
@@ -136,6 +145,10 @@ function forge-accept-line() {
         user_action="commit-preview"
         input_text="${match[2]}"
     fi
+
+    # Not before this line, so that a pasted text never chooses the action
+    _forge_expand_pastes "$input_text"
+    input_text="$REPLY"
 
     # ⚠️  IMPORTANT: When adding a new command here, you MUST also add it to:
     #     shell-plugin/bash/lib/dispatcher.bash (a test compares both files)

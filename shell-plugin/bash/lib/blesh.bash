@@ -86,7 +86,8 @@ _wissetty_blesh_extend_complete() {
 # hands over the terminal for it.
 _wissetty_blesh_submit() {
     [[ "$_ble_edit_str" =~ $_WISSETTY_LINE_PATTERN ]] || return 1
-    ble/history/add "$_ble_edit_str"
+    _wissetty_expand_pastes "$_ble_edit_str"
+    ble/history/add "$_WISSETTY_EXPANDED"
     _wissetty_blesh_take "$_ble_edit_str"
 }
 
@@ -209,20 +210,18 @@ _wissetty_blesh_pick() {
     READLINE_POINT=${#_WISSETTY_LEFT}
 }
 
-# Wraps dropped file paths in @[] after a paste on a line for wissetty.
+# Wraps dropped file paths in @[] and shows a placeholder for a long text after a
+# paste on a line for wissetty.
 # $1 names the calling functions, because other input is inserted in the same way.
 # $2 is the text that was before the cursor.
 _wissetty_blesh_format() {
-    local left="${_ble_edit_str:0:_ble_edit_ind}" right="${_ble_edit_str:_ble_edit_ind}" text formatted
+    local left="${_ble_edit_str:0:_ble_edit_ind}" right="${_ble_edit_str:_ble_edit_ind}" text
     [[ "$1" == *bracketed-paste.proc* && "$_ble_edit_str" == :* && "$left" == "$2"?* ]] || return 0
     text="${left#"$2"}"
-    formatted="$(_wissetty_format_paste "$2" "$text")"
-    [[ -n "$formatted" ]] || return 0
-    # The substitution drops line breaks at the end
-    [[ -z "$right" ]] || formatted+="${text##*[!$'\n']}"
-    if [[ "$formatted" != "$text" ]]; then
-        ble-edit/content/reset-and-check-dirty "$2$formatted$right"
-        _ble_edit_ind=$((${#2} + ${#formatted}))
+    _wissetty_format_paste "$2" "$text" "$right"
+    if [[ "$_WISSETTY_FORMATTED" != "$text" ]]; then
+        ble-edit/content/reset-and-check-dirty "$2$_WISSETTY_FORMATTED$right"
+        _ble_edit_ind=$((${#2} + ${#_WISSETTY_FORMATTED}))
     fi
 }
 
