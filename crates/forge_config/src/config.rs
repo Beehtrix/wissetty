@@ -330,6 +330,11 @@ pub struct ForgeConfig {
     #[serde(default)]
     pub mcp_commands: bool,
 
+    /// Experimental: whether the main agent can create a git worktree next to
+    /// the repository and work there when it is asked to. Defaults to `false`.
+    #[serde(default)]
+    pub agent_worktree: bool,
+
     /// Experimental: whether images of the conversation are shown in the
     /// terminal, if it is Kitty or Ghostty. Defaults to `false`.
     #[serde(default)]
@@ -375,6 +380,7 @@ impl ForgeConfig {
             Experiment::AskUser => self.ask_user,
             Experiment::MessageWhileWorking => self.message_while_working,
             Experiment::McpCommands => self.mcp_commands,
+            Experiment::AgentWorktree => self.agent_worktree,
             Experiment::InlineImages => self.inline_images,
         }
     }
@@ -390,6 +396,7 @@ impl ForgeConfig {
             Experiment::AskUser => self.ask_user = on,
             Experiment::MessageWhileWorking => self.message_while_working = on,
             Experiment::McpCommands => self.mcp_commands = on,
+            Experiment::AgentWorktree => self.agent_worktree = on,
             Experiment::InlineImages => self.inline_images = on,
         }
     }

@@ -16,6 +16,8 @@ pub enum Experiment {
     MessageWhileWorking,
     /// Commands for MCP servers in the shell and the interactive mode.
     McpCommands,
+    /// A git worktree of its own for the agent, on request.
+    AgentWorktree,
     /// Pictures in the terminal instead of only their names.
     InlineImages,
 }
@@ -28,6 +30,7 @@ impl Experiment {
             Experiment::AskUser => "Questions during the work",
             Experiment::MessageWhileWorking => "Messages while the agent works",
             Experiment::McpCommands => "MCP commands",
+            Experiment::AgentWorktree => "Worktree for the agent",
             Experiment::InlineImages => "Images in the terminal",
         }
     }
@@ -39,6 +42,9 @@ impl Experiment {
             Experiment::AskUser => "The agent asks you a question and continues with your answer",
             Experiment::MessageWhileWorking => "You write to the agent without stopping it",
             Experiment::McpCommands => "Commands such as mcp and mcp-login for your MCP servers",
+            Experiment::AgentWorktree => {
+                "The agent works in its own git worktree when you ask for it"
+            }
             Experiment::InlineImages => "Images of the conversation are shown in Kitty and Ghostty",
         }
     }
@@ -50,6 +56,7 @@ impl Experiment {
             Experiment::AskUser => "ask_user",
             Experiment::MessageWhileWorking => "message_while_working",
             Experiment::McpCommands => "mcp_commands",
+            Experiment::AgentWorktree => "agent_worktree",
             Experiment::InlineImages => "inline_images",
         }
     }
