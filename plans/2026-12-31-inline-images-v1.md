@@ -39,21 +39,21 @@ Issue #380: a user of Kitty or Ghostty sees attached images, images that the age
 - A remote image is never requested and its URL is visible.
 - With output to a pipe or the experiment off, neither a query for images nor a graphics sequence is written.
 - `:experiments` lists the experiment as off by default.
-- Ghostty is not installed here, and installing it is up to the user, whose scenario has a step for it, with the version and the width of a picture (issue 13056). Until then the page and the report say that it is not tried.
+- Ghostty is not installed here, and installing it is up to the user, whose scenario checks the width of a picture directly and in tmux (issue 13056). Until then the page says that it is not tried.
 
 ## Decisions
 
 - The graphics query of the issue is not enough: terminals without placeholders can answer OK as well, and Kitty 0.32.2 does not know the newer query for placeholders. So the name decides first. The graphics query is not sent before, because tmux takes it for a new pane title. Through tmux the name alone decides, without an answer that could arrive late as typed keys.
-- Detection at the first message, not at the start: commands without a conversation cost nothing, and the experiment can be switched in a running session.
-- Placeholders also outside tmux: one way of drawing; the picture scrolls with the text.
-- The picture is always encoded again: one format, less data over SSH, no metadata.
+- Detection at the first message: other commands cost nothing, and the experiment can be switched in a running session.
+- Placeholders also outside tmux: one way of drawing that scrolls with the text.
+- Pictures are always encoded again: one format, less data, no metadata.
 - In the restricted mode local images of an answer keep the placeholder, because the agent chooses these paths.
 
 ## Potential Risks and Mitigations
 
 1. **The answer to a query arrives as typed keys**
-   Mitigation: the device attributes end the wait, and pictures are sent with answers switched off.
+   Mitigation: the device attributes end the wait; pictures are sent without answers.
 2. **A harmful image file exhausts the memory**
    Mitigation: limits for file size (`max_file_size_bytes`; the limit of `read` would skip screenshots), dimensions (20,000 pixels) and decoder memory (256 MiB). Rejected: a limit for tool results, which memory already holds as larger base64, and a guard for a file that becomes a pipe between check and opening.
 3. **Known limits**
-   Mitigation: documented. The picture of an attachment shows the file at the time of writing, also when a hook then stops the message. A picture is empty when its tmux window was not visible while it was sent. A window linked into another tmux session shows wrong characters in an unsupported terminal there. A narrower window breaks old pictures. Ghostty with graphics switched off in tmux shows empty rows. Keys typed during the query are lost.
+   Mitigation: documented. The picture of an attachment shows the file at the time of writing, also when a hook then stops the message. A picture is empty when its tmux window was not visible while it was sent. A window linked into another tmux session shows wrong characters in an unsupported terminal there. A narrower window breaks old pictures. Keys typed during the query are lost, and an answer after more than a second can arrive as typed keys. Passthrough switched off during a turn counts from the next message. Both are too rare to handle.

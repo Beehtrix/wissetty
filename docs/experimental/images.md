@@ -83,7 +83,8 @@ Show me docs/diagram.png as a Markdown image
 - If you make the window narrower, images that are already there break.
 - In tmux an image stays empty if its window was not visible when the image was sent.
 - If you open a tmux window in a second session in a terminal that is not supported, you see wrong characters there instead of the image.
-- What you type in the moment in which Wissetty asks the terminal is lost. It waits for at most one second.
+- What you type in the moment in which Wissetty asks the terminal is lost. It waits for at most one second. On a very slow connection, a later answer can appear as typed characters.
+- If you turn off `allow-passthrough` while the agent works, the images of this answer are empty.
 
 ## Background
 
