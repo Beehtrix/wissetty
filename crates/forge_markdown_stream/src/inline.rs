@@ -2,6 +2,7 @@
 
 use streamdown_parser::{InlineElement, InlineParser};
 
+use crate::literal::restore_literals;
 use crate::style::InlineStyler;
 
 /// Render inline elements to a string using a styler.
@@ -48,6 +49,22 @@ pub fn render_inline_elements<S: InlineStyler>(elements: &[InlineElement], style
     }
 
     result
+}
+
+/// Returns the addresses of the images in inline content.
+pub fn image_urls(content: &str) -> Vec<String> {
+    element_image_urls(&InlineParser::new().parse(content))
+}
+
+/// Returns the addresses of the images among inline elements.
+pub fn element_image_urls(elements: &[InlineElement]) -> Vec<String> {
+    elements
+        .iter()
+        .filter_map(|element| match element {
+            InlineElement::Image { url, .. } => Some(restore_literals(url).into_owned()),
+            _ => None,
+        })
+        .collect()
 }
 
 #[cfg(test)]

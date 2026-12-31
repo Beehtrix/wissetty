@@ -330,6 +330,11 @@ pub struct ForgeConfig {
     #[serde(default)]
     pub mcp_commands: bool,
 
+    /// Experimental: whether images of the conversation are shown in the
+    /// terminal, if it is Kitty or Ghostty. Defaults to `false`.
+    #[serde(default)]
+    pub inline_images: bool,
+
     /// Whether the wissetty agent has the `task` tool to delegate work to
     /// other agents. It never has the `sage` tool, with either value.
     #[serde(default)]
@@ -370,6 +375,7 @@ impl ForgeConfig {
             Experiment::AskUser => self.ask_user,
             Experiment::MessageWhileWorking => self.message_while_working,
             Experiment::McpCommands => self.mcp_commands,
+            Experiment::InlineImages => self.inline_images,
         }
     }
 
@@ -384,6 +390,7 @@ impl ForgeConfig {
             Experiment::AskUser => self.ask_user = on,
             Experiment::MessageWhileWorking => self.message_while_working = on,
             Experiment::McpCommands => self.mcp_commands = on,
+            Experiment::InlineImages => self.inline_images = on,
         }
     }
 

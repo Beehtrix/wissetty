@@ -1,5 +1,8 @@
 //! Reads the last lines of the user's own tmux pane for the shell plugins.
 
+#[cfg(any(unix, test))]
+use crate::inline_image::PLACEHOLDER;
+
 /// Largest number of lines that are sent
 #[cfg(any(unix, test))]
 const MAX_LINES: usize = 100;
@@ -73,15 +76,20 @@ fn own_text(output: &str, session: i32) -> Option<&str> {
     (process.parse() == Ok(session)).then_some(text)
 }
 
-/// Removes control characters and the space at the end of lines and text, and
-/// keeps the end within the limits. Returns nothing if no text is left.
+/// Removes control characters, the rows of pictures and the space at the end of
+/// lines and text, and keeps the end within the limits. Returns nothing if no text is left.
 #[cfg(any(unix, test))]
 fn clean(text: &str) -> Option<String> {
     let text: String = text
         .chars()
         .filter(|char| matches!(char, '\n' | '\t') || !char.is_control())
         .collect();
-    let lines: Vec<_> = text.trim_end().lines().map(str::trim_end).collect();
+    let lines: Vec<_> = text
+        .trim_end()
+        .lines()
+        .filter(|line| !line.contains(PLACEHOLDER))
+        .map(str::trim_end)
+        .collect();
     let text = lines
         .iter()
         .skip(lines.len().saturating_sub(MAX_LINES))
@@ -129,6 +137,14 @@ mod tests {
         let fixture = "a\u{1b}[31mb\u{7}\r  \n\tzażółć\u{9b}\n\n  \n";
         let actual = clean(fixture);
         let expected = Some("a[31mb\n\tzażółć".to_string());
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_clean_removes_the_rows_of_pictures() {
+        let picture = format!("{PLACEHOLDER}\u{305}\u{305}\n").repeat(MAX_LINES);
+        let actual = clean(&format!("$ make\n{picture}failed\n"));
+        let expected = Some("$ make\nfailed".to_string());
         assert_eq!(actual, expected);
     }
 

@@ -134,6 +134,9 @@ pub struct Theme {
 
     // Horizontal rule
     pub hr: Style,
+
+    /// Whether the placeholder of a remote image also shows its URL
+    pub image_urls: bool,
 }
 
 impl Default for Theme {
@@ -188,8 +191,13 @@ impl InlineStyler for Theme {
         result
     }
 
-    fn image(&self, alt: &str, _url: &str) -> String {
-        format!("[🖼 {}]", alt)
+    fn image(&self, alt: &str, url: &str) -> String {
+        let placeholder = format!("[🖼 {}]", alt);
+        if !self.image_urls || !url.contains("://") {
+            return placeholder;
+        }
+        let url: String = url.chars().filter(|ch| !ch.is_control()).collect();
+        format!("{placeholder} {}", self.link_url.apply(&format!("({url})")))
     }
 
     fn footnote(&self, text: &str) -> String {
@@ -323,6 +331,8 @@ impl Theme {
 
             // HR
             hr: Style::new().fg(Color::BrightBlack),
+
+            image_urls: false,
         }
     }
 
@@ -370,6 +380,8 @@ impl Theme {
 
             // HR
             hr: Style::new().fg(Color::Black),
+
+            image_urls: false,
         }
     }
 }
