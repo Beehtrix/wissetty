@@ -7,6 +7,8 @@ use std::fmt::Write;
 use std::hash::{BuildHasher, Hasher, RandomState};
 use std::io::{Cursor, Read};
 use std::path::Path;
+use std::sync::LazyLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::Context;
 use base64::Engine;
@@ -108,8 +110,7 @@ impl Canvas {
     }
 
     fn draw(&self, content: &[u8]) -> anyhow::Result<String> {
-        let random = RandomState::new().build_hasher().finish();
-        self.render(content, Area::of_terminal(), Id::new(random))
+        self.render(content, Area::of_terminal(), Id::next())
     }
 
     fn render(&self, content: &[u8], area: Area, id: Id) -> anyhow::Result<String> {
@@ -167,9 +168,20 @@ struct Id {
 }
 
 impl Id {
-    fn new(random: u64) -> Self {
-        let [color, high, ..] = random.to_le_bytes();
-        Self { color: 16 + color % 240, high }
+    /// Returns a name that this process has not used for its last 61,440
+    /// pictures, because the terminal replaces a picture with the same name.
+    /// The start is random, so that other processes seldom use the same ones.
+    fn next() -> Self {
+        static NEXT: LazyLock<AtomicU64> =
+            LazyLock::new(|| AtomicU64::new(RandomState::new().build_hasher().finish()));
+        Self::new(NEXT.fetch_add(1, Ordering::Relaxed))
+    }
+
+    fn new(index: u64) -> Self {
+        let [high, ..] = (index / 240).to_le_bytes();
+        // The remainder is less than 240
+        let [color, ..] = (index % 240).to_le_bytes();
+        Self { color: 16 + color, high }
     }
 
     fn number(self) -> u32 {
@@ -577,12 +589,12 @@ mod tests {
     }
 
     #[test]
-    fn test_ids_use_only_stable_colors() {
-        let actual = [0, 239, 240, 0xffff].map(|random| {
-            let id = Id::new(random);
+    fn test_ids_use_only_stable_colors_and_repeat_late() {
+        let actual = [0, 239, 240, 61_439, 61_440].map(|index| {
+            let id = Id::new(index);
             (id.color, id.high)
         });
-        let expected = [(16, 0), (255, 0), (16, 0), (31, 255)];
+        let expected = [(16, 0), (255, 0), (16, 1), (255, 255), (16, 0)];
         assert_eq!(actual, expected);
     }
 
