@@ -53,7 +53,7 @@ Wissetty shows:
 
 PNG, JPEG, WebP and GIF files are supported. A large image is made smaller to fit the terminal, at most 100 columns and 20 rows. A small one keeps its size.
 
-An image on the internet is never downloaded. While the terminal shows images, you see its address after the placeholder, so that you can open it yourself:
+An image on the internet is never downloaded. While the experiment is on, you see its address after the placeholder, so that you can open it yourself:
 
 ```text
 [🖼 chart] (https://example.com/chart.png)
