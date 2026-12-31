@@ -781,6 +781,8 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
         if let Some(input) = input {
             self.spinner.start(None)?;
             tokio::select! {
+                // The query for images blocks, so Ctrl+C must be watched before
+                biased;
                 _ = tokio::signal::ctrl_c() => {
                     tracing::info!("User interrupted operation with Ctrl+C");
                     self.spinner.reset();
@@ -803,6 +805,8 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
             match command {
                 Ok(command) => {
                     tokio::select! {
+                        // The query for images blocks, so Ctrl+C must be watched before
+                        biased;
                         _ = tokio::signal::ctrl_c() => {
                             self.spinner.reset();
                             tracing::info!("User interrupted operation with Ctrl+C");

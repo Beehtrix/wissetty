@@ -52,6 +52,7 @@ dirs.workspace = true
 open.workspace = true
 num-format.workspace = true
 url.workspace = true
+percent-encoding.workspace = true
 forge_embed.workspace = true
 include_dir.workspace = true
 indexmap.workspace = true

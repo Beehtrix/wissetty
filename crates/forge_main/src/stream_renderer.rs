@@ -9,6 +9,7 @@ use colored::Colorize;
 use forge_domain::ConsoleWriter;
 use forge_markdown_stream::{StreamdownRenderer, is_remote_image};
 use forge_spinner::{SpinnerManager, StatusPart};
+use percent_encoding::percent_decode_str;
 
 use crate::inline_image::Canvas;
 
@@ -139,8 +140,15 @@ impl AnswerImages {
     /// Returns the picture of a local image, or nothing if it cannot be shown
     fn draw(&self, url: &str) -> Option<String> {
         let canvas = self.canvas.filter(|_| !is_remote_image(url))?;
+        // An address can have escaped characters, such as %20 for a space
+        let path = Some(self.directory.join(url))
+            .filter(|path| path.exists())
+            .unwrap_or_else(|| {
+                let url = percent_decode_str(url).decode_utf8_lossy();
+                self.directory.join(url.as_ref())
+            });
         canvas
-            .draw_file(&self.directory.join(url), self.max_bytes)
+            .draw_file(&path, self.max_bytes)
             .inspect_err(|error| tracing::debug!(%error, "Image of an answer is not shown"))
             .ok()
     }

@@ -2391,6 +2391,7 @@ dependencies = [
  "nu-ansi-term",
  "num-format",
  "open",
+ "percent-encoding",
  "portable-pty",
  "pretty_assertions",
  "rustls",

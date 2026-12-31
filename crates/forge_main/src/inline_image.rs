@@ -340,8 +340,9 @@ mod query {
         if !is_foreground(std::io::stdout()) {
             return Terminal::Unsupported;
         }
-        let terminal = tokio::task::spawn_blocking(ask_terminal).await;
-        match terminal.map_err(anyhow::Error::from).flatten() {
+        // Ctrl+C must not open the next prompt while this still reads the keys
+        // and changes the terminal, so the task cannot be cancelled here
+        match tokio::task::block_in_place(ask_terminal) {
             Ok(terminal) => terminal,
             Err(error) => {
                 tracing::debug!(error = %error, "The terminal could not be asked for images");
@@ -379,6 +380,7 @@ mod query {
     struct Connection {
         tty: File,
         original: Termios,
+        start: Instant,
     }
 
     impl Connection {
@@ -397,18 +399,17 @@ mod query {
                 }
             }
             tcsetattr(&tty, SetArg::TCSANOW, &mode)?;
-            Ok(Self { tty, original })
+            Ok(Self { tty, original, start: Instant::now() })
         }
 
         /// Sends a query and returns all that arrives until the device
-        /// attributes or the time limit
+        /// attributes or the time limit, which all queries share
         fn ask(&self, query: &str) -> anyhow::Result<String> {
             let mut tty = &self.tty;
             tty.write_all(format!("{query}\x1b[c").as_bytes())?;
-            let start = Instant::now();
             let mut answer = Vec::new();
             let mut buffer = [0; 1024];
-            while start.elapsed() < TIME_LIMIT {
+            while self.start.elapsed() < TIME_LIMIT {
                 let length = tty.read(&mut buffer)?;
                 answer.extend(buffer.iter().take(length));
                 if has_attributes(&answer.to_str_lossy()) {

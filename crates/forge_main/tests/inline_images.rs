@@ -69,7 +69,7 @@ impl Fixture {
         let work = home.join("work");
         std::fs::create_dir_all(&work)?;
         // Without the size of a cell it has 10 by 20 pixels
-        for (name, columns) in [("attached", 3), ("read", 4), ("local", 5)] {
+        for (name, columns) in [("attached", 3), ("read", 4), ("local image", 5)] {
             write_image(&work.join(format!("{name}.png")), columns * 10)?;
         }
         write_config(&home, &provider.url, self.setting)?;
@@ -80,7 +80,7 @@ impl Fixture {
         let remote = TcpListener::bind("127.0.0.1:0")?;
         remote.set_nonblocking(true)?;
         let url = format!("http://{}/Remote_1.png", remote.local_addr()?);
-        let answer = format!("![local](local.png) and ![remote]({url})");
+        let answer = format!("![local](local%20image.png) and ![remote]({url})");
         *provider.script.lock().unwrap() = vec![
             Reply::Calls(vec![(
                 "read",
