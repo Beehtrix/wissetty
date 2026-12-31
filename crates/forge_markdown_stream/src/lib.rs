@@ -43,7 +43,7 @@ use literal::protect_literals;
 pub use renderer::Renderer;
 pub use repair::repair_line;
 pub use streamdown_parser::Parser;
-pub use theme::{Style, Theme};
+pub use theme::{Style, Theme, is_remote_image};
 
 /// Streaming markdown renderer for terminal output.
 ///
@@ -310,13 +310,13 @@ mod tests {
         let mut output = Vec::new();
         let mut fixture = StreamdownRenderer::new(&mut output, 80).image_urls(true);
         fixture
-            .push("![a](https://e.f/a\u{7}_1.png) ![b](b.png)\n")
+            .push("![a](https://e.f/a\u{7}_1.png) ![b](//e.f/b.png) ![c](c.png)\n")
             .unwrap();
         fixture.finish().unwrap();
         let actual = String::from_utf8(output).unwrap();
         assert!(!actual.contains('\u{7}'));
         let actual = String::from_utf8(strip_ansi_escapes::strip(actual)).unwrap();
-        let expected = "[🖼 a] (https://e.f/a_1.png) [🖼 b]\n";
+        let expected = "[🖼 a] (https://e.f/a_1.png) [🖼 b] (//e.f/b.png) [🖼 c]\n";
         assert_eq!(actual, expected);
     }
 

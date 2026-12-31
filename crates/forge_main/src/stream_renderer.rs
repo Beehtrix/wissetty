@@ -7,7 +7,7 @@ use anyhow::Result;
 use bstr::ByteSlice;
 use colored::Colorize;
 use forge_domain::ConsoleWriter;
-use forge_markdown_stream::StreamdownRenderer;
+use forge_markdown_stream::{StreamdownRenderer, is_remote_image};
 use forge_spinner::{SpinnerManager, StatusPart};
 
 use crate::inline_image::Canvas;
@@ -138,7 +138,7 @@ pub struct AnswerImages {
 impl AnswerImages {
     /// Returns the picture of a local image, or nothing if it cannot be shown
     fn draw(&self, url: &str) -> Option<String> {
-        let canvas = self.canvas.filter(|_| !url.contains("://"))?;
+        let canvas = self.canvas.filter(|_| !is_remote_image(url))?;
         canvas
             .draw_file(&self.directory.join(url), self.max_bytes)
             .inspect_err(|error| tracing::debug!(%error, "Image of an answer is not shown"))

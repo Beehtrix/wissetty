@@ -76,8 +76,9 @@ fn own_text(output: &str, session: i32) -> Option<&str> {
     (process.parse() == Ok(session)).then_some(text)
 }
 
-/// Removes control characters, the rows of pictures and the space at the end of
-/// lines and text, and keeps the end within the limits. Returns nothing if no text is left.
+/// Removes control characters, the rows of pictures and the space at the end
+/// of lines and text, and keeps the end within the limits. Returns nothing if
+/// no text is left.
 #[cfg(any(unix, test))]
 fn clean(text: &str) -> Option<String> {
     let text: String = text

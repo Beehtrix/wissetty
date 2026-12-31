@@ -4720,7 +4720,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
         };
         for tag in Attachment::parse_all(text) {
             let path = self.state.cwd.join(&tag.path);
-            match canvas.draw_file(&path, self.config.max_image_size_bytes) {
+            match canvas.draw_file(&path, self.config.max_file_size_bytes) {
                 Ok(picture) => self.writeln(picture)?,
                 Err(error) => tracing::debug!(%error, "Attachment is not shown as an image"),
             }
@@ -4841,7 +4841,7 @@ impl<A: API + ConsoleWriter + 'static, F: Fn(ForgeConfig) -> Result<A> + Send + 
             // The agent chooses these paths without asking for permission
             canvas: self.canvas.filter(|_| !self.config.restricted),
             directory: self.state.cwd.clone(),
-            max_bytes: self.config.max_image_size_bytes,
+            max_bytes: self.config.max_file_size_bytes,
         });
         let mut writer = StreamingWriter::new(self.spinner.clone(), self.api.clone(), images);
 

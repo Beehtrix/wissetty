@@ -146,6 +146,16 @@ impl Default for Theme {
 }
 
 /// Theme-based styler that outputs ANSI codes.
+/// Checks whether the address of an image names another host and not a local
+/// file.
+///
+/// # Arguments
+///
+/// * `url` - The address in the markdown text
+pub fn is_remote_image(url: &str) -> bool {
+    url.starts_with("//") || url.contains("://")
+}
+
 impl InlineStyler for Theme {
     fn text(&self, text: &str) -> String {
         decode_html_entities(text)
@@ -193,7 +203,7 @@ impl InlineStyler for Theme {
 
     fn image(&self, alt: &str, url: &str) -> String {
         let placeholder = format!("[🖼 {}]", alt);
-        if !self.image_urls || !url.contains("://") {
+        if !self.image_urls || !is_remote_image(url) {
             return placeholder;
         }
         let url: String = url.chars().filter(|ch| !ch.is_control()).collect();
