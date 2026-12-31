@@ -4,8 +4,8 @@ use derive_setters::Setters;
 use tokio::sync::Notify;
 
 use crate::{
-    ArcSender, ChatResponse, Context, ConversationId, MessageQueue, Metrics, TitleFormat, Todo,
-    TodoItem, ToolCallFull,
+    ActiveWorktree, ArcSender, ChatResponse, Context, ConversationId, Environment, MessageQueue,
+    Metrics, TitleFormat, Todo, TodoItem, ToolCallFull,
 };
 
 /// Provides additional context for tool calls.
@@ -19,6 +19,8 @@ pub struct ToolCallContext {
     fork_context: Option<Arc<Context>>,
     /// Whether the agent can ask the user a question with `ask_user`
     can_ask: bool,
+    /// Whether the agent can create and remove its worktree
+    can_use_worktree: bool,
     /// Messages that the user writes during the turn
     messages: Option<MessageQueue>,
 }
@@ -33,6 +35,7 @@ impl ToolCallContext {
             conversation_id: ConversationId::generate(),
             fork_context: None,
             can_ask: false,
+            can_use_worktree: false,
             messages: None,
         }
     }
@@ -51,6 +54,36 @@ impl ToolCallContext {
     /// Returns whether the agent can ask the user a question with `ask_user`.
     pub fn allows_questions(&self) -> bool {
         self.can_ask
+    }
+
+    /// Returns whether the agent can create and remove its worktree.
+    pub fn allows_worktree(&self) -> bool {
+        self.can_use_worktree
+    }
+
+    /// Returns the worktree in which the agent works, if there is one.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the metrics lock cannot be acquired.
+    pub fn active_worktree(&self) -> anyhow::Result<Option<ActiveWorktree>> {
+        self.with_metrics(|metrics| metrics.worktree.clone())
+    }
+
+    /// Returns `environment` with the directory in which the agent works as its
+    /// current directory: the active worktree, or else the one it already has.
+    ///
+    /// # Arguments
+    ///
+    /// * `environment` - The environment of the session
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the metrics lock cannot be acquired.
+    pub fn working_environment(&self, environment: Environment) -> anyhow::Result<Environment> {
+        let session = environment.cwd.clone();
+        let cwd = self.with_metrics(|metrics| metrics.working_directory(session))?;
+        Ok(environment.cwd(cwd))
     }
 
     /// Waits until the user has finished the message they are writing, so that
