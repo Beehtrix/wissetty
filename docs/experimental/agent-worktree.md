@@ -138,7 +138,7 @@ Models differ. If a model does not use the tool, write `Use the worktree tool` i
 - If you interrupt the agent during the creation, a worktree can be left that only `/worktree` lists. Remove it with `git worktree remove`.
 - Use `/worktree leave` when the agent is not working. A running turn of another process overwrites it.
 - In [restricted mode](../security-and-privacy.md#restricted-mode-and-permission-rules) an absolute path or a `dir` of your directory in a rule does not cover the worktree. Use relative patterns.
-- The feature was tested with scripted answers of a model, not yet with real models.
+- The feature was tried with few real models so far. The automatic tests use scripted answers.
 
 ## Background
 

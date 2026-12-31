@@ -30,4 +30,4 @@ With `agent_worktree = true`, the agent `wissetty` has the tool `worktree`. On r
 - Shell commands and MCP tools can still write anywhere. The feature is no security boundary.
 - A new tool that changes files must be added to the check of the worktree, and one that finds its directory itself must get the worktree.
 - A text prompt covers the screen, so a question must show itself what the user needs to decide.
-- Before the setting is turned on by default, the tool must be tried with real models.
+- Before the setting is turned on by default, the tool must be tried with more real models.

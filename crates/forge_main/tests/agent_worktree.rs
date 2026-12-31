@@ -1,7 +1,8 @@
 //! Runs the real binary in real git repositories with a scripted provider on
 //! this machine, to check that an agent with its own worktree works only there.
 //!
-//! The tests of the confirmation need tmux; without it they are skipped.
+//! The tests in a terminal need tmux, and one needs ZSH; without them they are
+//! skipped.
 #![cfg(unix)]
 
 mod scripted_provider;
@@ -202,29 +203,43 @@ response_type = "OpenAI"
         String::from_utf8(output.stdout).unwrap()
     }
 
-    /// Continues the conversation in the interactive mode, in its own tmux
-    /// server
+    /// Continues the conversation in the interactive mode
     fn start_interactive(&self) {
+        let program = env!("CARGO_BIN_EXE_wissetty");
+        self.start_terminal(&format!("'{program}' --conversation-id {}", self.id));
+        self.wait_for(CHEVRON);
+    }
+
+    /// Starts ZSH with only the plugin, without a conversation
+    fn start_zsh(&self) {
+        std::fs::write(
+            self.root.join("home/.zshrc"),
+            "autoload -Uz compinit && compinit -u\nPS1='ready> '\neval \"$($WISSETTY_BIN zsh plugin)\"\n",
+        )
+        .unwrap();
+        self.start_terminal("zsh -d -i");
+        self.wait_for("ready>");
+    }
+
+    /// Starts a program in the main directory, in its own tmux server
+    fn start_terminal(&self, command: &str) {
         let output = self
             .tmux_command()
             .args(["-f", "/dev/null", "new-session", "-d"])
             .args(["-x", "180", "-y", "50"])
-            .arg(format!(
-                "'{}' --conversation-id {}",
-                env!("CARGO_BIN_EXE_wissetty"),
-                self.id
-            ))
+            .arg(command)
             .current_dir(self.main())
             .env_clear()
             .env("PATH", std::env::var("PATH").unwrap())
             .env("HOME", self.root.join("home"))
+            .env("ZDOTDIR", self.root.join("home"))
             .env("WISSETTY_CONFIG", self.root.join("home"))
+            .env("WISSETTY_BIN", env!("CARGO_BIN_EXE_wissetty"))
             .env("TERM", "xterm-256color")
             .env("LANG", "C.UTF-8")
             .output()
             .unwrap();
         assert!(output.status.success(), "tmux failed: {output:?}");
-        self.wait_for(CHEVRON);
     }
 
     fn wait_for(&self, text: &str) {
@@ -269,9 +284,13 @@ fn text(message: &Value) -> String {
 }
 
 fn has_tmux() -> bool {
-    let found = Command::new("tmux").arg("-V").output().is_ok();
+    is_installed("tmux", "-V")
+}
+
+fn is_installed(program: &str, version: &str) -> bool {
+    let found = Command::new(program).arg(version).output().is_ok();
     if !found {
-        println!("Skipped, because tmux is not installed");
+        println!("Skipped, because {program} is not installed");
     }
     found
 }
@@ -755,4 +774,41 @@ fn test_user_confirms_what_is_lost() {
 
     let actual = (kept, fixture.worktree().exists(), fixture.has_branch());
     assert_eq!(actual, (true, false, true));
+}
+
+#[test]
+fn test_worktree_at_the_zsh_prompt() {
+    if !has_tmux() || !is_installed("zsh", "--version") {
+        return;
+    }
+    let fixture = Session::new().unwrap();
+    let file = fixture.worktree().join("precious.txt");
+
+    fixture.start_zsh();
+    *fixture.provider.script.lock().unwrap() = vec![
+        Reply::Calls(vec![create()]),
+        Reply::Calls(vec![write("precious.txt")]),
+        Reply::Text("Created it"),
+    ];
+    fixture.line(": Use a worktree", "Created it");
+    fixture.line(":worktree", "ACTIVE WORKTREE");
+    fixture.line(":worktree remove", "Remove the worktree anyway?");
+    fixture.wait_for("precious.txt");
+    fixture.tmux(&["send-keys", "-t", "%0", "n"]);
+    fixture.tmux(&["send-keys", "-t", "%0", "Enter"]);
+    fixture.wait_for("The worktree is kept");
+    fixture.line(":worktree leave", "The agent works in");
+    *fixture.provider.script.lock().unwrap() = vec![
+        Reply::Calls(vec![write("after.txt")]),
+        Reply::Text("Wrote it"),
+    ];
+    fixture.line(": Go on", "Wrote it");
+
+    let actual = (
+        file.exists(),
+        fixture.main().join("precious.txt").exists(),
+        fixture.worktree().join("after.txt").exists(),
+        fixture.main().join("after.txt").exists(),
+    );
+    assert_eq!(actual, (true, false, false, true));
 }
