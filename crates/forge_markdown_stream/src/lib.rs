@@ -321,6 +321,19 @@ mod tests {
     }
 
     #[test]
+    fn test_addresses_in_a_first_level_heading_keep_their_case() {
+        let mut output = Vec::new();
+        let mut fixture = StreamdownRenderer::new(&mut output, 80).image_urls(true);
+        fixture
+            .push("# One ![two](https://e.f/Two.png) [three](https://e.f/Three)\n")
+            .unwrap();
+        fixture.finish().unwrap();
+        let actual = strip_ansi_escapes::strip_str(String::from_utf8(output).unwrap());
+        let expected = "# ONE [🖼 TWO] (https://e.f/Two.png) THREE (https://e.f/Three)";
+        assert_eq!(actual.trim(), expected);
+    }
+
+    #[test]
     fn test_images_are_only_placeholders_by_default() {
         let mut output = Vec::new();
         let mut fixture = StreamdownRenderer::new(&mut output, 80);

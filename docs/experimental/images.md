@@ -84,7 +84,6 @@ Show me docs/diagram.png as a Markdown image
 - In tmux an image stays empty if its window was not visible when the image was sent.
 - If you open a tmux window in a second session in a terminal that is not supported, you see wrong characters there instead of the image.
 - What you type in the moment in which Wissetty asks the terminal is lost. It waits for at most one second.
-- The address of an image in a first-level heading is in capitals.
 
 ## Background
 

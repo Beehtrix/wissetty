@@ -10,6 +10,11 @@ const MAX_LINES: usize = 100;
 #[cfg(any(unix, test))]
 const MAX_BYTES: usize = 16 * 1024;
 
+/// Lines of the history that are read. They are more than are sent, because the
+/// rows of pictures are left out.
+#[cfg(unix)]
+const HISTORY: usize = 5 * MAX_LINES;
+
 /// Returns the last lines of the tmux pane in which the user typed the prompt.
 ///
 /// The shell plugins ask for it with `_WISSETTY_TERM_OUTPUT=tmux`. Without this
@@ -53,7 +58,7 @@ fn is_pane(text: &str) -> bool {
 async fn read_pane(pane: &str) -> anyhow::Result<String> {
     use bstr::ByteSlice;
 
-    let history = format!("-{MAX_LINES}");
+    let history = format!("-{HISTORY}");
     let output = tokio::process::Command::new("tmux")
         .args(["display-message", "-p", "-t", pane, "#{pane_pid}", ";"])
         .args(["capture-pane", "-p", "-J", "-t", pane, "-S", &history])

@@ -10,6 +10,27 @@ pub fn render_inline_content<S: InlineStyler>(content: &str, styler: &S) -> Stri
     render_inline_elements(&InlineParser::new().parse(content), styler)
 }
 
+/// Renders inline content in capitals. Addresses keep their case, because
+/// another one can name something else.
+pub fn render_uppercase_content<S: InlineStyler>(content: &str, styler: &S) -> String {
+    let mut elements = InlineParser::new().parse(content);
+    for element in &mut elements {
+        match element {
+            InlineElement::Text(text)
+            | InlineElement::Bold(text)
+            | InlineElement::Italic(text)
+            | InlineElement::BoldItalic(text)
+            | InlineElement::Strikeout(text)
+            | InlineElement::Underline(text)
+            | InlineElement::Code(text)
+            | InlineElement::Link { text, .. }
+            | InlineElement::Image { alt: text, .. }
+            | InlineElement::Footnote(text) => *text = text.to_uppercase(),
+        }
+    }
+    render_inline_elements(&elements, styler)
+}
+
 /// Render inline elements to a string using a styler.
 pub fn render_inline_elements<S: InlineStyler>(elements: &[InlineElement], styler: &S) -> String {
     let mut result = String::new();
